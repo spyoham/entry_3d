@@ -8,6 +8,7 @@
 // and both see the answer; without it a slab of 3,600 blocks stands in.
 //   node test/srvmap35.mjs [latency ms] [map.txt]      (the harness is netmob.mjs's)
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const LAT = (+(process.argv[2] || 80)) / 1000;
 const WALL0 = Date.UTC(2026, 10, 9, 3, 0, 0);
 let fails = 0;
@@ -210,6 +211,6 @@ out(B);
 ok(back(A), 'bob out, alice in again');
 { const d = diff(sB, snap(A)); ok(d.n === 0, `the machine is as bob left it: ${d.n} cells other ${d.ex.join(' | ')}`); }
 { const r = sum(A, 9, '-', 7); ok(r === '[    2]', `9 - 7 after all that: ${r}`); }
-console.log(`   the record holds ${A.g('SY_e' + k).length / 5} cells; the state: ${A.g('MEV').length} lines in the settings, ${pool(A).length} base in the pool, lists of the pool in use ${[...Array(A.g('NBASE')).keys()].filter((i) => A.g('SY_b' + (i + 1)).length > 1).length}`);
+console.log(`   the record holds ${numsIn(A.g('SY_e' + k)).length / 5} cells; the state: ${A.g('MEV').length} lines in the settings, ${pool(A).length} base in the pool, lists of the pool in use ${[...Array(A.g('NBASE')).keys()].filter((i) => A.g('SY_b' + (i + 1)).length > 1).length}`);
 console.log(fails ? fails + ' FAILED' : 'all ok');
 process.exit(0);

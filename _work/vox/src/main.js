@@ -473,6 +473,8 @@ function plainNotice() {
 }
 on('start', 'pen', function () {
   if ($TESSVM == 0 && SIMRUN == 0) { plainNotice(); stopThread(); }
+  // ((11-29) the servers the work was saved with are not the room's: net.js syFresh - before anything waits)
+  syFresh();
   // the text slots come from the text object's own start script
   waitUntil(TXS.length >= NTX);
   bigInit();

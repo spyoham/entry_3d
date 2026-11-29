@@ -101,13 +101,14 @@ function bkKeep(k) {
   if (srvHas(k) == 1) {
     let id = shId, p = bkFind(id);
     if (p > 0) { bkDropAt(p); }
-    let nm = metaLen(k), ne = editLen(k), i = 1;
+    // ((11-29) the record's items as they are (net.js: numbers before, short now))
+    let nm = metaLen(k), ne = erLen(k), i = 1;
     AT_서버백업.push('SB'); AT_서버백업.push(id); AT_서버백업.push(shName); AT_서버백업.push(shOwner); AT_서버백업.push(shRev);
     AT_서버백업.push(nm);
     while (i <= nm) { AT_서버백업.push(metaItem(k, i)); i = i + 1; }
     AT_서버백업.push(ne);
     i = 1;
-    while (i <= ne) { AT_서버백업.push(editItem(k, i)); i = i + 1; }
+    while (i <= ne) { AT_서버백업.push(erItem(k, i)); i = i + 1; }
     if (iAmSuper() == 1) { bbKeep(k); }
   }
 }
@@ -119,7 +120,12 @@ function bkWrite(p, k) {
   NEW = [];
   i = 1;
   while (i <= ne) { NEW.push(AT_서버백업[p + 6 + nm + i]); i = i + 1; }
-  metaPut(k); editsPut(k);
+  metaPut(k);
+  // ((11-29) a copy made before holds numbers: written short; one made since goes back as it is)
+  let raw = 0;
+  if (ne > 0) { if (`${NEW[1]}` == 'R2') { raw = 1; } }
+  if (raw == 1) { erClear(k); i = 1; while (i <= ne) { erPush(k, NEW[i]); i = i + 1; } qrK = 0; }
+  else { editsPut(k); }
   NMW = []; NEW = [];
   bbWrite(AT_서버백업[p + 1]);
 }
@@ -160,7 +166,9 @@ function bkCheck() {
       else {
         let k = 1, at = 0, free = 0;
         while (k <= NSRV) {
-          if (BKID[k] != '-') { if (BKID[k] == id) { if (at == 0) { at = k; } } } else { if (free == 0) { free = k; } }
+          // ((11-29) a place somebody is on is not free: a game of the work of before plays there a server out of its
+          // own file, of which the room has nothing yet)
+          if (BKID[k] != '-') { if (BKID[k] == id) { if (at == 0) { at = k; } } } else { if (free == 0) { if (srvCount(k) == 0) { free = k; } } }
           k = k + 1;
         }
         if (at == 0) {
@@ -202,7 +210,7 @@ function bkCheck() {
 function bkStale(k) {
   let r = 0;
   if (srvHas(k) == 1) {
-    let p = bkFind(shId), nm = metaLen(k), ne = editLen(k);
+    let p = bkFind(shId), nm = metaLen(k), ne = erLen(k);
     if (p == 0) { r = 1; }
     else {
       // ((11-26) or its base is not kept yet)
@@ -214,7 +222,7 @@ function bkStale(k) {
         let i = 1;
         while (i <= nm && r == 0) { if (AT_서버백업[p + 5 + i] != metaItem(k, i)) { r = 1; } i = i + 1; }
         i = 1;
-        while (i <= ne && r == 0) { if (AT_서버백업[p + 6 + nm + i] != editItem(k, i)) { r = 1; } i = i + 1; }
+        while (i <= ne && r == 0) { if (AT_서버백업[p + 6 + nm + i] != erItem(k, i)) { r = 1; } i = i + 1; }
       }
     }
   }
@@ -251,6 +259,35 @@ function svBackStep(dt) {
   }
   ageT = ageT + dt;
   if (syOnT >= 0 && netClock - syOnT > 20 && ageT > 30) { ageT = 0; srvAgeCheck(); }
+  // ((11-29) with the slots read (the list or a server: who is where is known): recStep)
+  recT = recT + dt;
+  if (recT > 6) { recT = 0; if (netOn == 1 && syOnT >= 0 && netClock - syOnT > 20 && netClock - netStartT > 3) { recStep(); } }
+}
+// ---------------------------------------------------------------- (v3.5, 11-29) the room's size
+// The room server gives back nothing of a room whose lists hold more than about 120,000 items in all (net.js, the
+// record written short). Every game with the slots read, every six seconds: the records still of numbers (and the
+// headers of before) of servers nobody is on are written short - some 4,000 cells a time; and the room's items are
+// counted - past ROOMWARN, SUPER's game says so on the list (a server's settings are a line a player, a chest, a
+// sign: they grow too).
+const ROOMWARN = 60000;
+let recT = 0, roomItems = 0, roomTold = 0;
+function recStep() {
+  let k = 1, n = 0;
+  roomItems = SY_gone.length + SY_gb.length;
+  while (k <= NSRV) {
+    if (n < 20000) { if (srvCount(k) == 0 && k != netSrv) {
+      if (recForm(k) == 1) { n = n + erLen(k); recShort(k); if (srvHas(k) == 1) { headPut(k); } }
+      else { if (srvHas(k) == 1) { if (shH20 == 0) { headPut(k); } } }
+    } }
+    roomItems = roomItems + metaLen(k) + erLen(k);
+    k = k + 1;
+  }
+  k = 1;
+  while (k <= NBASE) { roomItems = roomItems + baseLen(k); k = k + 1; }
+  // (not in a turn that wrote records short - the count is falling; and the word goes once it holds no more)
+  if (roomItems > ROOMWARN && n == 0) { if (iAmSuper() == 1) { roomTold = 1; netMsg = `방의 리스트 항목이 ${roomItems}개입니다 · 12만 개쯤부터 방 서버가 아무것도 간직하지 못합니다 (설명서 33번)`; } }
+  else { if (roomTold == 1) { roomTold = 0; if (indexOf(netMsg, '방의 리스트') == 1) { netMsg = ''; } } }
+  if (netSrv > 0) { srvHead(netSrv); }
 }
 // ---------------------------------------------------------------- servers nobody plays (v2.4.1)
 // Each server's header holds the day it was last played (its host writes it). One nobody has played
@@ -277,10 +314,7 @@ function srvAgeCheck() {
     if (srvHas(k) == 1) { if (srvCount(k) == 0 && k != netSrv) {
       if (shDay <= 0) {
         // (a server from before v2.4.1: its day starts now)
-        shDay = today; NMW = []; NMW.push(headLine());
-        let i = 2, n = metaLen(k);
-        while (i <= n) { NMW.push(metaItem(k, i)); i = i + 1; }
-        metaPut(k);
+        shDay = today; headPut(k);
       } else {
         if (today - shDay >= SRVDAYS && newest - shDay >= SRVDAYS) {
           gS2 = shName;

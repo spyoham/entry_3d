@@ -102,9 +102,7 @@ function serverUp(k) {
   if (flatOn == 1) { sh = 0; }
   if (sh == 1) {
     // the record of changed blocks, written whole (NEW - the record of a server I host - put back after)
-    NEWK = [];
-    while (i <= NEW.length) { NEWK.push(NEW[i]); i = i + 1; }
-    NEW = [];
+    newAside();
     let n = editLen(k);
     i = 1;
     while (i + 4 <= n) {
@@ -115,9 +113,7 @@ function serverUp(k) {
     }
     if (NEW.length == 0) { edGone(); }
     editsPut(k);
-    NEW = []; i = 1;
-    while (i <= NEWK.length) { NEW.push(NEWK[i]); i = i + 1; }
-    NEWK = [];
+    newBack();
     i = 1; while (i <= MCK.length) { MCK[i] = keyUp(MCK[i]); i = i + 1; }
     i = 1; while (i <= MSK.length) { MSK[i] = keyUp(MSK[i]); i = i + 1; }
     i = 1; while (i <= MLP.length) { MLP[i] = keyUp(MLP[i]); i = i + 1; }

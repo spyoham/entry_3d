@@ -4,6 +4,7 @@
 // each way keeps the order, a list goes whole (once a frame here, as the extension sends once a tick).
 // usage: node test/srvage.mjs
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const LAT = (+(process.argv[2] || 80)) / 1000;
 const WALL0 = Date.UTC(2026, 10, 9, 3, 0, 0);
 let fails = 0;
@@ -105,7 +106,7 @@ const left = names(B);
 ok(left.length === 1 && left[0] === '서버12', 'the 11 unplayed servers cleared: ' + left.join(','));
 ok(String(B.g('netMsg')).includes('11개를 지웠습니다'), 'said: ' + B.g('netMsg'));
 // ((v3.3, 11-20) not empty lists: Entry Sync keeps no empty list, the work's own would come back - a mark)
-ok(B.g('SY_m1').length === 1 && String(B.g('SY_m1')[0]) === 'X^gone' && B.g('SY_e1').length === 5 && +B.g('SY_e1')[4] === 9, `their lists hold only the mark of a cleared place (${B.g('SY_m1').join('|')} / ${B.g('SY_e1').join(',')})`);
+ok(B.g('SY_m1').length === 1 && String(B.g('SY_m1')[0]) === 'X^gone' && numsIn(B.g('SY_e1')).length === 5 && +numsIn(B.g('SY_e1'))[4] === 9, `their lists hold only the mark of a cleared place (${B.g('SY_m1').join('|')} / ${numsIn(B.g('SY_e1')).join(',')})`);
 // a place freed is used again
 leave(A);
 const k2 = B.call((fn) => fn.srvCreate('새 서버', '시험', 7, 0, '-')); run(2);

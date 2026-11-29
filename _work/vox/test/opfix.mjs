@@ -3,6 +3,7 @@
 // longer in the room at all, so a page starting later has in it what the WORK was saved with.
 // usage: node test/opfix.mjs [latency ms]
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const LAT = (+(process.argv[2] || 80)) / 1000;
 const WALL0 = Date.UTC(2026, 10, 20, 3, 0, 0);
 let fails = 0;
@@ -156,7 +157,7 @@ ok(fileM.length > 0 && String(fileM[0]).startsWith('H^'), 'the server is in the 
 A.call((fn) => { fn.srvDelete(kd); });
 run(2);
 ok(!names(A).includes('권한 서버'), 'deleted: not in alice\'s list');
-ok((srv.lists['SY_m' + kd] || []).length === 1 && (srv.lists['SY_e' + kd] || []).length === 5, `its place in the room is not empty: ${JSON.stringify(srv.lists['SY_m' + kd])} ${JSON.stringify(srv.lists['SY_e' + kd])}`);
+ok((srv.lists['SY_m' + kd] || []).length === 1 && numsIn(srv.lists['SY_e' + kd] || []).length === 5, `its place in the room is not empty: ${JSON.stringify(srv.lists['SY_m' + kd])} ${JSON.stringify(srv.lists['SY_e' + kd])}`);
 close(A); run(10);
 const baked = { ['SY_m' + kd]: fileM, ['SY_e' + kd]: fileE };
 A = open('alice', baked);
@@ -172,9 +173,9 @@ A = open('alice', baked);
 ok(names(A).includes('새 서버') && !names(A).includes('권한 서버'), 'after a reload the new server is there, the old one is not: ' + JSON.stringify(names(A)));
 ok(join(A, '새 서버'), 'alice in the new server');
 const EDD = A.g('EDD') || [];
-ok((srv.lists['SY_e' + kd] || []).length === 5 && !EDD.some((d) => +d === 9), `its record is the one cell of no world (${(srv.lists['SY_e' + kd] || []).length}), and nothing of it in the game's log (${EDD.length} entries)`);
+ok(numsIn(srv.lists['SY_e' + kd] || []).length === 5 && !EDD.some((d) => +d === 9), `its record is the one cell of no world (${numsIn(srv.lists['SY_e' + kd] || []).length}), and nothing of it in the game's log (${EDD.length} entries)`);
 put(A, 5, 70, 5, A.g('ITKEY').indexOf('gold_block')); run(2);
-ok((srv.lists['SY_e' + kd] || []).length === 10, 'a block put: the record grows (' + (srv.lists['SY_e' + kd] || []).length + ')');
+ok(numsIn(srv.lists['SY_e' + kd] || []).length === 10, 'a block put: the record grows (' + numsIn(srv.lists['SY_e' + kd] || []).length + ')');
 for (const c of cs.slice()) close(c);
 
 // ------------------------------------------------------------------ C. a single game

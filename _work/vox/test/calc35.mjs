@@ -12,6 +12,7 @@
 // piston's head tells its piston: test/mcreal.mjs, the manual's 26.)
 import fs from 'node:fs';
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const file = process.argv[2] || process.env.MAP || new URL('../../../calculator_map.txt', import.meta.url);
 if (!fs.existsSync(file)) { console.log('no map (' + (file.pathname || file) + '): node mc2bw.mjs <save folder> <map.txt> makes one - nothing tested'); console.log('all ok'); process.exit(0); }
 const text = fs.readFileSync(file, 'utf8');
@@ -73,6 +74,6 @@ call((fn) => { fn.mapTake(); });
 s.poke('esName', '계산기'); s.poke('esEdit', 0);
 call((fn) => fn.serverSave());
 { let b = [], e = []; for (let k = 1; k <= s.peek('NBASE'); k++) { const L = s.peek('SY_b' + k); if (L.length >= 3 && String(L[0]).startsWith('B^')) b = L; } for (let k = 1; k <= s.peek('NSRV'); k++) { const M = s.peek('SY_m' + k); if (M.length && String(M[0]).startsWith('H^계산기^')) e = s.peek('SY_e' + k); }
-  ok(s.peek('mpOn') === 0 && b.length >= 3 && +String(b[0]).split('^')[2] === cells.length && e.length === 5, `pasted for a server its blocks go into the server's base (${b.length} items, ${b.reduce((a, v) => a + String(v).length, 0)} letters), its record left empty (${e.length} numbers)${String(s.peek('menuErr')).length > 1 ? ' - ' + s.peek('menuErr') : ''}`); }
+  ok(s.peek('mpOn') === 0 && b.length >= 3 && +String(b[0]).split('^')[2] === cells.length && numsIn(e).length === 5, `pasted for a server its blocks go into the server's base (${b.length} items, ${b.reduce((a, v) => a + String(v).length, 0)} letters), its record left empty (${numsIn(e).length} numbers: the mark of an empty one)${String(s.peek('menuErr')).length > 1 ? ' - ' + s.peek('menuErr') : ''}`); }
 console.log(fails ? fails + ' FAILED' : 'all ok');
 process.exit(0);

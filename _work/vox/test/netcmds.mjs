@@ -4,6 +4,7 @@
 // each way keeps the order, a list goes whole (once a frame here, as the extension sends once a tick).
 // commands on a server (targets, /perm, every right, the copies): node test/netcmds.mjs
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const LAT = (+(process.argv[2] || 80)) / 1000;
 const WALL0 = Date.UTC(2026, 10, 9, 3, 0, 0);
 let fails = 0;
@@ -157,7 +158,7 @@ S.call((fn) => { fn.netLeave(); S.sim.poke('gState', 0); fn.menuGo(4); });
 A.sim.poke('AT_확장프로그램', 1); B.sim.poke('AT_확장프로그램', 1); S.sim.poke('AT_확장프로그램', 1);
 run(15);
 ok(A.g('AT_서버백업')[0] === 'SB' && B.g('AT_서버백업')[0] === 'SB', `copies kept: alice ${A.g('AT_서버백업').length}, bob ${B.g('AT_서버백업').length} items`);
-const metaBefore = A.g('SY_m' + K).length, editsBefore = A.g('SY_e' + K).length;
+const metaBefore = A.g('SY_m' + K).length, editsBefore = numsIn(A.g('SY_e' + K)).length;
 // everybody leaves; then the shared lists are emptied (as an editor saving empty lists over them would)
 A.call((fn) => { fn.netLeave(); A.sim.poke('gState', 0); fn.menuGo(4); });
 B.call((fn) => { fn.netLeave(); B.sim.poke('gState', 0); fn.menuGo(4); });
@@ -169,7 +170,7 @@ ok(A.call((fn) => fn.srvHas(K)) === 0, 'the server is gone from the shared lists
 run(25);
 const back = [1, 2, 3, 4, 5, 6, 7, 8].filter(k => A.call((fn) => fn.srvHas(k)) === 1 && A.g('shName') === '고친 이름');
 ok(back.length === 1, `put back from SUPER's copy: place ${back}, ${S.g('netMsg')} (alice: ${A.g('netMsg')})`);
-ok(editsBefore >= 10 && back.length === 1 && A.g('SY_e' + back[0]).length === editsBefore && A.g('SY_m' + back[0]).length === metaBefore, `with its blocks (${editsBefore}) and settings (${metaBefore} lines)`);
+ok(editsBefore >= 10 && back.length === 1 && numsIn(A.g('SY_e' + back[0])).length === editsBefore && A.g('SY_m' + back[0]).length === metaBefore, `with its blocks (${editsBefore}) and settings (${metaBefore} lines)`);
 const K2 = back[0];
 // deleting asks first; then the copies go and it is not put back
 A.sim.poke('selS', K2); A.sim.poke('delS', K2); A.call((fn) => fn.menuGo(10)); run(0.3);

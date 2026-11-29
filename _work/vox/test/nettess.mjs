@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import { buildProject } from '../build.mjs';
+import { numsIn } from './_rec.mjs';
 const require = createRequire(new URL('../../../entry-vibe-coding/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
@@ -93,7 +94,7 @@ ok(chB.some((t) => String(t).includes('<alice> 안녕하세요 bob')), "alice's 
 ok(+(await V(B, 'tStage')) === gold, `alice's gold block is in bob's world (${await V(B, 'tStage')} = ${gold})`);
 await sleep(2500);
 const host = +(await V(A, 'netHost')) === 1 ? A : B;
-ok(((await Lst(host, '?!e1')) || []).length >= 5, `the host (${host.nick}) keeps the block in ?!e1 (${((await Lst(host, '?!e1')) || []).length} items)`);
+ok(numsIn((await Lst(host, '?!e1')) || []).length >= 5, `the host (${host.nick}) keeps the block in ?!e1 (${numsIn((await Lst(host, '?!e1')) || []).length} numbers)`);
 // ((v3.0, 11-18) a mob: alice's cow, drawn on bob's screen from her ?!q line (netmob.js))
 await cmd(A, 8, `/summon cow ${ax + 3} ${ay + 1} ${az + 2}`);
 await sleep(3000);

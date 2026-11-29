@@ -4,6 +4,7 @@
 // each way keeps the order, a list goes whole (once a frame here, as the extension sends once a tick).
 // (v3.0, 11-18) multiplayer fixes found by reading the code: node test/netfix.mjs [latency ms]
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const LAT = (+(process.argv[2] || 80)) / 1000;
 const WALL0 = Date.UTC(2026, 10, 9, 3, 0, 0);
 let fails = 0;
@@ -97,7 +98,7 @@ run(10);
 const H = host(), O = H === A ? B : A;
 cmd(A, '/op bob'); run(2);
 cmd(O, '/tp @s 400 60 400'); run(8);
-const rec = (x, y, z) => { const L = srv.lists['SY_e' + K] || []; let b = -1; for (let i = 0; i + 4 < L.length; i += 5) if (+L[i] === x && +L[i + 1] === y && +L[i + 2] === z && +L[i + 4] === 0) b = +L[i + 3]; return b; };
+const rec = (x, y, z) => { const L = numsIn(srv.lists['SY_e' + K] || []); let b = -1; for (let i = 0; i + 4 < L.length; i += 5) if (+L[i] === x && +L[i + 1] === y && +L[i + 2] === z && +L[i + 4] === 0) b = +L[i + 3]; return b; };
 const KEY = A.g('ITKEY'), id = (k) => KEY.indexOf(k);
 console.log('   ' + cmd(O, '/fill 400 70 400 403 71 402 gold_block'));
 run(3);
@@ -108,11 +109,11 @@ cmd(O, '/tp @s 8 60 8'); run(6);
 // 3. another server cleared while I host one: my record stays
 const K2 = H.call((fn) => fn.srvCreate('빈 서버', ' ', 99, 1, '-'));
 run(1);
-const n0 = (srv.lists['SY_e' + K] || []).length;
+const n0 = numsIn(srv.lists['SY_e' + K] || []).length;
 put(H, 5, 50, 5, id('iron_block'));
 H.call((fn) => fn.srvWipe(K2));
 run(3);
-ok((srv.lists['SY_e' + K] || []).length >= n0 + 5 && rec(5, 50, 5) === id('iron_block'), `my record kept after another server was cleared (${n0} -> ${(srv.lists['SY_e' + K] || []).length})`);
+ok(numsIn(srv.lists['SY_e' + K] || []).length >= n0 + 5 && rec(5, 50, 5) === id('iron_block'), `my record kept after another server was cleared (${n0} -> ${numsIn(srv.lists['SY_e' + K] || []).length})`);
 
 // 4. /execute as an op cannot run a server command on the op's screen
 cmd(A, '/deop bob'); run(2);

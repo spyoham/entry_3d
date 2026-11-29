@@ -786,14 +786,20 @@ export function sources(C) {
     parts.push(`function metaItem(k, i) { let s = ''; if (i >= 1 && i <= metaLen(k)) { ${tree(1, NSRV, (j) => `s = SY_m${j}[i];`)} } return \`\${s}\`; }`);
     // ((v3.0, 11-18) the copying loop once, the tree only clearing and pushing one: it was a loop in each of
     // the 99 leaves (3277 blocks each for metaPut and editsPut; the work had grown near the site's size limit))
-    parts.push(`function metaClear(k) { if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `SY_m${j} = [];`)} } }`);
+    // ((v3.5, 11-29) and emptying one: `SY_m5 = []` is a loop of its own (nine blocks) - in 99 leaves 1,295 blocks,
+    // 60 KB, for the settings, as much for the records. Now the tree takes ONE item off (metaDrop erDrop baseDrop)
+    // and one loop asks it for the last until none is left: 64 KB less, which the records written short needed)
+    parts.push(`function metaDrop(k, i) { if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `SY_m${j}.removeAt(i);`)} } }`);
+    parts.push(`function metaClear(k) { let n = metaLen(k); while (n > 0) { metaDrop(k, n); n = n - 1; } }`);
     parts.push(`function metaPush(k, v) { if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `SY_m${j}.push(v);`)} } }`);
     parts.push(`function metaPut(k) { metaClear(k); let q = 1; while (q <= NMW.length) { metaPush(k, NMW[q]); q = q + 1; } }`);
-    parts.push(`function editLen(k) { let n = 0; if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (i) => `n = SY_e${i}.length;`)} } return n; }`);
-    parts.push(`function editItem(k, i) { let v = 0; if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `v = SY_e${j}[i];`)} } return v; }`);
-    parts.push(`function editsClear(k) { if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `SY_e${j} = [];`)} } }`);
-    parts.push(`function editsPush(k, v) { if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `SY_e${j}.push(v);`)} } }`);
-    parts.push(`function editsPut(k) { editsClear(k); let q = 1; while (q <= NEW.length) { editsPush(k, NEW[q]); q = q + 1; } }`);
+    // ((v3.5, 11-29) the records' lists as they ARE: erLen erItem erClear erPush. What a record HOLDS - five numbers
+    // a changed block, read by editLen editItem and written by editsPut editsAdd - is net.js's, which writes it short)
+    parts.push(`function erLen(k) { let n = 0; if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (i) => `n = SY_e${i}.length;`)} } return n; }`);
+    parts.push(`function erItem(k, i) { let v = 0; if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `v = SY_e${j}[i];`)} } return v; }`);
+    parts.push(`function erDrop(k, i) { if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `SY_e${j}.removeAt(i);`)} } }`);
+    parts.push(`function erClear(k) { let n = erLen(k); while (n > 0) { erDrop(k, n); n = n - 1; } }`);
+    parts.push(`function erPush(k, v) { if (k >= 1 && k <= NSRV) { ${tree(1, NSRV, (j) => `SY_e${j}.push(v);`)} } }`);
     // ((v3.5, 11-26) SY_b1..NBASE: the maps the servers made from large maps began with (mapdata.js baseWrite), each
     // written once by the server's maker. A pool of twelve, not one for each of the 99 places: 99 more lists and
     // their branches were 260 KB of the work, which has 16 MB)
@@ -804,7 +810,8 @@ export function sources(C) {
     parts.push(`let ${Array.from({ length: NBASE }, (_, i) => `SY_b${i + 1} = []`).join(', ')};`);
     parts.push(`function baseLen(k) { let n = 0; if (k >= 1 && k <= NBASE) { ${tree(1, NBASE, (i) => `n = SY_b${i}.length;`)} } return n; }`);
     parts.push(`function baseItem(k, i) { let s = ''; if (i >= 1 && i <= baseLen(k)) { ${tree(1, NBASE, (j) => `s = SY_b${j}[i];`)} } return \`\${s}\`; }`);
-    parts.push(`function baseClear(k) { if (k >= 1 && k <= NBASE) { ${tree(1, NBASE, (j) => `SY_b${j} = [];`)} } }`);
+    parts.push(`function baseDrop(k, i) { if (k >= 1 && k <= NBASE) { ${tree(1, NBASE, (j) => `SY_b${j}.removeAt(i);`)} } }`);
+    parts.push(`function baseClear(k) { let n = baseLen(k); while (n > 0) { baseDrop(k, n); n = n - 1; } }`);
     parts.push(`function basePush(k, v) { if (k >= 1 && k <= NBASE) { ${tree(1, NBASE, (j) => `SY_b${j}.push(v);`)} } }`);
     parts.push(`function bigInit() {\n  let i = 0;\n${init.join('\n')}\n}`);
     const raw = parts.join('\n') + '\n' + files.map(f => fs.readFileSync(path.join(HERE, 'src', f), 'utf8')).join('\n') + stub;

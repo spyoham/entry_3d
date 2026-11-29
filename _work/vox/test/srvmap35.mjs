@@ -8,6 +8,7 @@
 // and both see the answer; without it a slab of 3,600 blocks stands in.
 //   node test/srvmap35.mjs [latency ms] [map.txt]      (the harness is netmob.mjs's)
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const LAT = (+(process.argv[2] || 80)) / 1000;
 const WALL0 = Date.UTC(2026, 10, 9, 3, 0, 0);
 let fails = 0;
@@ -131,7 +132,7 @@ const err = makeFromMap(A, '계산기');
 const k = find(A, '계산기');
 ok(k > 0 && !err.includes('너무'), `a server is made from it (place ${k})${err.length > 1 ? ' - ' + err : ''}`);
 run(3);
-{ const p = pool(A), q = pool(B), e = A.g('SY_e' + k);
+{ const p = pool(A), q = pool(B), e = numsIn(A.g('SY_e' + k));
   ok(p.length === 1 && p[0].items >= 3 && p[0].letters < cells.length * 10 + 2000, `its blocks are in a list of the pool: ${p[0] && p[0].items} items, ${p[0] && p[0].letters} letters (ten a block), not in the record`);
   ok(e.length === 5, `the record holds nothing yet (${e.length} numbers: the mark of an empty one)`);
   ok(q.length === 1 && q[0].letters === p[0].letters && q[0].id === p[0].id, `the others have the same list (bob: ${q[0] && q[0].letters} letters)`);
@@ -172,7 +173,7 @@ if (calc) {
   }
 }
 run(5);
-{ const e = A.g('SY_e' + k).length; ok(baseSends === sends0 && e < 30000, `nobody wrote the base again (${baseSends - sends0} times); the record is ${e} numbers; the machines' state was written ${stateSends} times`); }
+{ const e = numsIn(A.g('SY_e' + k)).length; ok(baseSends === sends0 && e < 30000, `nobody wrote the base again (${baseSends - sends0} times); the record is ${e} numbers; the machines' state was written ${stateSends} times`); }
 // the owner copies the server's map: the base, what was changed, what the map came with
 A.call((fn) => fn.mapCopy());
 { const out = String(A.g('mpOut')).split('|'); const n = out[5].split(';').filter(Boolean).length;

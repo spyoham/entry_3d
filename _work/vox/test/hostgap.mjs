@@ -7,6 +7,7 @@
 //    keeps blocks; the first comes back as host - its old record must not go over them
 // 2. the host's tab closed: what the others do before it is seen gone (NSTALE s) is kept by the next host
 import { createSim } from '../sim.mjs';
+import { numsIn } from './_rec.mjs';
 const LAT = (+(process.argv[2] || 80)) / 1000;
 const WALL0 = Date.UTC(2026, 10, 9, 3, 0, 0);
 let fails = 0;
@@ -81,7 +82,7 @@ ok(A.g('netHost') === 1 && B.g('netHost') === 0, `${A.nick} is the host`);
 const KEY = A.g('ITKEY'), id = (k) => KEY.indexOf(k);
 const put = (c, x, y, z, b) => c.call((fn) => { c.sim.poke('netUserAct', 1); c.sim.poke('logOn', 1); fn.setBlock(x, y, z, b); c.sim.poke('logOn', 0); c.sim.poke('netUserAct', 0); });
 // the server's record (as Entry Sync holds it): the last block of a cell
-const rec = (x, y, z) => { const L = srv.lists['SY_e' + K] || []; let b = -1; for (let i = 0; i + 4 < L.length; i += 5) if (+L[i] === x && +L[i + 1] === y && +L[i + 2] === z && +L[i + 4] === 0) b = +L[i + 3]; return b; };
+const rec = (x, y, z) => { const L = numsIn(srv.lists['SY_e' + K] || []); let b = -1; for (let i = 0; i + 4 < L.length; i += 5) if (+L[i] === x && +L[i + 1] === y && +L[i + 2] === z && +L[i + 4] === 0) b = +L[i + 3]; return b; };
 const X = Math.floor(A.g('px')) + 3, Y = Math.floor(A.g('py')) + 3, Z = Math.floor(A.g('pz')) + 3;
 put(A, X, Y, Z, id('gold_block'));
 run(3);

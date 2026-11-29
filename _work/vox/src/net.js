@@ -321,7 +321,7 @@ let shStamp = '-', metaStamp = '-', metaWrites = 0, shGen = 0, shBoss = 0;
 // header back. So: nothing is written of a server that is gone (netLeave); a header with no owner, or with the
 // id of a server deleted on purpose (?!gone), is no server (shDead 1: not listed, not joined, its place free for
 // a new one) and is cleared by whoever has the list open (svback.js srvAgeCheck).
-let shDead = 0;
+let shDead = 0, shH20 = 0;
 function srvHas(k) {
   let h = metaItem(k, 1), r = 0;
   shDead = 0;
@@ -341,6 +341,11 @@ function srvHas(k) {
       if (SPL.length >= 17) { shStamp = SPL[17]; }
       // ((v3.2) the kind of its other worlds (dims.js genVer), the warden of the void gone)
       if (SPL.length >= 19) { shGen = SPL[18] * 1; shBoss = SPL[19] * 1; }
+      // ((11-29) how many may be on it: the 20th. The 8th is written 0 - "full" to the work of before, which would
+      // read a record written short (below) as numbers and write its own over it. shH20: the header has it)
+      shH20 = 0;
+      if (SPL.length >= 20) { shMax = SPL[20] * 1; shH20 = 1; }
+      if (shMax < 1) { shMax = 16; }
       r = 1;
       if (shOwner == ' ' || shOwner == '') { r = 0; shDead = 1; } else { if (bkGone(shId) == 1) { r = 0; shDead = 1; } }
     }
@@ -405,7 +410,14 @@ function metaRead(k) {
     i = i + 1;
   }
 }
-function headLine() { return `H^${shName}^${shOwner}^${shMotd}^${shSeed}^${shMode}^${shPvp}^${shMax}^${shWl}^${shRev}^${shFlat}^${shId}^${shDay}^${shLava}^${shTnt}^${shWe}^${shStamp}^${shGen}^${shBoss}`; }
+function headLine() { return `H^${shName}^${shOwner}^${shMotd}^${shSeed}^${shMode}^${shPvp}^0^${shWl}^${shRev}^${shFlat}^${shId}^${shDay}^${shLava}^${shTnt}^${shWe}^${shStamp}^${shGen}^${shBoss}^${shMax}`; }
+// (the header of place k written again from sh*, its other lines as they are)
+function headPut(k) {
+  let i = 2, n = metaLen(k);
+  NMW = []; NMW.push(headLine());
+  while (i <= n) { NMW.push(metaItem(k, i)); i = i + 1; }
+  metaPut(k);
+}
 // the host writes them back (after a change)
 function metaWrite(k) {
   shRev = shRev + 1; metaRev = shRev;
@@ -482,7 +494,9 @@ function gbanDel(k) {
 // a new server in the first free place: 0 none free, else its number (its header written by me)
 function srvCreate(name, motd, seedv, mode, flat) {
   let k = 1, r = 0;
-  while (k <= NSRV) { if (r == 0) { if (srvHas(k) == 0) { r = k; } } k = k + 1; }
+  // ((11-29) and nobody on it: svback.js bkCheck)
+  netInit();
+  while (k <= NSRV) { if (r == 0) { if (srvHas(k) == 0) { if (srvCount(k) == 0) { r = k; } } } k = k + 1; }
   if (r > 0) {
     shName = netClean(name); shOwner = netNick; shMotd = netClean(motd); shSeed = seedv; shMode = mode; shPvp = 1; shMax = 16; shWl = 0; shRev = 0; shLava = 1; shTnt = 1; shGen = GENV; shBoss = 0; shFlat = netClean(flat); shId = `${rand(100000, 999999)}${rand(100000, 999999)}`; shDay = dayNow();
     MOP = []; MBAN = []; MBANR = []; MWL = []; PLN = []; PLO = []; PLE = []; PLC = []; PLT = []; PLX = []; MUN = []; MUD = []; MCK = []; MCD = []; MSK = []; MST = [];
@@ -508,28 +522,20 @@ function srvEdit(k, name, motd) {
 // ((v3.0, 11-18) another server's place emptied (deleted, too old, a copy twice) without touching NEW, the
 // record of the server I host: it was emptied with it and written over mine at the next write)
 let NEWK = [];
+function newAside() { let i = 1; NEWK = []; while (i <= NEW.length) { NEWK.push(NEW[i]); i = i + 1; } NEW = []; }
+function newBack() { let i = 1; NEW = []; while (i <= NEWK.length) { NEW.push(NEWK[i]); i = i + 1; } NEWK = []; }
 function srvWipe(k) {
-  NEWK = []; let i = 1;
-  while (i <= NEW.length) { NEWK.push(NEW[i]); i = i + 1; }
+  newAside();
   // ((v3.3, 11-20) not empty lists: Entry Sync's room keeps no empty list at all, so on the next start the list
   // has what the WORK was saved with - and a work saved in the editor while Entry Sync had put the room's
   // servers into its lists has them in it: a server deleted was back after every reload. A line that is no
   // header (srvHas 0), and a record of one cell in no world (edPushD keeps none of world 9))
-  NMW = []; NMW.push('X^gone'); metaPut(k); NEW = []; edGone(); editsPut(k);
-  NEW = []; i = 1;
-  while (i <= NEWK.length) { NEW.push(NEWK[i]); i = i + 1; }
-  NEWK = [];
+  NMW = []; NMW.push('X^gone'); metaPut(k); edGone(); editsPut(k);
+  newBack();
 }
 // ((v3.4) the record of place k emptied, NEW (the record of the server I host) left as it is: a server made
 // while another was hosted took the host's record with it)
-function edsEmpty(k) {
-  NEWK = []; let i = 1;
-  while (i <= NEW.length) { NEWK.push(NEW[i]); i = i + 1; }
-  NEW = []; edGone(); editsPut(k);
-  NEW = []; i = 1;
-  while (i <= NEWK.length) { NEW.push(NEWK[i]); i = i + 1; }
-  NEWK = [];
-}
+function edsEmpty(k) { newAside(); edGone(); editsPut(k); newBack(); }
 // (the record of a place with nothing in it: one cell of world 9, which is nowhere)
 function edGone() { NEW.push(0); NEW.push(0); NEW.push(0); NEW.push(0); NEW.push(9); }
 // ((11-26) its id named in ?!gone here, once it is sure to go: it was named before the asking - a server that
@@ -538,6 +544,107 @@ function srvDelete(k) {
   let h = srvHas(k);
   // (what is left of one named deleted already - its owner's, or SUPER's, to clear as well)
   if (h == 1 || shDead == 1) { if (shOwner == netNick || netNick == SUPER) { if (srvCount(k) == 0) { if (h == 1) { svBackDrop(k); } srvWipe(k); } } }
+}
+
+// ---------------------------------------------------------------- (v3.5, 11-29) a server's record, written short
+// The user, after the room was kept awake (SY_hb): "아직 서버 삭제가 새로고침하면 반영이 안됨". Asked of the real room
+// server (rooms of their own, made-up letters; each list heard by a second socket before the next, then everybody out
+// for half a minute, then a newcomer): a room whose lists hold more than about 120,000 ITEMS in all is given back
+// EMPTY - 116,000 numbers are kept, 120,000 are not; 140,000 short strings are not; 600 strings of 5,000 letters
+// (3 M letters) are. Not the letters: the items. A record was five numbers a changed block, and the work's room had
+// come to about 150,000 of them: while somebody was in it the room server held it all, and once everybody had left -
+// one player reloading alone - nothing; the page coming back showed what the WORK was saved with (the servers as the
+// editor last had them, days old), a deleted server among them.
+// Now a record is 'R2' and then strings of cells, twelve letters a cell in the 64 digits of PA - x + 8,388,608 (4),
+// z + 8,388,608 (4), y + 256 * world (2), block (2): BASEPC cells an item when written whole (editsPut); what the
+// host adds goes on as an item of its own (editsAdd) and the record is written whole again once there are forty
+// items more than its cells need. (A cell farther than 8,388,608 from the middle is not kept.) The work's 28,600
+// cells: 143,000 items before, about 100 now.
+// What the record HOLDS is read as before - editLen(k) numbers, editItem(k, i) the i-th, five a cell - by a cursor
+// that goes forward (every reader goes through the record in order; editLen forgets the cursor, so a list that
+// changed is never read with an old one). A record still of numbers (a server not played since) is read as it is,
+// and written short by whoever comes into it alone (netJoin), by its host's first write, or from the list by any
+// game while nobody is on it (svback.js recStep); in a new-form record an item shorter than a cell (a number put
+// on by a game of the work of before) holds nothing. The copies on the players' computers hold the items as they
+// are (svback.js).
+let qrK = 0, qrF = 0, qrN = 0, qrIt = 1, qrOff = 0, qrCnt = 0, qrC = 0 - 1, qrS = '', qrX = 0, qrY = 0, qrZ = 0, qrB = 0, qrD = 0;
+function qrDig(s, j, n) { let r = 0, q = 0; while (q < n) { r = r * 64 + indexOf(PA, charAt(s, j + q)) - 1; q = q + 1; } return r; }
+// (how many cells an item holds)
+function qrCells(s) { return idiv(strlen(s), 12); }
+// the form of the record of place k: 0 nothing, 1 numbers (before), 2 short
+function recForm(k) { let r = 0; if (erLen(k) > 0) { r = 1; if (`${erItem(k, 1)}` == 'R2') { r = 2; } } return r; }
+function editLen(k) {
+  let n = erLen(k), r = n, i = 2;
+  qrK = 0;
+  if (recForm(k) == 2) { r = 0; while (i <= n) { r = r + qrCells(`${erItem(k, i)}`); i = i + 1; } r = r * 5; }
+  return r;
+}
+function editItem(k, i) {
+  let v = 0;
+  if (qrK != k) { qrK = k; qrF = recForm(k); qrN = erLen(k); qrC = 0 - 1; qrIt = 1; qrOff = 0; qrCnt = 0; }
+  if (qrF == 1) { v = erItem(k, i); }
+  if (qrF == 2) {
+    let c = idiv(i - 1, 5), f = i - c * 5;
+    if (c != qrC) {
+      if (c < qrC) { qrC = 0 - 1; qrIt = 1; qrOff = 0; qrCnt = 0; }
+      while (qrC < c && qrIt <= qrN) {
+        if (c - qrC <= qrCnt - qrOff) { qrOff = qrOff + c - qrC; qrC = c; }
+        else { qrC = qrC + qrCnt - qrOff; qrIt = qrIt + 1; qrOff = 0; qrCnt = 0; if (qrIt <= qrN) { qrS = `${erItem(k, qrIt)}`; qrCnt = qrCells(qrS); } }
+      }
+      qrX = 0; qrY = 0; qrZ = 0; qrB = 0; qrD = 9;
+      if (qrC == c) { let j = qrOff * 12 - 11, yd = qrDig(qrS, j + 8, 2); qrX = qrDig(qrS, j, 4) - 8388608; qrZ = qrDig(qrS, j + 4, 4) - 8388608; qrD = idiv(yd, 256); qrY = yd - qrD * 256; qrB = qrDig(qrS, j + 10, 2); }
+    }
+    v = qrX;
+    if (f == 2) { v = qrY; } if (f == 3) { v = qrZ; } if (f == 4) { v = qrB; } if (f == 5) { v = qrD; }
+  }
+  return v;
+}
+// NEW from its q-th number on, onto the record of place k
+function recPush(k, q) {
+  let n = NEW.length, m = 0;
+  gS = '';
+  while (q + 4 <= n) {
+    let x = NEW[q] * 1 + 8388608, y = NEW[q + 1] * 1, z = NEW[q + 2] * 1 + 8388608, b = NEW[q + 3] * 1, d = NEW[q + 4] * 1;
+    if (x >= 0 && x < 16777216 && z >= 0 && z < 16777216 && y >= 0 && y < 256 && d >= 0 && d < 16 && b >= 0 && b < 4096) {
+      b64two(idiv(x, 4096)); b64two(mod(x, 4096)); b64two(idiv(z, 4096)); b64two(mod(z, 4096)); b64two(y + d * 256); b64two(b);
+      m = m + 1;
+      if (m >= BASEPC) { erPush(k, gS); gS = ''; m = 0; }
+    }
+    q = q + 5;
+  }
+  if (m > 0) { erPush(k, gS); }
+  gS = ''; qrK = 0;
+}
+// NEW as the whole record of place k
+function editsPut(k) { erClear(k); erPush(k, 'R2'); recPush(k, 1); }
+// (the host) what NEW holds from its q-th number on, added to the record of place k
+function editsAdd(k, q) {
+  if (recForm(k) != 2) { editsPut(k); }
+  else { recPush(k, q); if (erLen(k) > idiv(NEW.length, 5 * BASEPC) + 42) { editsPut(k); } }
+}
+// a record still of numbers written short (NEW - the record of the server I host - left as it is), and its header
+// with it when there is one
+function recShort(k) {
+  let n = erLen(k), i = 1;
+  newAside();
+  while (i <= n) { NEW.push(erItem(k, i)); i = i + 1; }
+  editsPut(k);
+  newBack();
+}
+// (v3.5, 11-29) What the WORK was saved with is not the servers: a work saved in the editor while Entry Sync had the
+// room's lists in it holds the servers of that day, and a page shows them until the room's come - for good, when the
+// room has none (lost, or a list the room server does not hold). So before the room's values come the lists are
+// emptied here: at the game's first step the line is not up yet (SY_ is not 1), and what a game changes while it
+// starts is not sent by the extension (it waits for the room's values, or four seconds - and with the line not up
+// nothing can be sent). With the line up already (a game started again on the same page) they are left.
+function syFresh() {
+  if (SY_ != 1) {
+    let k = 1;
+    while (k <= NSRV) { metaClear(k); erClear(k); k = k + 1; }
+    k = 1;
+    while (k <= NBASE) { baseClear(k); k = k + 1; }
+    SY_gone = [];
+  }
 }
 
 // ---------------------------------------------------------------- each frame
@@ -611,7 +718,8 @@ function netJoinCheck(k) {
       if (onWhitelist(netNick) == 0) { joinErr = '화이트리스트에 없습니다'; }
       if (srvCount(k) >= shMax && netNick != SUPER) { joinErr = '서버가 가득 찼습니다'; }
       // ((v3.5) a server of the world 128 high with somebody in it: they play the work of before - its heights are not these)
-      if (GENV >= 3 && shGen < GENV && srvCount(k) > 0) { joinErr = '이 서버에 옛 판(v3.4 이하) 작품으로 들어와 있는 사람이 있습니다. 모두 나간 뒤(또는 새 판으로 새로고침한 뒤) 들어오세요'; }
+      // ((11-29) or one whose record is still numbers: a game of the work of before on it writes numbers on)
+      if (((GENV >= 3 && shGen < GENV) || recForm(k) == 1) && srvCount(k) > 0) { joinErr = '이 서버에 옛 판 작품으로 들어와 있는 사람이 있습니다. 모두 나간 뒤(또는 새 판으로 새로고침한 뒤) 들어오세요'; }
       let j = 1;
       // ((v3.0, 11-18) only a line that changed since I first saw it: one left by my closed tab does not)
       while (j <= NSLOT) { if (j != netMy) { if (NLIVE[j] == 1) { if (NSRVk[j] == k) { if (NNICK[j] == netNick) { if (NCHG[j] > 0) { joinErr = '같은 닉네임이 이미 접속해 있습니다'; } } } } } j = j + 1; }
@@ -634,6 +742,8 @@ function netJoin(k) {
   // of this version to come into it (alone: netJoinCheck) - landup.js)
   let old = 0;
   if (shGen < GENV) { old = 1; if (GENV >= 3) { if (srvCount(k) == 0) { serverUp(k); } } }
+  // ((11-29) its record still numbers, nobody on it: written short now - whoever comes next reads it so)
+  if (recForm(k) == 1) { if (srvCount(k) == 0) { recShort(k); srvHead(k); headPut(k); } }
   genStart(shSeed);
   // ((11-28) nothing the spark engine had yet to do in the world before is due here)
   rsWorldNew();
@@ -1131,7 +1241,7 @@ function editsWrite() {
   // NEW up to ewLen (just checked): only what came after it is pushed on
   // ((11-28) the record's places moved: the machines' state says anew which part of it came before - stKeep, at once)
   if (NEW.length > 30000) { hostEditsCompact(); editsPut(netSrv); stDirty = 1; stQ = 99; }
-  else { let q = ewLen + 1; while (q <= NEW.length) { editsPush(netSrv, NEW[q]); q = q + 1; } }
+  else { editsAdd(netSrv, ewLen + 1); }
   editDirty = 0;
   ewLen = NEW.length; ewTail = editsTail();
 }

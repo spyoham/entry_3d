@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import { buildProject } from '../build.mjs';
+import { numsIn } from './_rec.mjs';
 const require = createRequire(new URL('../../../entry-vibe-coding/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
@@ -162,7 +163,7 @@ if (process.env.TWO) {
     const nm2 = await names(A);
     ok(nm2.includes(SRV), 'again: the servers came back: ' + JSON.stringify(nm2));
     const k2 = await placeOf(A, SRV);
-    const e2 = (await Lst(A, '?!e' + k2)) || [];
+    const e2 = numsIn((await Lst(A, '?!e' + k2)) || []);
     ok(e2.length >= 5, 'again: its record came back: ' + e2.length);
     if (mapCells > 3000) { const a = await baseOf(A); ok(a.cells === mapCells && a.letters > mapCells * 10, `again: its base came back whole: ${a.items} items, ${a.letters} letters`); }
     await cmd(A, 12, SRV);
@@ -207,7 +208,7 @@ const gold = await blockAt(A, X, Y, Z);
 await cmd(A, 15, '');
 await sleep(300);
 const k1 = await placeOf(A, SRV);
-const e1 = await Lst(A, '?!e' + k1), m1 = await Lst(A, '?!m' + k1);
+const e1 = numsIn(await Lst(A, '?!e' + k1)), m1 = await Lst(A, '?!m' + k1);
 { const eh = (m1 || []).find((s) => String(s).startsWith('E^h^')) || ''; let st = null; for (let q = 1; q <= 24; q++) { const l = await Lst(A, '?!b' + q); if (l && l.length >= 2 && String(l[0]).startsWith('S^')) st = l; }
   if (LAMPS) ok(st && +String(st[0]).split('^')[2] >= 225 && !eh, `the machines' state is in a list of the pool: ${st ? String(st[0]) + ', ' + st.length + ' items' : 'none'}`);
   else ok(eh && +eh.split('^')[2] >= 1 && !st, `the machines' state is in the settings: ${eh.slice(0, 40)} (${(m1 || []).filter((s) => String(s).startsWith('E^')).length} lines)`); }
@@ -219,7 +220,7 @@ await sleep(7000);
 let nm = await names(A);
 ok(nm.includes(SRV), 'after the reload the server is in the list: ' + JSON.stringify(nm));
 let k = await placeOf(A, SRV);
-let e = (await Lst(A, '?!e' + k)) || [], m = (await Lst(A, '?!m' + k)) || [];
+let e = numsIn((await Lst(A, '?!e' + k)) || []), m = (await Lst(A, '?!m' + k)) || [];
 ok(e.length === (e1 || []).length && e.length >= 5, `the block record came back whole: ${e.length} of ${(e1 || []).length}`);
 ok(m.some((s) => String(s).startsWith('U^alice^')), 'alice\'s things are in the settings: ' + m.length + ' lines');
 await cmd(A, 12, SRV);
@@ -273,7 +274,7 @@ m = (await Lst(A, '?!m' + k)) || [];
 const ub = m.find((s) => String(s).startsWith('U^bob^')) || '';
 const GOLD = KEY.indexOf('gold_ingot');
 ok(String(ub).split('^')[15].split(',').some((t) => +t.split('.')[1] === GOLD), "bob's things of the short visit are in the server's settings: " + String(ub).slice(0, 120));
-e = (await Lst(A, '?!e' + k)) || [];
+e = numsIn((await Lst(A, '?!e' + k)) || []);
 let inRec = false; for (let i = 0; i + 4 < e.length; i += 5) if (+e[i] === X + 1 && +e[i + 1] === Y && +e[i + 2] === Z && +e[i + 3] === iron) inRec = true;
 ok(inRec, "bob's block is in the server's record (" + e.length + ')');
 B = await player('bob', 'tab_t2');
