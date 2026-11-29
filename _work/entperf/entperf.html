@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>엔트리 작품 성능 측정</title>
+<!--
+  엔트리 작품(.ent)을 순정 엔트리 엔진으로 돌리면서 한 프레임에 몇 ms가 드는지 잰다.
+  이 파일 하나만 있으면 된다 (더블클릭으로 열어도 됨). 엔진은 playentry.org 에서 받아 오므로 인터넷이 필요하다.
+  작품 파일은 어디에도 올리지 않는다 — 브라우저 안에서만 풀어서 돌린다.
+
+  재는 곳 (엔진 소스는 고치지 않고, 띄운 뒤에 함수 몇 개를 감싼다):
+    틱      Entry.engine.update            — 16 ms 타이머가 부르는 "모든 오브젝트의 블록 실행" 한 번
+    오브젝트 Entry.engine.computeFunction   — 그 안에서 오브젝트 하나(복제본 포함)의 블록 실행
+    그리기   Entry.stage.update             — 따로 도는 16 ms 타이머가 부르는 화면 그리기 (바뀐 것이 있을 때만 그림)
+    틱 밖    Entry.Executor.prototype.execute — 값 반환 함수 안의 기다리기처럼 틱 타이머 밖에서 도는 블록
+    블록 수  Entry.Scope.prototype.run      — 블록(값 블록 포함) 하나의 실행. "블록 통계"를 켰을 때만 감싼다
+  주소 뒤에 붙일 수 있는 것: ?gl=1 (WebGL로 그리기)  ?count=1 (블록 통계 켜기)  ?base=주소 (엔진을 받아 올 곳)
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f4f2; --surface: #fcfcfb; --line: #dcdbd6; --grid: #e7e6e1;
+    --text: #0b0b0b; --text-2: #52514e; --text-3: #7b7a75;
+    --series-1: #2a78d6; --series-2: #eb6834;
+    --good: #1a7f37; --warn: #9a6700; --bad: #c62828; --accent: #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #121211; --surface: #1a1a19; --line: #34332f; --grid: #2a2927;
+      --text: #f0efec; --text-2: #c3c2b7; --text-3: #8f8e86;
+      --series-1: #3987e5; --series-2: #d95926;
+      --good: #3fb950; --warn: #d29922; --bad: #f47067; --accent: #3987e5;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 16px; }
+  header label { color: var(--text-2); white-space: nowrap; }
+  #status { color: var(--text-2); flex: 1 1 200px; min-width: 0; }
+  #status.err { color: var(--bad); }
+  button, select, .filebtn { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button:disabled { opacity: .45; cursor: default; }
+  .filebtn input { display: none; }
+  main { display: grid; grid-template-columns: 500px minmax(0, 1fr); gap: 16px; padding: 16px; align-items: start; }
+  @media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 8px; font-size: 14px; }
+  .card h2 small { font-weight: 400; color: var(--text-3); margin-left: 6px; }
+  .wide { grid-column: 1 / -1; }
+  #stageCard { padding: 10px; }
+  #stage { display: block; width: 480px; max-width: 100%; height: 318px; margin: 0 auto; border: 0; background: #fff; border-radius: 6px; }
+  #drop { display: flex; align-items: center; justify-content: center; min-height: 64px; margin-bottom: 10px; border: 2px dashed var(--line); border-radius: 8px; color: var(--text-2); text-align: center; padding: 20px; }
+  body.dragging #drop, body.dragging #stageCard { border-color: var(--accent); }
+  #runbar { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  #projinfo { color: var(--text-2); font-size: 13px; margin-top: 8px; white-space: pre-line; }
+  .hero { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .hero b { font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .hero span { color: var(--text-2); }
+  #verdict { margin-top: 4px; font-weight: 700; }
+  #verdict.good { color: var(--good); } #verdict.warn { color: var(--warn); } #verdict.bad { color: var(--bad); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .tile i { display: block; font-style: normal; color: var(--text-2); font-size: 12px; }
+  .tile b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .tile small { color: var(--text-3); display: block; font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+  th { color: var(--text-2); font-weight: 400; font-size: 12px; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  td .bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--series-1); vertical-align: middle; margin-right: 6px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-2); font-size: 12px; margin-bottom: 4px; align-items: center; }
+  .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+  .legend .dash { border-top-style: dashed; border-color: var(--text-3); }
+  .legend .sp { flex: 1; }
+  #chartwrap { position: relative; }
+  #chart { width: 100%; height: 220px; display: block; }
+  #tip { position: absolute; pointer-events: none; display: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-variant-numeric: tabular-nums; }
+  #tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .note { color: var(--text-3); font-size: 12px; margin-top: 8px; }
+  #warns { color: var(--warn); font-size: 13px; white-space: pre-line; }
+  #warns:empty { display: none; }
+  #toasts { color: var(--warn); font-size: 13px; white-space: pre-line; margin-top: 4px; }
+  #toasts:empty { display: none; }
+  .muted { color: var(--text-3); }
+</style>
+</head>
+<body>
+<header>
+  <h1>엔트리 작품 성능 측정</h1>
+  <label class="filebtn">작품 열기 (.ent)<input type="file" id="file" accept=".ent,.tar,.gz"></label>
+  <label>그리기 <select id="gl"><option value="0">캔버스 (사이트 기본)</option><option value="1">WebGL</option></select></label>
+  <label><input type="checkbox" id="count"> 블록 통계 <span class="muted">(조금 느려짐)</span></label>
+  <span id="status">엔진을 불러오는 중…</span>
+</header>
+<main>
+  <section class="card" id="stageCard">
+    <div id="drop">엔진을 불러오는 중…</div>
+    <iframe id="stage" title="작품 화면"></iframe>
+    <div id="runbar" hidden>
+      <button class="primary" id="run">▶ 실행하고 측정</button>
+      <button id="stop" disabled>■ 정지</button>
+      <button id="reset" disabled title="지금까지 잰 값을 버리고 이 순간부터 다시 잰다 (불러오는 구간을 빼고 싶을 때)">측정 다시 시작</button>
+      <span class="muted" id="elapsed"></span>
+    </div>
+    <div id="projinfo"></div>
+    <div id="warns"></div>
+  </section>
+
+  <section class="card">
+    <h2>한 프레임에 드는 시간 <small id="scope">작품을 열고 실행하면 재기 시작합니다</small></h2>
+    <div class="hero"><b id="frameMs">–</b><span id="frameParts">ms</span></div>
+    <div id="verdict"></div>
+    <div id="toasts"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="note">위 숫자는 측정을 시작한 뒤 전체의 평균, 각 칸의 작은 글씨는 최근 1초입니다.
+      틱은 블록 실행 한 번(모든 오브젝트), 그리기는 화면을 한 번 그리는 시간입니다. 엔트리는 둘을 따로 16 ms마다 부르므로,
+      둘의 합이 틱 간격을 넘으면 화면이 밀리기 시작합니다.</div>
+  </section>
+
+  <section class="card wide">
+    <div class="legend">
+      <span><i style="border-color:var(--series-1)"></i>틱 (블록 실행)</span>
+      <span><i style="border-color:var(--series-2)"></i>그리기</span>
+      <span><i class="dash"></i>틱 간격</span>
+      <span>단위 ms</span>
+      <span class="sp"></span>
+      <label>범위 <select id="range"><option value="10">최근 10초</option><option value="60">최근 1분</option><option value="0">전체</option></select></label>
+    </div>
+    <div id="chartwrap"><canvas id="chart"></canvas><div id="tip"></div></div>
+    <div class="note">가로 한 칸(픽셀) 안에서 가장 오래 걸린 값을 그립니다. 그래서 가끔 튀는 틱도 보입니다.</div>
+  </section>
+
+  <section class="card wide">
+    <h2>분포 <small>측정을 시작한 뒤 전체, ms</small></h2>
+    <table id="dist"></table>
+    <div class="note">시간은 브라우저 시계가 0.1 ms 단위라 그보다 잘게는 못 잽니다(평균은 여러 번 재서 더 잘게 나옵니다).
+      WebGL로 그릴 때의 그리기 시간은 그래픽 카드에 일을 넘기기까지만 잰 것입니다.</div>
+  </section>
+
+  <section class="card wide">
+    <div class="cols">
+      <div><h2>오브젝트별 <small>틱 한 번에 쓰는 시간 (복제본 포함)</small></h2><table id="objs"></table></div>
+      <div id="funcsBox" hidden><h2>함수별 <small>틱 한 번에 실행한 블록 수 (그 함수 몸체 안의 블록)</small></h2><table id="funcs"></table></div>
+      <div id="typesBox" hidden><h2>블록 종류별 <small>틱 한 번에 실행한 횟수</small></h2><table id="types"></table></div>
+    </div>
+    <div class="note" id="countNote">함수별·블록 종류별 표는 위의 "블록 통계"를 켜면 나옵니다. 순정 엔트리는 블록 하나에 0.3~2 µs가 들어, 블록 수가 곧 시간입니다.</div>
+    <div style="margin-top:10px"><button id="copy" disabled>결과 복사 (글자)</button> <button id="copyJson" disabled>결과 복사 (JSON)</button> <span class="muted" id="copied"></span></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const qs = new URLSearchParams(location.search);
+  const BASE = (qs.get('base') || 'https://playentry.org/').replace(/\/?$/, '/');
+  const USE_GL = qs.get('gl') === '1';
+  const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/';
+  // 엔진이 쓰는 그림(벽, 입력창, 기본 엔트리봇 등). 사이트의 것은 다른 출처에서 캔버스에 못 쓰게 막혀 있어
+  // 같은 파일이 든 엔트리 공개 저장소의 CDN 사본을 쓴다.
+  const MEDIA_LIB = 'https://cdn.jsdelivr.net/gh/entrylabs';
+  const MEDIA_DIR = '/entryjs@master';
+  const $ = (id) => document.getElementById(id);
+  const now = () => performance.now();
+  let W = null, D = null, Entry = null; // 작품 화면 틀의 window, document, 그 안의 엔트리
+
+  const setStatus = (t, err) => {
+    $('status').textContent = t;
+    $('status').className = err ? 'err' : '';
+  };
+
+  // ---------- 엔진 불러오기 ----------
+  const SCRIPTS = [
+    BASE + 'lib/entry-js/extern/lang/ko.js',
+    BASE + 'lib/PreloadJS/lib/preloadjs-0.6.0.min.js',
+    BASE + 'lib/EaselJS/lib/easeljs-0.8.0.min.js',
+    BASE + 'lib/SoundJS/lib/soundjs-0.6.0.min.js',
+    BASE + 'lib/lodash/lodash.min.js',
+    BASE + 'lib/jquery/jquery.min.js',
+    BASE + 'lib/jquery-ui/jquery-ui.min.js',
+    BASE + 'lib/velocity/velocity.min.js',
+    BASE + 'lib/codemirror/lib/codemirror.js',
+    BASE + 'lib/fuzzy/lib/fuzzy.js',
+    BASE + 'lib/entry-js/extern/util/filbert.js',
+    BASE + 'lib/entry-js/extern/util/CanvasInput.js',
+    BASE + 'lib/entry-js/extern/util/ndgmr.Collision.js',
+    BASE + 'lib/entry-js/extern/util/handle.js',
+    BASE + 'lib/entry-js/extern/util/bignumber.min.js',
+    BASE + 'lib/socket.io-client/socket.io.js',
+    CDN + 'react/18.3.1/umd/react.production.min.js',
+    CDN + 'react-dom/18.3.1/umd/react-dom.production.min.js',
+    BASE + 'lib/entry-lms/dist/assets/app.js',
+    BASE + 'lib/entry-js/extern/util/static.js',
+    BASE + 'lib/entry-tool/dist/entry-tool.js',
+    BASE + 'external/sound/sound-editor.js',
+    BASE + 'module/legacy-video/index.js',
+    BASE + 'lib/entry-js/dist/entry.min.js',
+  ];
+  const STYLES = [BASE + 'lib/entry-js/dist/entry.min.css', BASE + 'lib/entry-tool/dist/entry-tool.css'];
+
+  function loadScript(src) {
+    return new Promise((ok, fail) => {
+      const s = D.createElement('script');
+      s.src = src;
+      s.onload = ok;
+      s.onerror = () => fail(new Error('못 받음: ' + src));
+      D.head.appendChild(s);
+    });
+  }
+
+  async function loadEngine() {
+    for (const href of STYLES) {
+      const l = D.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = href;
+      D.head.appendChild(l);
+    }
+    W.PUBLIC_PATH_FOR_ENTRYJS = BASE + 'lib/entry-js/dist/';
+    for (let i = 0; i < SCRIPTS.length; i++) {
+      setStatus(`엔진을 불러오는 중… ${i + 1}/${SCRIPTS.length}` + (i === SCRIPTS.length - 1 ? ' (엔진 본체 19 MB, 처음 한 번은 오래 걸립니다)' : ''));
+      await loadScript(SCRIPTS[i]);
+    }
+  }
+
+  // ---------- .ent 풀기 (gzip + tar) ----------
+  const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', bmp: 'image/bmp', webp: 'image/webp', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg' };
+  const blobExt = new Map(); // blob 주소 -> 확장자 (소리 불러올 때 쓴다)
+  let blobUrls = [];
+
+  async function untar(file) {
+    let buf = new Uint8Array(await file.arrayBuffer());
+    if (buf[0] === 0x1f && buf[1] === 0x8b) {
+      const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+      buf = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    const dec = new TextDecoder();
+    const str = (o, n) => {
+      let e = o;
+      while (e < o + n && buf[e]) e++;
+      return dec.decode(buf.subarray(o, e));
+    };
+    const files = new Map();
+    let longName = null;
+    for (let o = 0; o + 512 <= buf.length; ) {
+      let name = str(o, 100);
+      if (!name && !buf[o + 124]) break;
+      const size = parseInt(str(o + 124, 12).trim() || '0', 8) || 0;
+      const type = String.fromCharCode(buf[o + 156] || 48);
+      const prefix = str(o + 257, 5) === 'ustar' ? str(o + 345, 155) : '';
+      const data = buf.subarray(o + 512, o + 512 + size);
+      o += 512 + Math.ceil(size / 512) * 512;
+      if (type === 'L') { longName = dec.decode(data).replace(/\0+$/, ''); continue; }
+      if (type === 'x') { const m = dec.decode(data).match(/\d+ path=([^\n]*)\n/); if (m) longName = m[1]; continue; }
+      if (prefix) name = prefix + '/' + name;
+      if (longName) { name = longName; longName = null; }
+      if (type === '0' || type === '\0' || type === '7') files.set(name.replace(/^\.?\/+/, ''), data);
+    }
+    return files;
+  }
+
+  function prepareProject(files) {
+    let json = null;
+    for (const [name, data] of files) if (/(^|\/)project\.json$/.test(name)) json = data;
+    if (!json) throw new Error('project.json 이 들어 있지 않습니다 (엔트리 작품 파일이 맞나요?)');
+    const project = JSON.parse(new TextDecoder().decode(json));
+    if (!project || !Array.isArray(project.objects)) throw new Error('작품 내용을 읽지 못했습니다');
+
+    for (const u of blobUrls) W.URL.revokeObjectURL(u);
+    blobUrls = [];
+    blobExt.clear();
+    const made = new Map();
+    const byBase = new Map();
+    for (const name of files.keys()) byBase.set(name.split('/').pop(), name);
+    const blobOf = (name) => {
+      if (!files.has(name)) return null;
+      if (made.has(name)) return made.get(name);
+      const ext = (name.match(/\.(\w+)$/) || [, ''])[1].toLowerCase();
+      const url = W.URL.createObjectURL(new W.Blob([files.get(name)], { type: MIME[ext] || 'application/octet-stream' }));
+      made.set(name, url);
+      blobUrls.push(url);
+      blobExt.set(url, ext);
+      return url;
+    };
+    const warns = { missing: 0 };
+    // 주소 하나를 이 페이지에서 받을 수 있는 주소로 바꾼다.
+    const fix = (item, kind, exts) => {
+      const url = item.fileurl;
+      if (url) {
+        const key = String(url).replace(/^\.?\/+/, '');
+        const hit = blobOf(key) || blobOf(byBase.get(key.split('/').pop()) || '');
+        if (hit) return hit;
+        if (/^(https?:|data:|blob:)/.test(url)) return url;
+        // 엔트리 기본 그림·소리 (옛 주소 ./bower_components/entry-js/images/…)
+        const lib = key.match(/(?:bower_components|lib)\/entry-?js\/(images\/.*)$/);
+        if (lib) return kind === 'sound' ? BASE + 'lib/entry-js/' + lib[1] : MEDIA_LIB + MEDIA_DIR + '/' + lib[1];
+        return BASE + key;
+      }
+      if (item.filename) {
+        const f = String(item.filename);
+        for (const e of exts) {
+          const hit = blobOf(`temp/${f.slice(0, 2)}/${f.slice(2, 4)}/${kind}/${f}.${e}`) || blobOf(byBase.get(`${f}.${e}`) || '');
+          if (hit) return hit;
+        }
+        return undefined; // 엔진이 사이트의 uploads 주소로 받는다
+      }
+      warns.missing++;
+      return url;
+    };
+    for (const o of project.objects) {
+      const sp = o.sprite || {};
+      for (const p of sp.pictures || []) {
+        const u = fix(p, 'image', ['png', 'svg', 'jpg', 'jpeg', 'gif', 'bmp']);
+        if (u) { p.fileurl = u; delete p.thumbUrl; }
+      }
+      for (const s of sp.sounds || []) {
+        const u = fix(s, 'sound', [String(s.ext || '.mp3').replace('.', ''), 'mp3', 'wav', 'ogg']);
+        if (u) s.fileurl = u;
+      }
+    }
+    return { project, warns };
+  }
+
+  // 소리: SoundJS 는 주소 끝의 확장자로 형식을 아는데 blob 주소에는 확장자가 없다. 우리가 아는 확장자를 알려 준다.
+  function patchSoundPath() {
+    const createjs = W.createjs;
+    const S = createjs && createjs.Sound;
+    if (!S || !S._parsePath) return;
+    // 파일로 열면(file://) SoundJS 가 "소리를 받을 수 없는 곳"이라고 보고 WebAudio 를 끈다. 그러면 엔트리가 실행을 시작하다 멈춘다.
+    // 작품의 소리는 이 페이지가 만든 blob 주소라 받을 수 있으므로 켜 둔다.
+    const P = createjs.WebAudioPlugin;
+    if (P) {
+      P._isFileXHRSupported = () => true;
+      const empty = P.playEmptySound;
+      P.playEmptySound = function () { try { return empty.apply(this, arguments); } catch (e) {} };
+    }
+    const orig = S._parsePath;
+    S._parsePath = function (value) {
+      if (value == null) return null;
+      const v = String(value);
+      if (v.startsWith('blob:')) return { name: v, src: v, extension: blobExt.get(v) || 'mp3' };
+      try { return orig.apply(this, arguments); } catch (e) { return null; }
+    };
+  }
+
+  // ---------- 재기 ----------
+  // 분포: 0.1 ms 칸 2000개(0~200 ms)에 센다. 값 하나 넣는 데 드는 일이 거의 없고, 백분위수를 정렬 없이 구한다.
+  class Dist {
+    constructor() { this.h = new Uint32Array(2001); this.n = 0; this.sum = 0; this.max = 0; }
+    add(v) {
+      this.n++; this.sum += v;
+      if (v > this.max) this.max = v;
+      this.h[v >= 200 ? 2000 : (v * 10 + 0.5) | 0]++;
+    }
+    get avg() { return this.n ? this.sum / this.n : 0; }
+    q(p) {
+      if (!this.n) return 0;
+      let need = Math.max(1, Math.ceil(this.n * p)), i = 0;
+      for (; i < 2001; i++) { need -= this.h[i]; if (need <= 0) break; }
+      return i >= 2000 ? this.max : i / 10;
+    }
+    over(ms) {
+      let c = 0;
+      for (let i = Math.min(2000, Math.floor(ms * 10) + 1); i < 2001; i++) c += this.h[i];
+      return c;
+    }
+    row() { return { n: this.n, avg: this.avg, p50: this.q(0.5), p95: this.q(0.95), p99: this.q(0.99), max: this.max }; }
+  }
+
+  const CAP = 500000; // 그래프용으로 들고 있는 점 수 (틱 약 2시간 분량)
+  const M = {
+    on: false, // 지금 재는 중인가
+    counting: false,
+    fresh() {
+      this.t0 = now(); this.tEnd = 0;
+      this.tick = new Dist(); this.render = new Dist(); this.tickGap = new Dist(); this.renderGap = new Dist(); this.raf = new Dist();
+      this.tickAt = []; this.tickMs = []; this.renderAt = []; this.renderMs = [];
+      this.lastTick = 0; this.lastRender = 0; this.lastRaf = 0;
+      this.off = 0; this.offN = 0;
+      this.objs = new Map(); // 오브젝트 id -> { ms, blocks }
+      this.blocks = 0; this.types = new Map(); this.funcs = new Map();
+      this.long = 0; this.longMax = 0; this.longSum = 0;
+      this.toasts = new Map(); // 엔트리가 띄운 경고창: 글 -> 횟수
+      this.errors = [];
+    },
+  };
+  M.fresh();
+
+  let inTick = false, inExec = false;
+
+  function instrument() {
+    const eng = Entry.engine;
+
+    // 틱: 모든 오브젝트의 블록 실행 한 번
+    const origUpdate = eng.update;
+    eng.update = function () {
+      if (!M.on || !eng.isState('run')) return origUpdate.call(eng);
+      const t0 = now();
+      inTick = true;
+      try { origUpdate.call(eng); } finally {
+        inTick = false;
+        const d = now() - t0;
+        M.tick.add(d);
+        if (M.lastTick) M.tickGap.add(t0 - M.lastTick);
+        M.lastTick = t0;
+        if (M.tickAt.length < CAP) { M.tickAt.push(t0); M.tickMs.push(d); }
+      }
+    };
+
+    // 오브젝트 하나 (복제본의 실행기도 그 오브젝트의 코드에 달려 있어 같이 잰다)
+    eng.computeFunction = function (obj) {
+      if (!M.on) return obj.script.tick();
+      const t0 = now();
+      obj.script.tick();
+      const d = now() - t0;
+      let r = M.objs.get(obj.id);
+      if (!r) M.objs.set(obj.id, (r = { ms: 0, blocks: 0 }));
+      r.ms += d;
+    };
+
+    // 그리기: 바뀐 것이 있을 때만 실제로 그린다
+    const stage = Entry.stage;
+    const origStageUpdate = stage.update;
+    stage.update = function () {
+      if (!M.on || !Entry.requestUpdate || Entry.type === 'invisible') return origStageUpdate.call(stage);
+      const t0 = now();
+      origStageUpdate.call(stage);
+      const d = now() - t0;
+      M.render.add(d);
+      if (M.lastRender) M.renderGap.add(t0 - M.lastRender);
+      M.lastRender = t0;
+      if (M.renderAt.length < CAP) { M.renderAt.push(t0); M.renderMs.push(d); }
+    };
+
+    // 틱 타이머 밖에서 도는 블록 (값 반환 함수 안의 기다리기, 비동기 블록이 끝난 뒤 이어 돌기 등)
+    const EP = Entry.Executor.prototype;
+    const origExecute = EP.execute;
+    EP.execute = function (a) {
+      if (inTick || inExec || !M.on) return origExecute.call(this, a);
+      inExec = true;
+      const t0 = now();
+      try { return origExecute.call(this, a); } finally {
+        inExec = false;
+        M.off += now() - t0;
+        M.offN++;
+      }
+    };
+
+    // 블록 수 세기 (켰을 때만 감싼다)
+    const SP = Entry.Scope.prototype;
+    const origRun = SP.run;
+    let funcOfCode = new Map();
+    const funcRec = (ex) => {
+      if (!ex.isFuncExecutor) return null;
+      let f = funcOfCode.get(ex.code);
+      if (f === undefined) {
+        funcOfCode = new Map();
+        const fs = Entry.variableContainer.functions_ || {};
+        for (const id in fs) funcOfCode.set(fs[id].content, id);
+        f = funcOfCode.get(ex.code);
+        if (f === undefined) funcOfCode.set(ex.code, (f = '?'));
+      }
+      let r = M.funcs.get(f);
+      if (!r) M.funcs.set(f, (r = { n: 0 }));
+      return r;
+    };
+    const objRec = (ex) => {
+      const o = ex.entity && ex.entity.parent;
+      if (!o) return null;
+      let r = M.objs.get(o.id);
+      if (!r) M.objs.set(o.id, (r = { ms: 0, blocks: 0 }));
+      return r;
+    };
+    const countingRun = function (entity, isValue) {
+      M.blocks++;
+      const type = this.block.type;
+      M.types.set(type, (M.types.get(type) || 0) + 1);
+      const ex = this.executor;
+      if (ex) {
+        if (ex.__mEpoch !== M.t0) { ex.__mEpoch = M.t0; ex.__mF = funcRec(ex); ex.__mO = objRec(ex); }
+        if (ex.__mF) ex.__mF.n++;
+        if (ex.__mO) ex.__mO.blocks++;
+      }
+      return origRun.call(this, entity, isValue);
+    };
+    M.setCounting = (on) => {
+      M.counting = on;
+      SP.run = on ? countingRun : origRun;
+    };
+
+    // 엔트리가 띄우는 경고창 (예: 리스트 5,000개 한도). 많이 뜨면 그것만으로 브라우저가 멈춘다.
+    const toast = Entry.toast;
+    if (toast) {
+      for (const kind of ['warning', 'alert', 'success']) {
+        const orig = toast[kind];
+        if (typeof orig !== 'function') continue;
+        toast[kind] = function (title, message) {
+          if (M.on) { const k = String(message || title); M.toasts.set(k, (M.toasts.get(k) || 0) + 1); }
+          return orig.apply(this, arguments);
+        };
+      }
+    }
+
+    // 화면 주사율로 본 프레임 간격, 긴 멈춤
+    const frame = (t) => {
+      if (M.on) {
+        if (M.lastRaf) M.raf.add(t - M.lastRaf);
+        M.lastRaf = t;
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    try {
+      new PerformanceObserver((list) => {
+        if (!M.on) return;
+        for (const e of list.getEntries()) { M.long++; M.longSum += e.duration; if (e.duration > M.longMax) M.longMax = e.duration; }
+      }).observe({ entryTypes: ['longtask'] });
+    } catch (e) {}
+  }
+
+  // ---------- 작품 정보 ----------
+  let projectName = '';
+  let loaded = false;
+  const objName = (id) => { const o = Entry.container.getObject(id); return o ? o.name : id; };
+  const funcName = (id) => {
+    const f = (Entry.variableContainer.functions_ || {})[id];
+    if (!f) return id === '?' ? '(알 수 없음)' : id;
+    // 설명은 "이름 문자/숫자값1 판단값2" 꼴: 매개변수 자리는 □ ◇ 로 줄인다
+    return String(f.description || id).replace(/문자\/숫자값\d*/g, '□').replace(/판단값\d*/g, '◇').replace(/\s+/g, ' ').trim() || id;
+  };
+  const typeName = (type) => {
+    if (type.startsWith('func_')) return '함수 부르기: ' + funcName(type.slice(5));
+    const t = W.Lang && W.Lang.template && W.Lang.template[type];
+    if (/^(stringParam|booleanParam)_/.test(type)) return '함수 매개변수 읽기';
+    // 글자가 하나도 없는 틀("%1 %2 %3")은 이름 구실을 못 하므로 종류 이름만 쓴다
+    const words = t ? t.replace(/%\d+/g, '□').replace(/\s+/g, ' ').trim() : '';
+    return /[^□\s]/.test(words) ? `${words} (${type})` : type;
+  };
+  function liveCounts() {
+    let clones = 0, execs = 0;
+    for (const o of Entry.container.getAllObjects()) {
+      clones += (o.clonedEntities || []).length;
+      execs += ((o.script && o.script.executors) || []).length;
+    }
+    return { clones, execs };
+  }
+
+  // ---------- 화면 ----------
+  const f1 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2));
+  const f0 = (v) => Math.round(v).toLocaleString('ko-KR');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function tailAvg(at, ms, from) {
+    let n = 0, sum = 0, max = 0;
+    for (let i = at.length - 1; i >= 0 && at[i] >= from; i--) { n++; sum += ms[i]; if (ms[i] > max) max = ms[i]; }
+    return { n, avg: n ? sum / n : 0, max };
+  }
+
+  function snapshot() {
+    const end = M.on ? now() : M.tEnd || now();
+    const secs = Math.max(0.001, (end - M.t0) / 1000);
+    const tickTime = Entry.tickTime || 16;
+    const ticks = Math.max(1, M.tick.n);
+    const objs = [...M.objs].map(([id, r]) => ({ name: objName(id), msPerTick: r.ms / ticks, blocksPerTick: r.blocks / ticks, clones: ((Entry.container.getObject(id) || {}).clonedEntities || []).length }))
+      .sort((a, b) => b.msPerTick - a.msPerTick || b.blocksPerTick - a.blocksPerTick);
+    const top = (map, name, val) => {
+      const sum = new Map(); // 이름이 같은 것(예: 함수 매개변수 읽기)은 합친다
+      for (const [k, v] of map) { const n = name(k); sum.set(n, (sum.get(n) || 0) + val(v)); }
+      return [...sum].map(([n, v]) => ({ name: n, perTick: v / ticks })).sort((a, b) => b.perTick - a.perTick);
+    };
+    return {
+      project: projectName,
+      renderer: USE_GL ? 'WebGL' : '캔버스',
+      seconds: secs,
+      tickInterval: tickTime,
+      targetTps: 1000 / tickTime,
+      frameMs: M.tick.avg + M.render.avg,
+      tick: M.tick.row(), render: M.render.row(), tickGap: M.tickGap.row(), renderGap: M.renderGap.row(), raf: M.raf.row(),
+      tps: M.tick.n / secs, fps: M.render.n / secs,
+      ticksOver: M.tick.over(tickTime), ticksOverPct: (M.tick.over(tickTime) / ticks) * 100,
+      offTickMsPerSec: M.off / secs, offTickCalls: M.offN,
+      longTasks: M.long, longTaskMax: M.longMax, longTaskMs: M.longSum,
+      accountedPct: ((M.tick.sum + M.render.sum + M.off) / (secs * 1000)) * 100,
+      toasts: [...M.toasts].map(([text, n]) => ({ text, n })).sort((a, b) => b.n - a.n).slice(0, 5),
+      counting: M.counting,
+      blocksPerTick: M.blocks / ticks, blocksPerSec: M.blocks / secs,
+      usPerBlock: M.blocks ? (M.tick.sum + M.off) * 1000 / M.blocks : 0,
+      objects: objs,
+      functions: M.counting ? top(M.funcs, funcName, (v) => v.n) : [],
+      blockTypes: M.counting ? top(M.types, typeName, (v) => v) : [],
+      ...liveCounts(),
+      errors: M.errors.slice(0, 5),
+    };
+  }
+
+  function tile(label, value, sub) {
+    return `<div class="tile"><i>${label}</i><b>${value}</b><small>${sub || '&nbsp;'}</small></div>`;
+  }
+  function distRow(label, r) {
+    return `<tr><td>${label}</td><td>${f0(r.n)}</td><td>${f1(r.avg)}</td><td>${f1(r.p50)}</td><td>${f1(r.p95)}</td><td>${f1(r.p99)}</td><td>${f1(r.max)}</td></tr>`;
+  }
+  function barTable(el, head, rows, unit) {
+    const max = Math.max(1e-9, ...rows.map((r) => r.v));
+    const total = rows.total || rows.reduce((a, r) => a + r.v, 0) || 1;
+    el.innerHTML = `<tr><th>${head[0]}</th><th>${head[1]}</th><th>비율</th>${head[2] ? `<th>${head[2]}</th>` : ''}</tr>` +
+      rows.slice(0, 20).map((r) => `<tr><td>${esc(r.name)}</td><td><span class="bar" style="width:${Math.round((r.v / max) * 60)}px"></span>${unit(r.v)}</td><td>${((r.v / total) * 100).toFixed(1)}%</td>${head[2] ? `<td>${r.extra}</td>` : ''}</tr>`).join('') +
+      (rows.length > 20 ? `<tr><td class="muted" colspan="${head[2] ? 4 : 3}">… 그 밖에 ${rows.length - 20}개</td></tr>` : '') +
+      (rows.length ? '' : `<tr><td class="muted" colspan="${head[2] ? 4 : 3}">아직 없음</td></tr>`);
+  }
+
+  function render() {
+    if (!loaded) return;
+    const s = snapshot();
+    const t = now();
+    const lt = tailAvg(M.tickAt, M.tickMs, t - 1000);
+    const lr = tailAvg(M.renderAt, M.renderMs, t - 1000);
+    const live = M.on;
+    const has = M.tick.n > 0;
+
+    $('scope').textContent = has ? `${live ? '재는 중' : '정지함'} · ${s.seconds.toFixed(1)}초 · 틱 ${f0(M.tick.n)}번 · 그리기 ${f0(M.render.n)}번 · ${s.renderer}` : live ? '재는 중…' : '작품을 열고 실행하면 재기 시작합니다';
+    $('elapsed').textContent = has ? `${s.seconds.toFixed(1)}초` : '';
+    $('frameMs').textContent = has ? f1(s.frameMs) : '–';
+    $('frameParts').textContent = has ? `ms  =  틱 ${f1(s.tick.avg)} + 그리기 ${f1(s.render.avg)}  (평균)  ·  중앙값으로는 ${f1(s.tick.p50 + s.render.p50)} ms` : 'ms';
+    const v = $('verdict');
+    if (!has) { v.textContent = ''; v.className = ''; } else {
+      // 판정은 중앙값으로 한다: 시작할 때 한 번 오래 걸리는 틱이 평균을 끌어올려도 "평소"를 말하려고.
+      const lim = s.tickInterval;
+      const usual = s.tick.p50 + s.render.p50;
+      const outside = s.seconds > 2 && (s.tickGap.p50 > lim * 1.25 + 1 || (s.tps < s.targetTps * 0.5 && s.accountedPct < 50));
+      if (s.tick.p50 > lim) { v.className = 'bad'; v.textContent = `틱 하나가 틱 간격(${lim} ms)보다 깁니다 (중앙값 ${f1(s.tick.p50)} ms). 초당 ${f1(s.tps)}틱으로 느리게 돕니다 (목표 ${f1(s.targetTps)}).`; }
+      else if (usual > lim) { v.className = 'bad'; v.textContent = `틱 + 그리기가 틱 간격(${lim} ms)을 넘습니다 (중앙값 ${f1(usual)} ms). 화면이 건너뛰며 그려집니다 (초당 ${f1(s.fps)}번).`; }
+      else if (outside) { v.className = 'bad'; v.textContent = `틱과 그리기는 짧은데(잰 시간의 ${s.accountedPct.toFixed(0)}%) 초당 ${f1(s.tps)}틱밖에 못 돕니다 (목표 ${f1(s.targetTps)}). 그 밖에서 브라우저가 바쁩니다: 그린 것을 화면에 올리기, 경고창, 쓰레기 수거 등. 50 ms 넘게 멈춘 시간 합계 ${f0(s.longTaskMs)} ms.`; }
+      else if (s.ticksOver > 0 || s.tick.p95 + s.render.p95 > lim) { v.className = 'warn'; v.textContent = `평소에는 틱 간격(${lim} ms)의 ${Math.round((usual / lim) * 100)}%를 쓰지만 가끔 넘습니다: 넘은 틱 ${f0(s.ticksOver)}번(${s.ticksOverPct.toFixed(1)}%), 가장 긴 틱 ${f1(s.tick.max)} ms.`; }
+      else { v.className = 'good'; v.textContent = `틱 간격(${lim} ms)의 ${Math.round((usual / lim) * 100)}%를 씁니다. 여유가 있습니다.`; }
+    }
+
+    $('tiles').innerHTML = !has ? '' :
+      tile('틱 (블록 실행)', f1(s.tick.avg) + ' ms', live ? `최근 1초 ${f1(lt.avg)} · 최대 ${f1(lt.max)}` : `최대 ${f1(s.tick.max)}`) +
+      tile('그리기', f1(s.render.avg) + ' ms', live ? `최근 1초 ${f1(lr.avg)} · 최대 ${f1(lr.max)}` : `최대 ${f1(s.render.max)}`) +
+      tile('초당 틱', f1(s.tps), `목표 ${f1(s.targetTps)}` + (live ? ` · 최근 1초 ${lt.n}` : '')) +
+      tile('초당 그리기 (fps)', f1(s.fps), live ? `최근 1초 ${lr.n}` : '') +
+      tile('틱 간격을 넘은 틱', s.ticksOverPct.toFixed(1) + '%', `${f0(s.ticksOver)}번 / ${f0(M.tick.n)}번`) +
+      (s.counting ? tile('틱당 블록 수', f0(s.blocksPerTick), `블록 하나 ${f1(s.usPerBlock)} µs · 초당 ${f0(s.blocksPerSec)}`) : '') +
+      tile('틱 밖에서 돈 블록', f1(s.offTickMsPerSec) + ' ms/초', `${f0(s.offTickCalls)}번`) +
+      tile('복제본 / 실행 중인 스크립트', `${f0(s.clones)} / ${f0(s.execs)}`, '지금') +
+      tile('50 ms 넘게 멈춤', f0(s.longTasks) + '번', s.longTasks ? `합계 ${f0(s.longTaskMs)} ms · 가장 긴 것 ${f0(s.longTaskMax)}` : '');
+    $('toasts').textContent = s.toasts.map((t) => `엔트리 경고창 ${f0(t.n)}번: ${t.text}`).join('\n');
+
+    $('dist').innerHTML = '<tr><th></th><th>횟수</th><th>평균</th><th>중앙값</th><th>95%</th><th>99%</th><th>최대</th></tr>' +
+      distRow('틱 한 번 (블록 실행)', s.tick) + distRow('그리기 한 번', s.render) +
+      distRow('틱과 틱 사이 간격 (목표 ' + s.tickInterval + ')', s.tickGap) + distRow('그리기와 그리기 사이 간격', s.renderGap) +
+      distRow('모니터 프레임 간격', s.raf);
+
+    const orows = s.objects.map((o) => ({ name: o.name, v: o.msPerTick, extra: (o.clones ? `복제본 ${o.clones}` : '') + (s.counting ? ` 블록 ${f0(o.blocksPerTick)}` : '') }));
+    barTable($('objs'), ['오브젝트', '틱당 ms', '지금'], orows, (x) => x.toFixed(3));
+    $('funcsBox').hidden = $('typesBox').hidden = !s.counting;
+    $('countNote').hidden = s.counting;
+    if (s.counting) {
+      const frows = s.functions.map((r) => ({ name: r.name, v: r.perTick }));
+      frows.total = s.blocksPerTick;
+      const inFuncs = frows.reduce((a, r) => a + r.v, 0);
+      if (s.blocksPerTick - inFuncs > 0.0005) frows.push({ name: '(함수 밖: 오브젝트의 블록 줄기)', v: s.blocksPerTick - inFuncs });
+      frows.sort((a, b) => b.v - a.v);
+      barTable($('funcs'), ['함수', '틱당 블록'], frows, f1);
+      const trows = s.blockTypes.map((r) => ({ name: r.name, v: r.perTick }));
+      trows.total = s.blocksPerTick;
+      barTable($('types'), ['블록', '틱당 횟수'], trows, f1);
+    }
+    drawChart();
+  }
+
+  // ---------- 그래프 ----------
+  const chart = $('chart');
+  let hoverX = null;
+  let plot = null; // 마지막으로 그린 것 (툴팁용)
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function bins(at, ms, t0, t1, n) {
+    const out = new Float32Array(n).fill(NaN);
+    if (!at.length) return out;
+    // t0 보다 앞선 것은 건너뛴다 (이분 탐색)
+    let lo = 0, hi = at.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (at[mid] < t0) lo = mid + 1; else hi = mid; }
+    const k = n / (t1 - t0);
+    for (let i = lo; i < at.length && at[i] <= t1; i++) {
+      const b = Math.min(n - 1, ((at[i] - t0) * k) | 0);
+      if (!(out[b] >= ms[i])) out[b] = ms[i];
+    }
+    return out;
+  }
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = chart.clientWidth, H = chart.clientHeight;
+    if (chart.width !== Math.round(W * dpr)) { chart.width = Math.round(W * dpr); chart.height = Math.round(H * dpr); }
+    const g = chart.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const L = 40, R = 10, T = 8, B = 22;
+    const pw = Math.max(10, W - L - R), ph = H - T - B;
+    const end = M.on ? now() : M.tEnd || now();
+    const span = Number($('range').value) * 1000;
+    const t1 = end;
+    const t0 = span ? Math.max(M.t0, end - span) : M.t0;
+    const width = Math.max(1, t1 - t0);
+    const n = Math.max(10, Math.floor(pw));
+    const a = bins(M.tickAt, M.tickMs, t0, t0 + Math.max(width, span || 0, 1000), n);
+    const b = bins(M.renderAt, M.renderMs, t0, t0 + Math.max(width, span || 0, 1000), n);
+    const xSpan = Math.max(width, span || 0, 1000);
+    const tickTime = (Entry && Entry.tickTime) || 16;
+    let top = tickTime * 1.25;
+    const seen = [];
+    for (let i = 0; i < n; i++) { if (a[i] >= 0) seen.push(a[i]); if (b[i] >= 0) seen.push(b[i]); }
+    seen.sort((p, q) => p - q);
+    const peak = seen.length ? seen[seen.length - 1] : 0;
+    const usual = seen.length ? seen[Math.floor((seen.length - 1) * 0.97)] : 0;
+    // 몇 번 크게 튄 값 때문에 평소 값이 바닥에 붙지 않게: 튄 값은 위에서 자르고 숫자로 적는다
+    const clipped = peak > Math.max(top, usual * 2) * 2;
+    top = clipped ? Math.max(top, usual * 2) : Math.max(top, peak);
+    const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((s) => top / s <= 5) || 10000;
+    top = Math.ceil(top / step) * step;
+    const y = (v) => T + ph - (v / top) * ph;
+    const x = (i) => L + (i + 0.5) * (pw / n);
+
+    g.font = '11px sans-serif';
+    g.textBaseline = 'middle';
+    g.lineWidth = 1;
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      g.strokeStyle = cssVar('--grid');
+      g.beginPath(); g.moveTo(L, Math.round(y(v)) + 0.5); g.lineTo(L + pw, Math.round(y(v)) + 0.5); g.stroke();
+      g.fillStyle = cssVar('--text-3');
+      g.textAlign = 'right';
+      g.fillText(String(v), L - 6, y(v));
+    }
+    g.textBaseline = 'alphabetic';
+    const secs = xSpan / 1000;
+    const sstep = [1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600].find((s) => secs / s <= 8) || 7200;
+    const first = Math.ceil((t0 - M.t0) / 1000 / sstep) * sstep;
+    g.textAlign = 'center';
+    for (let s = first; s <= (t0 - M.t0) / 1000 + secs; s += sstep) {
+      const px = L + ((M.t0 + s * 1000 - t0) / xSpan) * pw;
+      g.fillText(s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : s + '초', px, H - 6);
+    }
+    // 틱 간격
+    g.setLineDash([4, 4]);
+    g.strokeStyle = cssVar('--text-3');
+    g.beginPath(); g.moveTo(L, y(tickTime)); g.lineTo(L + pw, y(tickTime)); g.stroke();
+    g.setLineDash([]);
+    const line = (arr, color) => {
+      g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = 'round';
+      g.beginPath();
+      let pen = false;
+      for (let i = 0; i < n; i++) {
+        if (Number.isNaN(arr[i])) continue; // 빈 칸은 이어서 긋는다 (그 칸에 틱이 없었을 뿐)
+        const v = Math.min(arr[i], top);
+        if (pen) g.lineTo(x(i), y(v)); else { g.moveTo(x(i), y(v)); pen = true; }
+      }
+      g.stroke();
+    };
+    line(b, cssVar('--series-2'));
+    line(a, cssVar('--series-1'));
+    // 잘린 봉우리에는 실제 값을 적는다 (가까이 붙은 것은 가장 큰 것 하나만)
+    if (clipped) {
+      g.fillStyle = cssVar('--text-2');
+      g.textAlign = 'center';
+      let lastX = -1e9;
+      for (let i = 0; i < n; i++) {
+        const v = Math.max(a[i] > top ? a[i] : 0, b[i] > top ? b[i] : 0);
+        if (!v) continue;
+        let best = v, at = i;
+        for (let j = i + 1; j < n && j < i + 40; j++) { const u = Math.max(a[j] > top ? a[j] : 0, b[j] > top ? b[j] : 0); if (u > best) { best = u; at = j; } }
+        if (x(at) - lastX > 44) { g.fillText('↑' + f0(best), Math.min(L + pw - 16, Math.max(L + 16, x(at))), T + 10); lastX = x(at); }
+        i += 39;
+      }
+    }
+    plot = { a, b, n, L, pw, T, ph, t0, xSpan, y, x };
+
+    const tip = $('tip');
+    if (hoverX == null || hoverX < L || hoverX > L + pw) { tip.style.display = 'none'; return; }
+    const i = Math.max(0, Math.min(n - 1, Math.floor(((hoverX - L) / pw) * n)));
+    g.strokeStyle = cssVar('--text-3'); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(Math.round(x(i)) + 0.5, T); g.lineTo(Math.round(x(i)) + 0.5, T + ph); g.stroke();
+    const dot = (v, c) => { if (Number.isNaN(v)) return; g.fillStyle = cssVar('--surface'); g.beginPath(); g.arc(x(i), y(v), 5, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(x(i), y(v), 3.5, 0, 7); g.fill(); };
+    dot(b[i], cssVar('--series-2')); dot(a[i], cssVar('--series-1'));
+    const at = ((t0 - M.t0) + ((i + 0.5) / n) * xSpan) / 1000;
+    const val = (v) => (Number.isNaN(v) ? '–' : f1(v) + ' ms');
+    tip.innerHTML = `<div class="muted">${at.toFixed(2)}초</div><div><i style="background:var(--series-1)"></i>틱 ${val(a[i])}</div><div><i style="background:var(--series-2)"></i>그리기 ${val(b[i])}</div>`;
+    tip.style.display = 'block';
+    const tx = x(i) + 12;
+    tip.style.left = (tx + tip.offsetWidth > W ? x(i) - 12 - tip.offsetWidth : tx) + 'px';
+    tip.style.top = T + 4 + 'px';
+  }
+  chart.addEventListener('mousemove', (e) => { hoverX = e.offsetX; drawChart(); });
+  chart.addEventListener('mouseleave', () => { hoverX = null; drawChart(); });
+  $('range').onchange = drawChart;
+  window.addEventListener('resize', drawChart);
+
+  // ---------- 결과 복사 ----------
+  function reportText() {
+    const s = snapshot();
+    const row = (name, r) => `${name}\t평균 ${f1(r.avg)}\t중앙값 ${f1(r.p50)}\t95% ${f1(r.p95)}\t99% ${f1(r.p99)}\t최대 ${f1(r.max)}\t(${r.n}번)`;
+    const lines = [
+      `작품: ${s.project}  (${s.renderer}, ${s.seconds.toFixed(1)}초)`,
+      `한 프레임: ${f1(s.frameMs)} ms = 틱 ${f1(s.tick.avg)} + 그리기 ${f1(s.render.avg)}  (틱 간격 ${s.tickInterval} ms)`,
+      `초당 틱 ${f1(s.tps)} (목표 ${f1(s.targetTps)}), 초당 그리기 ${f1(s.fps)}, 틱 간격을 넘은 틱 ${s.ticksOverPct.toFixed(1)}%`,
+      row('틱 ms', s.tick), row('그리기 ms', s.render), row('틱 간격 ms', s.tickGap), row('모니터 프레임 간격 ms', s.raf),
+      `틱 밖에서 돈 블록 ${f1(s.offTickMsPerSec)} ms/초, 50 ms 넘게 멈춤 ${s.longTasks}번` + (s.longTasks ? ` (최대 ${f0(s.longTaskMax)} ms)` : ''),
+    ];
+    if (s.counting) lines.push(`틱당 블록 ${f0(s.blocksPerTick)}개, 블록 하나 ${f1(s.usPerBlock)} µs`);
+    lines.push('', '오브젝트별 (틱당 ms)');
+    for (const o of s.objects.slice(0, 20)) lines.push(`  ${o.msPerTick.toFixed(3)}\t${o.name}` + (s.counting ? `\t블록 ${f0(o.blocksPerTick)}` : ''));
+    if (s.counting) {
+      lines.push('', '함수별 (틱당 블록)');
+      for (const r of s.functions.slice(0, 20)) lines.push(`  ${f1(r.perTick)}\t${r.name}`);
+      lines.push('', '블록 종류별 (틱당 횟수)');
+      for (const r of s.blockTypes.slice(0, 20)) lines.push(`  ${f1(r.perTick)}\t${r.name}`);
+    }
+    for (const t of s.toasts) lines.push(`엔트리 경고창 ${t.n}번: ${t.text}`);
+    if (s.errors.length) lines.push('', '오류: ' + s.errors.join(' / '));
+    return lines.join('\n');
+  }
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    }
+    $('copied').textContent = '복사했습니다';
+    setTimeout(() => ($('copied').textContent = ''), 1500);
+  }
+  $('copy').onclick = () => copy(reportText());
+  $('copyJson').onclick = () => copy(JSON.stringify(snapshot(), null, 1));
+  window.entperf = { snapshot, reportText, M }; // 콘솔·자동 시험에서 쓰라고
+
+  // ---------- 작품 열기와 실행 ----------
+  async function openFile(file) {
+    if (!Entry || !Entry.engine) return;
+    try {
+      if (!Entry.engine.isState('stop')) await Entry.engine.toggleStop();
+      setStatus(`${file.name} 푸는 중…`);
+      const files = await untar(file);
+      const { project, warns } = prepareProject(files);
+      setStatus(`${file.name} 불러오는 중…`);
+      if (loaded && Entry.clearProject) Entry.clearProject();
+      await Entry.loadProject(project);
+      loaded = true;
+      projectName = project.name || file.name;
+      M.on = false;
+      M.fresh();
+      const countIn = (v) => ((typeof v === 'string' ? v : JSON.stringify(v || '')).match(/"type":/g) || []).length;
+      const blocks = project.objects.reduce((a, o) => a + countIn(o.script), 0) + (project.functions || []).reduce((a, f) => a + countIn(f.content), 0);
+      $('projinfo').textContent = `${projectName}\n오브젝트 ${project.objects.length} · 변수·리스트 ${(project.variables || []).length} · 함수 ${(project.functions || []).length} · 블록 약 ${f0(blocks)} · 장면 ${(project.scenes || []).length}` +
+        ` · 속도 ${Entry.FPS} (틱 간격 ${Math.floor(1000 / Entry.FPS)} ms)`;
+      $('warns').textContent = [
+        warns.missing ? `주소가 없는 그림·소리 ${warns.missing}개가 있습니다.` : '',
+      ].filter(Boolean).join('\n');
+      $('drop').hidden = true;
+      $('runbar').hidden = false;
+      $('run').disabled = false;
+      W.dispatchEvent(new W.Event('resize'));
+      setStatus(`${file.name} 준비됨. 실행하면 재기 시작합니다.`);
+      render();
+    } catch (e) {
+      console.error(e);
+      setStatus('불러오지 못했습니다: ' + e.message, true);
+    }
+  }
+
+  // 작품 화면 위의 큰 재생 단추 덮개: 우리 단추로 시작해도 사이트에서처럼 치운다
+  function curtain(hide) {
+    const c = D && D.querySelector('.entryRunButtonBigMinimizeCurtain');
+    if (c) c.classList.toggle('entryRemove', hide);
+  }
+
+  function onRun() {
+    M.fresh();
+    M.on = true;
+    $('run').disabled = true;
+    $('stop').disabled = $('reset').disabled = false;
+    $('copy').disabled = $('copyJson').disabled = false;
+    if ($('range').value === '0') $('range').value = '10';
+    curtain(true);
+    setStatus('재는 중… 작품을 평소처럼 조작하세요. (키 입력은 작품 화면을 한 번 누른 뒤에)');
+  }
+  function onStop() {
+    if (M.on) M.tEnd = now();
+    M.on = false;
+    $('run').disabled = false;
+    $('stop').disabled = $('reset').disabled = true;
+    $('range').value = '0';
+    curtain(false);
+    setStatus('정지함. 아래가 이번 실행의 결과입니다.');
+    render();
+  }
+
+  const bootErrors = [];
+
+  async function boot() {
+    $('gl').value = USE_GL ? '1' : '0';
+    $('count').checked = qs.get('count') === '1';
+    $('gl').onchange = () => {
+      qs.set('gl', $('gl').value);
+      qs.delete('nogl');
+      if ($('count').checked) qs.set('count', '1'); else qs.delete('count');
+      location.search = qs.toString();
+    };
+    // 엔진은 이 페이지 안의 틀(iframe)에서 돌린다: 엔트리의 CSS 와 전역 변수가 측정 화면을 건드리지 못하게.
+    const frame = $('stage');
+    await new Promise((ok) => {
+      frame.onload = ok;
+      frame.srcdoc = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff;overflow:hidden}</style></head><body><div class="entryMinimizeWrapper"><div id="entry"></div></div></body></html>';
+    });
+    W = frame.contentWindow;
+    D = W.document;
+    W.addEventListener('error', (e) => bootErrors.push(e.message));
+    try {
+      await loadEngine();
+    } catch (e) {
+      setStatus(e.message + ' — 인터넷 연결을 확인하고 새로고침해 주세요.', true);
+      $('drop').textContent = '엔진을 받지 못했습니다.';
+      return;
+    }
+    Entry = W.Entry;
+    if (!Entry || !Entry.init) {
+      setStatus('엔진이 켜지지 않았습니다: ' + (bootErrors[0] || '알 수 없는 오류'), true);
+      $('drop').textContent = '엔진이 켜지지 않았습니다.';
+      return;
+    }
+    patchSoundPath();
+    Entry.creationChangedEvent = new Entry.Event(W);
+    try {
+      initEntry();
+    } catch (e) {
+      console.error(e);
+      if (USE_GL) {
+        // 이 브라우저에서 WebGL 을 못 쓰면 캔버스로 다시 연다
+        qs.set('gl', '0');
+        qs.set('nogl', '1');
+        location.search = qs.toString();
+        return;
+      }
+      setStatus('엔진이 켜지지 않았습니다: ' + e.message, true);
+      $('drop').textContent = '엔진이 켜지지 않았습니다.';
+      return;
+    }
+    afterInit();
+  }
+
+  function initEntry() {
+    Entry.init(D.getElementById('entry'), {
+      type: 'minimize',
+      libDir: MEDIA_LIB,
+      entryDir: MEDIA_DIR,
+      defaultDir: BASE.replace(/\/$/, ''),
+      baseUrl: BASE.replace(/\/$/, ''),
+      useWebGL: USE_GL,
+      hardwareEnable: false,
+      textCodingEnable: false,
+      fonts: W.EntryStatic && W.EntryStatic.fonts,
+    });
+  }
+
+  function afterInit() {
+    instrument();
+    M.setCounting($('count').checked);
+    $('count').onchange = () => M.setCounting($('count').checked);
+    // 엔트리는 틀 안에서 만든 함수만 이벤트로 불러 준다. 틀 안에서 만든 껍데기로 감싸 넘긴다.
+    const inFrame = (fn) => W.Function('f', 'return function () { return f.apply(this, arguments); };')(fn);
+    Entry.addEventListener('run', inFrame(onRun));
+    Entry.addEventListener('stop', inFrame(onStop));
+    W.addEventListener('error', (e) => { if (M.on && M.errors.length < 20) M.errors.push(e.message); });
+
+    $('run').onclick = () => { Entry.engine.toggleRun(); W.focus(); };
+    $('stop').onclick = () => Entry.engine.toggleStop();
+    $('reset').onclick = () => { const c = M.on; M.fresh(); M.on = c; render(); };
+    $('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); };
+    for (const w of [window, W]) {
+      w.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dragging'); });
+      w.addEventListener('dragleave', () => document.body.classList.remove('dragging'));
+      w.addEventListener('drop', (e) => {
+        e.preventDefault();
+        document.body.classList.remove('dragging');
+        const f = e.dataTransfer.files[0];
+        if (f) openFile(f);
+      });
+    }
+    setInterval(() => {
+      if (!M.on) return;
+      curtain(true); // 소리를 다 받은 뒤에야 엔트리가 재생 단추를 만들 때가 있다 (이미 도는 중이면 다시 치운다)
+      render();
+    }, 500);
+    $('drop').textContent = '작품 파일(.ent)을 여기에 끌어다 놓거나 위의 "작품 열기"를 누르세요.';
+    setStatus((qs.get('nogl') === '1' ? '이 브라우저에서는 WebGL을 쓸 수 없어 캔버스로 엽니다. ' : '') + '준비됨. 작품 파일(.ent)을 열어 주세요.');
+    window.entperf.ready = true;
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
