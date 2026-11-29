@@ -1,4 +1,4 @@
-// node test/mobile.mjs : the mobile version in the real Entry engine, pressed with fingers (two at once)
+// node test/mobile.mjs : in the real Entry engine as a phone - the buttons pressed with fingers (two at once); as a desktop - no buttons
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
@@ -9,14 +9,16 @@ const { chromium } = require('@playwright/test');
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 await ensureServer();
 const browser = await chromium.launch({ headless: !process.argv.includes('--headed') });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+const PHONE = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+const desktop = process.argv.includes('--desktop');
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, ...(desktop ? {} : { userAgent: PHONE }) });
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto('http://localhost:3000/editor.html');
 await page.waitForFunction(() => typeof Entry !== 'undefined' && Entry.engine, null, { timeout: 60000 });
 await page.waitForTimeout(1500);
-const b64 = fs.readFileSync(path.join(HERE, '..', 'plat_mobile.ent')).toString('base64');
+const b64 = fs.readFileSync(path.join(HERE, '..', 'plat.ent')).toString('base64');
 await page.evaluate(async (b64) => {
     const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
     const fd = new FormData(); fd.append('ent', new Blob([bin]), 'x.ent');
@@ -34,6 +36,10 @@ const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchP
 let fail = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
 const shot = async (n) => { const d = await page.evaluate(() => document.querySelector('#entryCanvas').toDataURL('image/png')); fs.mkdirSync(path.join(HERE, '..', 'shots'), { recursive: true }); fs.writeFileSync(path.join(HERE, '..', 'shots', n + '.png'), Buffer.from(d.split(',')[1], 'base64')); };
+const shown = await page.evaluate(() => Entry.container.getAllObjects().filter(o => o.entity.getVisible()).map(o => o.name));
+console.log('device', await page.evaluate(() => Entry.Utils.getDeviceType()), '| shown:', shown.join(' '));
+if (desktop) { ok(shown.length === 1, 'on a desktop only the pen object is shown'); await shot('d1'); await browser.close(); process.exit(fail ? 1 : 0); }
+ok(shown.length === 11, 'on a phone the ten buttons are shown');
 await shot('m1');
 // one finger on "up": the player walks forward while it is held
 const up = at(-185, -45), jump = at(195, -95), camR = at(225, 10), camU = at(195, 40);

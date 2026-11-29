@@ -300,6 +300,7 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
             case 'mouseX': return B('coordinate_mouse', [null, 'x', null]);
             case 'mouseY': return B('coordinate_mouse', [null, 'y', null]);
             case 'mouseDown': return B('is_clicked', [null]);
+            case 'onDesktop': return B('is_current_device_type', ['desktop']);
             case 'timer': return B('get_project_timer_value', [null, 0]);
             case 'charAt': return B('char_at', [null, A(0), null, A(1), null]);
             case 'strlen': return B('length_of_string', [null, A(0), null]);

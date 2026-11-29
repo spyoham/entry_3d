@@ -23,7 +23,7 @@ export function sources({ mobile = false } = {}) {
     // 모델: 디자인 툴에서 복사한 코드를 add_model 블록에 붙여 넣는다
     const models = 'function load_models() {\n' + Object.values(SAMPLES).map(m => `    add_model('${Codec.encode(m)}');\n`).join('') + '}\n';
     let src = models + FILES.map(f => fs.readFileSync(path.join(HERE, 'src', f), 'utf8')).join('\n');
-    // the PC version has no buttons: neither their variables nor the places they are asked about
+    // the simulator has no buttons: neither their variables nor the places they are asked about
     if (mobile) src += '\n' + fs.readFileSync(path.join(HERE, 'src', 'mobile.js'), 'utf8');
     else {
         src = src.replace(/^let btn_.*\n/m, '').replace(/ \|\| btn_[a-z_]+ == 1/g, '');
@@ -70,7 +70,7 @@ function countBlocks(script) {
     return { all, values };
 }
 
-// the mobile version's buttons: a see-through disc with an arrow or a letter, at its place on the stage
+// the buttons for tablets and phones (hidden on a desktop): a see-through disc with an arrow or a letter, at its place on the stage
 const BUTTONS = [
     ['up', -185, -45, 44, 0], ['down', -185, -115, 44, 180], ['left', -220, -80, 44, 270], ['right', -150, -80, 44, 90],
     ['jump', 195, -95, 60, 'J'], ['rewind', 130, -112, 40, 'E'],
@@ -91,21 +91,20 @@ async function buttons(prog) {
     return out;
 }
 
-export async function buildProject(out, { mobile = false } = {}) {
+export async function buildProject(out, { mobile = true } = {}) {
     const { src } = sources({ mobile });
     const prog = compileProgram([src], { natural: true, spaces: false, skipZeroInit: true, labels: LABELS });
     const objects = [
         ...(mobile ? await buttons(prog) : []),
         { id: '붓', name: '붓', pictures: [{ id: 'p1', name: '점', buf: DOT, w: 1, h: 1 }], script: prog.objectScripts['붓'] },
     ];
-    const project = packEnt(out, { name: `${NAME} v${VERSION}${mobile ? ' 모바일' : ''}`, tmpDir: path.join(HERE, '.pack'), variables: prog.variables, functions: prog.functions, messages: prog.messages, objects, speed: 60 });
+    const project = packEnt(out, { name: `${NAME} v${VERSION}`, tmpDir: path.join(HERE, '.pack'), variables: prog.variables, functions: prog.functions, messages: prog.messages, objects, speed: 60 });
     const outside = objects.reduce((a, o) => { const c = countBlocks(o.script || []); return { all: a.all + c.all, values: a.values + c.values }; }, { all: 0, values: 0 });
     const inside = prog.functions.reduce((a, f) => a + countBlocks(JSON.parse(f.content)).all, 0);
     return { project, stats: { ...prog.stats, outsideBlocks: outside.all, outsideWithoutValues: outside.all - outside.values, insideFunctions: inside, bytes: fs.statSync(out).size } };
 }
 
 if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) {
-    const mobile = process.argv.includes('--mobile');
-    const out = process.argv.slice(2).find(a => !a.startsWith('--')) || path.join(HERE, mobile ? 'plat_mobile.ent' : 'plat.ent');
-    console.log('wrote', out, JSON.stringify((await buildProject(out, { mobile })).stats));
+    const out = process.argv.slice(2).find(a => !a.startsWith('--')) || path.join(HERE, 'plat.ent');
+    console.log('wrote', out, JSON.stringify((await buildProject(out)).stats));
 }

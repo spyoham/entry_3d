@@ -23,7 +23,7 @@ let ground_obj = 0, old_y = 0, shadow_obj = 0;
 let stage = 1, stage_clear = 0, gear_count = 0, gear_total = 0;
 let time = 0, dt = 0, last_time = 0, rewind_gauge = 0, rewinding = 0;
 
-// ---------- 화면 단추 (모바일 판에만 있다. 누르고 있는 동안 1) ----------
+// ---------- 화면 단추 (태블릿·스마트폰에서만 보인다. 누르고 있는 동안 1) ----------
 let btn_up = 0, btn_down = 0, btn_left = 0, btn_right = 0, btn_jump = 0, btn_rewind = 0, btn_cam_left = 0, btn_cam_right = 0, btn_cam_up = 0, btn_cam_down = 0;
 
 // ---------- 고를 수 있는 값 (settings 함수에서 정한다) ----------
