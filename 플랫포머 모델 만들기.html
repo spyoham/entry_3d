@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>플랫포머 모델 만들기</title>
+<style>
+:root { --bg: #1b1e25; --panel: #252932; --line: #3a404d; --text: #e8eaf0; --dim: #9aa1b2; --accent: #ffb454; --warn: #ff7b72; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; display: flex; }
+#view { flex: 1; min-width: 0; position: relative; }
+canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+#hint { position: absolute; left: 10px; bottom: 10px; right: 10px; color: #e8eaf0; background: #1b1e25cc; border-radius: 6px; padding: 6px 10px; font-size: 12px; pointer-events: none; }
+#warn { position: absolute; left: 10px; top: 10px; color: #ffb4ae; background: #1b1e25cc; border-radius: 6px; padding: 6px 10px; font-size: 13px; pointer-events: none; white-space: pre-line; }
+#warn:empty { display: none; }
+#side { width: 350px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; }
+h2 { font-size: 13px; margin: 16px 0 6px; color: var(--accent); font-weight: 600; }
+h2:first-child { margin-top: 0; }
+label { color: var(--dim); font-size: 12px; }
+input, select, button, textarea { font: inherit; color: var(--text); background: #1b1e25; border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; }
+input[type=number] { width: 100%; }
+input[type=color] { padding: 0; width: 44px; height: 28px; }
+input[type=checkbox] { width: auto; }
+button { cursor: pointer; background: #303644; }
+button:hover { background: #3b4254; }
+button.main { background: #7a4f12; border-color: #a66c1c; }
+.row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+.grid3 { display: grid; grid-template-columns: 54px 1fr 1fr 1fr; gap: 5px; align-items: center; margin: 4px 0; }
+#boxes { border: 1px solid var(--line); border-radius: 5px; max-height: 170px; overflow-y: auto; }
+#boxes div { padding: 3px 8px; cursor: pointer; display: flex; gap: 8px; align-items: center; }
+#boxes div.sel { background: #3b4254; }
+#boxes i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid #0006; }
+textarea { width: 100%; height: 90px; resize: vertical; font: 12px Consolas, monospace; word-break: break-all; }
+p.note { color: var(--dim); font-size: 12px; margin: 6px 0; }
+code { background: #1b1e25; padding: 1px 4px; border-radius: 3px; }
+@media (max-width: 760px) { body { flex-direction: column; } #view { height: 55%; flex: none; } #side { width: 100%; border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div id="view"><canvas id="gl"></canvas><div id="warn"></div>
+<div id="hint">조각 끌기: 옮기기 (Shift: 위아래) · 빈 곳 끌기: 돌려 보기 · 휠: 확대 · 화살표 키: 조금씩 · Delete: 지우기 · Ctrl+D: 복제 · Ctrl+Z: 되돌리기<br>노란 화살표가 앞(+z)입니다. 하늘색 선은 히트박스입니다.</div></div>
+<div id="side">
+  <h2>모델</h2>
+  <div class="row"><select id="models" style="flex:1"></select><button id="newModel">새 모델</button><button id="delModel">지우기</button></div>
+  <div class="row"><label>이름</label><input id="name" style="flex:1" maxlength="20"><select id="samples"><option value="">예제 넣기…</option></select></div>
+  <p class="note">이름은 영어·숫자로. 엔트리에서 <code>mob (이름)</code>, <code>structure (이름)</code>으로 부릅니다. 주인공 모양은 이름이 <code>player</code>인 모델입니다.</p>
+
+  <h2>조각 (상자)</h2>
+  <div id="boxes"></div>
+  <div class="row"><button id="add">＋ 조각</button><button id="dup">복제</button><button id="mirror">좌우 대칭 복제</button><button id="del">지우기</button></div>
+  <div id="props">
+    <div class="grid3"><label>위치</label><input type="number" id="bx" step="0.05"><input type="number" id="by" step="0.05"><input type="number" id="bz" step="0.05"></div>
+    <div class="grid3"><label>크기</label><input type="number" id="bw" step="0.05" min="0.02"><input type="number" id="bh" step="0.05" min="0.02"><input type="number" id="bd" step="0.05" min="0.02"></div>
+    <div class="row"><label>색</label><input type="color" id="bcolor"><span id="swatches" class="row" style="margin:0"></span></div>
+    <div class="row"><label><input type="checkbox" id="bsolid"> 단단함 (구조물로 놓을 때 밟고 부딪히는 조각)</label></div>
+  </div>
+  <p class="note">위치는 가로(x)·높이(y)·앞뒤(z). x·z는 조각의 가운데, y는 조각의 밑면입니다. 모델의 원점(0, 0, 0)은 바닥 가운데입니다. 단위는 m.</p>
+
+  <h2>히트박스 (몹·주인공이 닿는 범위)</h2>
+  <div class="grid3"><label>크기</label><input type="number" id="hw" step="0.05" min="0.05"><input type="number" id="hh" step="0.05" min="0.05"><input type="number" id="hd" step="0.05" min="0.05"></div>
+  <p class="note">히트박스는 몹이 돌아서도 돌지 않습니다. 가로와 세로를 같게 두세요.</p>
+  <div class="row"><button id="fit">모양에 맞추기</button><label><input type="checkbox" id="showHit" checked> 보이기</label></div>
+
+  <h2>엔트리에 넣을 코드</h2>
+  <textarea id="code" readonly></textarea>
+  <div class="row"><button id="copy" class="main">코드 복사</button><span id="copied" class="note"></span></div>
+  <p class="note">엔트리에서 <code>load_models</code> 함수에 <code>add_model ( )</code> 블록을 하나 더 놓고 빈칸에 붙여 넣습니다. 그다음 스테이지 함수에서 <code>mob (이름) pos x y z turn 0</code>이나 <code>structure (이름) pos x y z turn 0</code>으로 놓습니다.</p>
+
+  <h2>코드 불러오기</h2>
+  <textarea id="paste" placeholder="전에 만든 코드를 붙여 넣고 불러오기" style="height:50px"></textarea>
+  <div class="row"><button id="load">불러오기</button><span id="loadMsg" class="note"></span></div>
+</div>
+
+<script id="codec">
+// The model code the Entry work reads (words parted by commas):
+//   name  hitW hitH hitD  nColors (top side dark)...  nParts (x y z w h d solid colorIndex)...
+// x, z: the centre of a box; y: its underside; the origin is the middle of the model's floor.
+const Codec = {
+    num: (v) => String(Math.round(v * 1000) / 1000),
+    shade(hex, k) { return '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join(''); },
+    shades(hex) { return [hex.toLowerCase(), Codec.shade(hex, 0.8), Codec.shade(hex, 0.62)]; },
+    encode(m) {
+        const colors = [];
+        for (const b of m.boxes) if (!colors.includes(b.color.toLowerCase())) colors.push(b.color.toLowerCase());
+        const w = [m.name.replace(/[^A-Za-z0-9_]/g, '_') || 'model', ...m.hit.map(Codec.num), colors.length];
+        for (const c of colors) w.push(...Codec.shades(c));
+        w.push(m.boxes.length);
+        for (const b of m.boxes) w.push(Codec.num(b.x), Codec.num(b.y), Codec.num(b.z), Codec.num(b.w), Codec.num(b.h), Codec.num(b.d), b.solid ? 1 : 0, colors.indexOf(b.color.toLowerCase()) + 1);
+        return w.join(',');
+    },
+    decode(code) {
+        const w = code.trim().split(/[,\s]+/); let p = 0;
+        const next = () => { if (p >= w.length) throw new Error('코드가 중간에 끊겼습니다'); return w[p++]; };
+        const n = () => { const v = Number(next()); if (!isFinite(v)) throw new Error('숫자가 아닌 것이 있습니다'); return v; };
+        const m = { name: next(), hit: [n(), n(), n()], boxes: [] };
+        const colors = [];
+        for (let i = n(); i > 0; i--) { const c = next(); next(); next(); if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error('색이 아닌 것이 있습니다'); colors.push(c); }
+        for (let i = n(); i > 0; i--) { const b = { x: n(), y: n(), z: n(), w: n(), h: n(), d: n(), solid: n() === 1 }; b.color = colors[n() - 1] || '#cccccc'; m.boxes.push(b); }
+        return m;
+    },
+};
+const B = (x, y, z, w, h, d, color, solid = true) => ({ x, y, z, w, h, d, color, solid });
+const SAMPLES = {
+    player: { name: 'player', hit: [0.6, 1.2, 0.6], boxes: [
+        B(0, 0, 0, 0.5, 0.3, 0.26, '#3b4a7a'),
+        B(0, 0.3, 0, 0.6, 0.45, 0.4, '#ff9d4d'), B(0, 0.75, 0, 0.44, 0.45, 0.44, '#ffe0b8'),
+        B(-0.11, 0.95, 0.24, 0.08, 0.1, 0.04, '#30343f'), B(0.11, 0.95, 0.24, 0.08, 0.1, 0.04, '#30343f') ] },
+    slime: { name: 'slime', hit: [0.9, 0.65, 0.9], boxes: [
+        B(0, 0, 0, 0.9, 0.5, 0.9, '#5fd068'), B(0, 0.5, 0, 0.6, 0.15, 0.6, '#5fd068'),
+        B(-0.2, 0.22, 0.47, 0.14, 0.16, 0.04, '#ffffff'), B(0.2, 0.22, 0.47, 0.14, 0.16, 0.04, '#ffffff') ] },
+    bat: { name: 'bat', hit: [0.9, 0.4, 0.9], boxes: [
+        B(0, 0, 0, 0.34, 0.34, 0.34, '#8e5fd0'), B(-0.34, 0.14, 0, 0.34, 0.08, 0.28, '#5b3a94'), B(0.34, 0.14, 0, 0.34, 0.08, 0.28, '#5b3a94'),
+        B(0, 0.18, 0.19, 0.22, 0.07, 0.04, '#ffe066') ] },
+    golem: { name: 'golem', hit: [0.9, 1.6, 0.9], boxes: [
+        B(0, 0, 0, 0.8, 0.5, 0.4, '#6f7382'),
+        B(0, 0.5, 0, 1, 0.7, 0.6, '#9a9eac'), B(0, 1.2, 0, 0.5, 0.4, 0.5, '#9a9eac'),
+        B(0, 1.38, 0.27, 0.32, 0.08, 0.04, '#ff5a4d') ] },
+    tree: { name: 'tree', hit: [2, 3.9, 2], boxes: [
+        B(0, 0, 0, 0.5, 2, 0.5, '#94703c'), B(0, 2, 0, 2, 1.2, 2, '#4fa84a'), B(0, 3.2, 0, 1.2, 0.7, 1.2, '#6bcf5f') ] },
+    arch: { name: 'arch', hit: [4, 3.6, 0.8], boxes: [
+        B(-1.6, 0, 0, 0.8, 3, 0.8, '#c9ccd6'), B(1.6, 0, 0, 0.8, 3, 0.8, '#c9ccd6'), B(0, 3, 0, 4, 0.6, 0.8, '#e8c98a') ] },
+    stairs: { name: 'stairs', hit: [2, 2, 4], boxes: [
+        B(0, 0, -1.5, 2, 0.5, 1, '#e8c98a'), B(0, 0, -0.5, 2, 1, 1, '#e8c98a'), B(0, 0, 0.5, 2, 1.5, 1, '#e8c98a'), B(0, 0, 1.5, 2, 2, 1, '#e8c98a') ] },
+    lamp: { name: 'lamp', hit: [0.5, 2.5, 0.5], boxes: [
+        B(0, 0, 0, 0.3, 0.1, 0.3, '#6f7382', false), B(0, 0.1, 0, 0.12, 1.9, 0.12, '#6f7382', false), B(0, 2, 0, 0.45, 0.45, 0.45, '#ffe066', false) ] },
+};
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const copyModel = (m) => JSON.parse(JSON.stringify(m));
+let models = [], cur = 0, sel = 0, undo = [];
+try { const s = JSON.parse(localStorage.getItem('plat-models') || 'null'); if (Array.isArray(s) && s.length) models = s; } catch (e) { }
+if (!models.length) models = [copyModel(SAMPLES.slime)];
+const M = () => models[cur];
+const save = () => { try { localStorage.setItem('plat-models', JSON.stringify(models)); } catch (e) { } };
+const snap = (v) => Math.round(v * 20) / 20;
+function remember() { undo.push(JSON.stringify({ models, cur, sel })); if (undo.length > 100) undo.shift(); }
+function goBack() { const s = undo.pop(); if (!s) return; ({ models, cur, sel } = JSON.parse(s)); refresh(); }
+
+// ---------- the panel ----------
+for (const k of Object.keys(SAMPLES)) $('samples').add(new Option(k, k));
+const SWATCH = ['#7ccf6b', '#c9ccd6', '#e8c98a', '#7fb4ff', '#ff6b6b', '#ffe066', '#ffffff', '#d59bff', '#ff9d4d', '#94703c', '#30343f'];
+for (const c of SWATCH) { const b = document.createElement('button'); b.style.cssText = `background:${c};width:20px;height:20px;padding:0`; b.title = c; b.onclick = () => edit((x) => { x.color = c; }); $('swatches').append(b); }
+function refresh() {
+    if (cur >= models.length) cur = models.length - 1;
+    const m = M();
+    if (sel >= m.boxes.length) sel = m.boxes.length - 1;
+    $('models').innerHTML = ''; models.forEach((x, i) => $('models').add(new Option(x.name, i))); $('models').value = cur;
+    if (document.activeElement !== $('name')) $('name').value = m.name;
+    $('boxes').innerHTML = '';
+    m.boxes.forEach((b, i) => { const d = document.createElement('div'); d.className = i === sel ? 'sel' : ''; d.innerHTML = `<i style="background:${b.color}"></i>조각 ${i + 1}<span style="color:var(--dim);font-size:12px">${Codec.num(b.w)} × ${Codec.num(b.h)} × ${Codec.num(b.d)}${b.solid ? '' : ' · 장식'}</span>`; d.onclick = () => { sel = i; refresh(); }; $('boxes').append(d); });
+    const b = m.boxes[sel];
+    $('props').style.opacity = b ? 1 : 0.4;
+    if (b) for (const [id, k] of [['bx', 'x'], ['by', 'y'], ['bz', 'z'], ['bw', 'w'], ['bh', 'h'], ['bd', 'd']]) if (document.activeElement !== $(id)) $(id).value = Codec.num(b[k]);
+    if (b) { $('bcolor').value = b.color; $('bsolid').checked = b.solid; }
+    ['hw', 'hh', 'hd'].forEach((id, i) => { if (document.activeElement !== $(id)) $(id).value = Codec.num(m.hit[i]); });
+    $('code').value = Codec.encode(m);
+    // boxes that run into each other are painted in the wrong order in the game
+    const bad = [];
+    for (let i = 0; i < m.boxes.length; i++) for (let j = i + 1; j < m.boxes.length; j++) {
+        const p = m.boxes[i], q = m.boxes[j], e = 0.001;
+        if (Math.abs(p.x - q.x) < (p.w + q.w) / 2 - e && Math.abs(p.z - q.z) < (p.d + q.d) / 2 - e && p.y < q.y + q.h - e && q.y < p.y + p.h - e) bad.push(`조각 ${i + 1}과 ${j + 1}이 겹칩니다`);
+    }
+    $('warn').textContent = bad.length ? bad.slice(0, 4).join('\n') + '\n겹친 조각은 게임에서 앞뒤가 바뀌어 보일 수 있습니다. 맞닿게만 놓으세요.' : '';
+    save(); draw();
+}
+function edit(f) { const b = M().boxes[sel]; if (!b) return; remember(); f(b); refresh(); }
+for (const [id, k] of [['bx', 'x'], ['by', 'y'], ['bz', 'z'], ['bw', 'w'], ['bh', 'h'], ['bd', 'd']]) $(id).oninput = () => { const v = Number($(id).value); if (!isFinite(v) || ('whd'.includes(k) && v <= 0)) return; edit((b) => { b[k] = v; }); };
+$('bcolor').oninput = () => edit((b) => { b.color = $('bcolor').value; });
+$('bsolid').onchange = () => edit((b) => { b.solid = $('bsolid').checked; });
+['hw', 'hh', 'hd'].forEach((id, i) => { $(id).oninput = () => { const v = Number($(id).value); if (v > 0) { remember(); M().hit[i] = v; refresh(); } }; });
+$('name').oninput = () => { M().name = $('name').value.replace(/[^A-Za-z0-9_]/g, '_'); refresh(); };
+$('models').onchange = () => { cur = Number($('models').value); sel = 0; refresh(); };
+$('newModel').onclick = () => { remember(); models.push({ name: 'model' + (models.length + 1), hit: [1, 1, 1], boxes: [B(0, 0, 0, 1, 1, 1, '#7fb4ff')] }); cur = models.length - 1; sel = 0; refresh(); };
+$('delModel').onclick = () => { if (models.length < 2) return; remember(); models.splice(cur, 1); cur = 0; sel = 0; refresh(); };
+$('samples').onchange = () => { const k = $('samples').value; $('samples').value = ''; if (!k) return; remember(); models.push(copyModel(SAMPLES[k])); cur = models.length - 1; sel = 0; refresh(); };
+$('add').onclick = () => { remember(); const top = M().boxes.reduce((a, b) => Math.max(a, b.y + b.h), 0); M().boxes.push(B(0, snap(top), 0, 0.5, 0.5, 0.5, M().boxes[sel] ? M().boxes[sel].color : '#7fb4ff')); sel = M().boxes.length - 1; refresh(); };
+$('dup').onclick = () => { const b = M().boxes[sel]; if (!b) return; remember(); M().boxes.push({ ...b, x: snap(b.x + b.w) }); sel = M().boxes.length - 1; refresh(); };
+$('mirror').onclick = () => { const b = M().boxes[sel]; if (!b || b.x === 0) return; remember(); M().boxes.push({ ...b, x: -b.x }); sel = M().boxes.length - 1; refresh(); };
+$('del').onclick = () => { if (!M().boxes[sel]) return; remember(); M().boxes.splice(sel, 1); refresh(); };
+$('fit').onclick = () => {
+    const bs = M().boxes; if (!bs.length) return; remember();
+    let x = 0, z = 0, y = 0;
+    for (const b of bs) { x = Math.max(x, Math.abs(b.x) + b.w / 2); z = Math.max(z, Math.abs(b.z) + b.d / 2); y = Math.max(y, b.y + b.h); }
+    // (a mob's hitbox does not turn with it: as wide as it is deep)
+    const s = Math.max(x, z) * 2; M().hit = [s, y, s].map((v) => Math.round(v * 100) / 100); refresh();
+};
+$('showHit').onchange = () => draw();
+$('copy').onclick = async () => { $('code').select(); try { await navigator.clipboard.writeText($('code').value); } catch (e) { document.execCommand('copy'); } $('copied').textContent = '복사했습니다'; setTimeout(() => { $('copied').textContent = ''; }, 1500); };
+$('load').onclick = () => {
+    try { const m = Codec.decode($('paste').value); remember(); models.push(m); cur = models.length - 1; sel = 0; $('paste').value = ''; $('loadMsg').textContent = '불러왔습니다'; refresh(); }
+    catch (e) { $('loadMsg').textContent = '읽지 못했습니다: ' + e.message; }
+};
+addEventListener('keydown', (e) => {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const step = e.shiftKey ? 0.25 : 0.05, k = e.key;
+    if (e.ctrlKey && k.toLowerCase() === 'z') { goBack(); e.preventDefault(); return; }
+    if (e.ctrlKey && k.toLowerCase() === 'd') { $('dup').click(); e.preventDefault(); return; }
+    if (k === 'Delete' || k === 'Backspace') { $('del').click(); return; }
+    const move = { ArrowLeft: ['x', -1], ArrowRight: ['x', 1], ArrowUp: ['z', 1], ArrowDown: ['z', -1], PageUp: ['y', 1], PageDown: ['y', -1] }[k];
+    if (move) { edit((b) => { b[move[0]] = snap(b[move[0]] + move[1] * step); }); e.preventDefault(); }
+});
+
+// ---------- the view (WebGL, the same three shades as the game: top, x sides, z sides) ----------
+const cv = $('gl'), gl = cv.getContext('webgl', { antialias: true });
+const prog = gl.createProgram();
+for (const [type, src] of [[gl.VERTEX_SHADER, 'attribute vec3 p; attribute vec3 c; uniform mat4 m; varying vec3 v; void main(){ v = c; gl_Position = m * vec4(p, 1.0); }'], [gl.FRAGMENT_SHADER, 'precision mediump float; varying vec3 v; void main(){ gl_FragColor = vec4(v, 1.0); }']]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); }
+gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+const aP = gl.getAttribLocation(prog, 'p'), aC = gl.getAttribLocation(prog, 'c'), uM = gl.getUniformLocation(prog, 'm');
+gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aC);
+gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(aC, 3, gl.FLOAT, false, 24, 12);
+gl.enable(gl.DEPTH_TEST);
+const cam = { yaw: 30, pitch: 22, dist: 5, ty: 0.7 };
+const FOV = 40 * Math.PI / 180;
+const rgb = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+function camera() {
+    const y = cam.yaw * Math.PI / 180, p = cam.pitch * Math.PI / 180;
+    const f = [-Math.sin(y) * Math.cos(p), -Math.sin(p), -Math.cos(y) * Math.cos(p)];
+    const eye = [-f[0] * cam.dist, cam.ty - f[1] * cam.dist, -f[2] * cam.dist];
+    // (the game's world: looking along +z, +x is on the right)
+    const rl = Math.hypot(f[0], f[2]), r = [f[2] / rl, 0, -f[0] / rl];
+    const u = [f[1] * r[2], f[2] * r[0] - f[0] * r[2], -f[1] * r[0]];
+    return { eye, f, r, u };
+}
+function matrix() {
+    const { eye, f, r, u } = camera(), a = cv.width / cv.height, t = 1 / Math.tan(FOV / 2), n = 0.1, far = 100;
+    const dot = (v) => v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2];
+    // rows: right, up, forward -> clip
+    const V = [[...r, -dot(r)], [...u, -dot(u)], [...f, -dot(f)]];
+    const m = new Float32Array(16);
+    for (let c = 0; c < 4; c++) { m[c * 4] = V[0][c] * t / a; m[c * 4 + 1] = V[1][c] * t; m[c * 4 + 2] = V[2][c] * (far + n) / (far - n) - (c === 3 ? 2 * far * n / (far - n) : 0); m[c * 4 + 3] = V[2][c]; }
+    return m;
+}
+const CORNER = (b) => { const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, y0 = b.y, y1 = b.y + b.h, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2; return [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]; };
+const EDGES = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+function draw() {
+    const w = cv.clientWidth * devicePixelRatio, h = cv.clientHeight * devicePixelRatio;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.clearColor(0.42, 0.66, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix4fv(uM, false, matrix());
+    const tri = [], lin = [], m = M();
+    const quad = (P, a, b, c, d, col) => { for (const i of [a, b, c, a, c, d]) tri.push(...P[i], ...col); };
+    const line = (p, q, col) => lin.push(...p, ...col, ...q, ...col);
+    m.boxes.forEach((b) => {
+        const P = CORNER(b), [top, mid, dark] = Codec.shades(b.color).map(rgb);
+        quad(P, 4, 5, 6, 7, top); quad(P, 0, 1, 2, 3, dark); quad(P, 0, 3, 7, 4, mid); quad(P, 1, 2, 6, 5, mid); quad(P, 0, 1, 5, 4, dark); quad(P, 3, 2, 6, 7, dark);
+    });
+    for (let i = -6; i <= 6; i++) { const c = i === 0 ? [0.95, 0.95, 0.95] : [0.6, 0.78, 0.95]; line([i * 0.5, 0, -3], [i * 0.5, 0, 3], c); line([-3, 0, i * 0.5], [3, 0, i * 0.5], c); }
+    const Y = [1, 0.85, 0.2]; line([0, 0.01, 0], [0, 0.01, 2.6], Y); line([0, 0.01, 2.6], [-0.2, 0.01, 2.3], Y); line([0, 0.01, 2.6], [0.2, 0.01, 2.3], Y);
+    if ($('showHit').checked) { const P = CORNER({ x: 0, y: 0, z: 0, w: m.hit[0], h: m.hit[1], d: m.hit[2] }); for (const [a, b] of EDGES) line(P[a], P[b], [0.3, 1, 1]); }
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tri), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, tri.length / 6);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lin), gl.DYNAMIC_DRAW); gl.drawArrays(gl.LINES, 0, lin.length / 6);
+    // the chosen box: its edges over everything
+    const s = m.boxes[sel];
+    if (s) { const out = [], P = CORNER(s); for (const [a, b] of EDGES) out.push(...P[a], 1, 1, 1, ...P[b], 1, 1, 1); gl.disable(gl.DEPTH_TEST); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW); gl.drawArrays(gl.LINES, 0, out.length / 6); gl.enable(gl.DEPTH_TEST); }
+}
+// the ray under the pointer
+function ray(e) {
+    const rc = cv.getBoundingClientRect(), { eye, f, r, u } = camera(), t = Math.tan(FOV / 2);
+    const nx = ((e.clientX - rc.left) / rc.width * 2 - 1) * t * rc.width / rc.height, ny = (1 - (e.clientY - rc.top) / rc.height * 2) * t;
+    return { o: eye, d: [0, 1, 2].map(i => f[i] + r[i] * nx + u[i] * ny) };
+}
+function pick(R) {
+    let best = -1, bt = Infinity;
+    M().boxes.forEach((b, i) => {
+        const lo = [b.x - b.w / 2, b.y, b.z - b.d / 2], hi = [b.x + b.w / 2, b.y + b.h, b.z + b.d / 2]; let t0 = 0, t1 = Infinity;
+        for (let a = 0; a < 3; a++) { const A = (lo[a] - R.o[a]) / R.d[a], Bv = (hi[a] - R.o[a]) / R.d[a]; t0 = Math.max(t0, Math.min(A, Bv)); t1 = Math.min(t1, Math.max(A, Bv)); }
+        if (t0 <= t1 && t0 < bt) { bt = t0; best = i; }
+    });
+    return { i: best, p: [0, 1, 2].map(a => R.o[a] + R.d[a] * bt) };
+}
+let drag = null;
+cv.onpointerdown = (e) => {
+    cv.setPointerCapture(e.pointerId);
+    const hit = e.button === 0 ? pick(ray(e)) : { i: -1 };
+    if (hit.i >= 0) { sel = hit.i; remember(); const b = M().boxes[sel]; drag = { box: true, p: hit.p, x: b.x, y: b.y, z: b.z, moved: false }; refresh(); }
+    else drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+};
+cv.onpointermove = (e) => {
+    if (!drag) return;
+    if (!drag.box) { cam.yaw = drag.yaw + (e.clientX - drag.x) * 0.5; cam.pitch = Math.max(-85, Math.min(85, drag.pitch + (e.clientY - drag.y) * 0.4)); draw(); return; }
+    const R = ray(e), b = M().boxes[sel];
+    if (e.shiftKey) {
+        // up and down: on the upright plane through the grabbed point that faces the camera
+        const { f } = camera(), n = [f[0], 0, f[2]], t = ((drag.p[0] - R.o[0]) * n[0] + (drag.p[2] - R.o[2]) * n[2]) / (R.d[0] * n[0] + R.d[2] * n[2]);
+        if (t > 0) b.y = snap(drag.y + R.o[1] + R.d[1] * t - drag.p[1]);
+    } else if (Math.abs(R.d[1]) > 0.02) {
+        const t = (drag.p[1] - R.o[1]) / R.d[1];
+        if (t > 0) { b.x = snap(drag.x + R.o[0] + R.d[0] * t - drag.p[0]); b.z = snap(drag.z + R.o[2] + R.d[2] * t - drag.p[2]); }
+    }
+    drag.moved = true; refresh();
+};
+cv.onpointerup = () => { if (drag && drag.box && !drag.moved) undo.pop(); drag = null; };
+cv.oncontextmenu = (e) => e.preventDefault();
+cv.onwheel = (e) => { cam.dist = Math.max(1.5, Math.min(30, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); draw(); e.preventDefault(); };
+addEventListener('resize', draw);
+refresh();
+</script>
+</body>
+</html>

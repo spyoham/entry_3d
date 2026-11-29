@@ -8,21 +8,45 @@ import { compileProgram } from './ejs.mjs';
 import { packEnt } from './pack.mjs';
 const require = createRequire(new URL('../../entry-vibe-coding/package.json', import.meta.url));
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const NAME = '3D 플랫포머 툴', VERSION = '1.0';
-export const FILES = ['engine.js', 'stages.js', 'main.js'];
+export const NAME = '3D 플랫포머 툴', VERSION = '1.1';
+export const FILES = ['engine.js', 'mobs.js', 'stages.js', 'main.js'];
 export const consts = {};
 export const allConsts = (more = {}) => ({ ...consts, ...more });
-export function sources() { return { src: FILES.map(f => fs.readFileSync(path.join(HERE, 'src', f), 'utf8')).join('\n') }; }
+// the model codec and the example models live in the design tool's page
+export const TOOL = path.join(HERE, '..', '..', '플랫포머 모델 만들기.html');
+export function toolCodec() {
+    const m = fs.readFileSync(TOOL, 'utf8').match(/<script id="codec">([^]*?)<\/script>/);
+    return new Function(m[1] + '\nreturn { Codec, SAMPLES };')();
+}
+export function sources({ mobile = false } = {}) {
+    const { Codec, SAMPLES } = toolCodec();
+    // 모델: 디자인 툴에서 복사한 코드를 add_model 블록에 붙여 넣는다
+    const models = 'function load_models() {\n' + Object.values(SAMPLES).map(m => `    add_model('${Codec.encode(m)}');\n`).join('') + '}\n';
+    let src = models + FILES.map(f => fs.readFileSync(path.join(HERE, 'src', f), 'utf8')).join('\n');
+    // the PC version has no buttons: neither their variables nor the places they are asked about
+    if (mobile) src += '\n' + fs.readFileSync(path.join(HERE, 'src', 'mobile.js'), 'utf8');
+    else {
+        src = src.replace(/^let btn_.*\n/m, '').replace(/ \|\| btn_[a-z_]+ == 1/g, '');
+        if (src.includes('btn_')) throw new Error('a button is still asked about in the PC version');
+    }
+    return { src };
+}
 
-// how the blocks a stage is written with read in the editor
+// how the blocks a stage and a mob are written with read in the editor
 const LABELS = {
-    시작_위치: '시작 위치 %1 %2 %3',
-    발판: '발판 위치 %1 %2 %3 크기 %4 %5 %6 색 %7',
-    움직이는_발판: '움직이는 발판 위치 %1 %2 %3 크기 %4 %5 %6 색 %7 이동 %8 %9 %10 주기 %11',
-    가시: '가시 위치 %1 %2 %3 크기 %4 %5',
-    태엽: '태엽 위치 %1 %2 %3',
-    깃발: '깃발 위치 %1 %2 %3',
-    목표: '목표 위치 %1 %2 %3',
+    start_pos: 'start_pos %1 %2 %3',
+    platform: 'platform pos %1 %2 %3 size %4 %5 %6 color %7',
+    moving_platform: 'moving_platform pos %1 %2 %3 size %4 %5 %6 color %7 move %8 %9 %10 period %11',
+    spike: 'spike pos %1 %2 %3 size %4 %5',
+    gear: 'gear pos %1 %2 %3',
+    flag: 'flag pos %1 %2 %3',
+    goal: 'goal pos %1 %2 %3',
+    structure: 'structure %1 pos %2 %3 %4 turn %5',
+    mob: 'mob %1 pos %2 %3 %4 turn %5',
+    walk: 'walk %1 speed %2',
+    patrol: 'patrol %1 speed %2 range %3',
+    move_mob: 'move_mob %1 speed %2 %3 %4',
+    turn_mob: 'turn_mob %1 to %2',
 };
 
 const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -46,22 +70,42 @@ function countBlocks(script) {
     return { all, values };
 }
 
-export async function buildProject(out) {
-    const { src } = sources();
-    const prog = compileProgram([src], { natural: true, skipZeroInit: true, labels: LABELS });
+// the mobile version's buttons: a see-through disc with an arrow or a letter, at its place on the stage
+const BUTTONS = [
+    ['up', -185, -45, 44, 0], ['down', -185, -115, 44, 180], ['left', -220, -80, 44, 270], ['right', -150, -80, 44, 90],
+    ['jump', 195, -95, 60, 'J'], ['rewind', 130, -112, 40, 'E'],
+    ['cam_up', 195, 40, 36, 0], ['cam_down', 195, -20, 36, 180], ['cam_left', 165, 10, 36, 270], ['cam_right', 225, 10, 36, 90],
+];
+async function buttons(prog) {
+    const sharp = require('sharp');
+    const out = [];
+    for (const [name, x, y, size, mark] of BUTTONS) {
+        const px = size * 2, c = px / 2;
+        const glyph = typeof mark === 'number'
+            ? `<polygon points="${c},${c - px * 0.22} ${c + px * 0.2},${c + px * 0.14} ${c - px * 0.2},${c + px * 0.14}" transform="rotate(${mark} ${c} ${c})" fill="#1b1e25" fill-opacity="0.75"/>`
+            : `<text x="${c}" y="${c + px * 0.13}" font-family="Arial" font-weight="bold" font-size="${px * 0.36}" text-anchor="middle" fill="#1b1e25" fill-opacity="0.75">${mark}</text>`;
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"><circle cx="${c}" cy="${c}" r="${c - 2}" fill="#ffffff" fill-opacity="0.45" stroke="#1b1e25" stroke-opacity="0.5" stroke-width="3"/>${glyph}</svg>`;
+        const buf = await sharp(Buffer.from(svg)).png().toBuffer();
+        out.push({ id: name, name, pictures: [{ id: 'p_' + name, name, buf, w: px, h: px }], script: prog.objectScripts[name], entity: { x, y, scaleX: 0.5, scaleY: 0.5 } });
+    }
+    return out;
+}
+
+export async function buildProject(out, { mobile = false } = {}) {
+    const { src } = sources({ mobile });
+    const prog = compileProgram([src], { natural: true, spaces: false, skipZeroInit: true, labels: LABELS });
     const objects = [
-        { id: '안내', name: '안내', objectType: 'textBox', text: ' ', script: prog.objectScripts['안내'],
-            entity: { x: 0, y: 122, colour: '#ffffff', bgColor: '#20242c', font: '11px Nanum Gothic Coding', textAlign: 0, lineBreak: true, bold: false, underLine: false, strike: false, italic: false, fontSize: 11, width: 300, height: 22, visible: true } },
+        ...(mobile ? await buttons(prog) : []),
         { id: '붓', name: '붓', pictures: [{ id: 'p1', name: '점', buf: DOT, w: 1, h: 1 }], script: prog.objectScripts['붓'] },
-        { id: '하늘', name: '하늘', pictures: [{ id: 'p2', name: '하늘', buf: await sky(), w: 480, h: 270 }], script: [] },
     ];
-    const project = packEnt(out, { name: `${NAME} v${VERSION}`, tmpDir: path.join(HERE, '.pack'), variables: prog.variables, functions: prog.functions, messages: prog.messages, objects, speed: 60 });
+    const project = packEnt(out, { name: `${NAME} v${VERSION}${mobile ? ' 모바일' : ''}`, tmpDir: path.join(HERE, '.pack'), variables: prog.variables, functions: prog.functions, messages: prog.messages, objects, speed: 60 });
     const outside = objects.reduce((a, o) => { const c = countBlocks(o.script || []); return { all: a.all + c.all, values: a.values + c.values }; }, { all: 0, values: 0 });
     const inside = prog.functions.reduce((a, f) => a + countBlocks(JSON.parse(f.content)).all, 0);
     return { project, stats: { ...prog.stats, outsideBlocks: outside.all, outsideWithoutValues: outside.all - outside.values, insideFunctions: inside, bytes: fs.statSync(out).size } };
 }
 
 if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) {
-    const out = process.argv[2] || path.join(HERE, 'plat.ent');
-    console.log('wrote', out, JSON.stringify((await buildProject(out)).stats));
+    const mobile = process.argv.includes('--mobile');
+    const out = process.argv.slice(2).find(a => !a.startsWith('--')) || path.join(HERE, mobile ? 'plat_mobile.ent' : 'plat.ent');
+    console.log('wrote', out, JSON.stringify((await buildProject(out, { mobile })).stats));
 }

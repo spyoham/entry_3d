@@ -14,11 +14,12 @@ const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 
 export const SS = Number(process.env.SS || 2);                       // picture pixels per stage unit
 export const W = 480 * SS, H = 270 * SS;
-const OBJECTS = ['하늘', '붓', '안내'];     // back to front
+const OBJECTS = ['붓'];     // back to front
 
 export function createSim({ consts = {}, listMax = 5000 } = {}) {
     const C = allConsts(consts);
-    const { src } = sources(C);
+    // (a function cannot wait a frame here: `main` is unfolded into the handler that calls it)
+    const src = sources(C).src.replace(/function main\(\) \{[^]*?\n\}\n/, '').replace('main();', 'init(); for (;;) { update(); }');
     const js = Object.entries(C).map(([k, v]) => `const ${k}=${JSON.stringify(v)};`).join('\n') + '\n' + compileToJS([src]);
     const keys = new Set();
     const mouse = { x: 0, y: 0, down: false };

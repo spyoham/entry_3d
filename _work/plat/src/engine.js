@@ -1,296 +1,525 @@
 // 3D 플랫포머 툴 - 엔진 (EJS: 엔트리 블록으로 바뀌는 작은 JS)
 // 길이는 m, 각도는 도, 시간은 초. x 오른쪽, y 위, z 앞.
 
-// ---------- 고를 수 있는 값 (설정 함수에서 정한다) ----------
-let 이동_속도 = 0, 점프_힘 = 0, 두번째_점프_힘 = 0, 중력 = 0;
-let 카메라_거리 = 0, 카메라_기울기 = 0, 카메라_회전_속도 = 0, 초점 = 0, 시야_거리 = 0;
-let 되감기_최대 = 0, 마지막_스테이지 = 0;
-
-// ---------- 게임 상태 ----------
-let 스테이지 = 1, 스테이지_끝 = 0, 모은_태엽 = 0, 전체_태엽 = 0;
-let 시간 = 0, 간격 = 0, 지난_시각 = 0, 되감기_게이지 = 0;
-let 안내글 = '', 보여준_글 = '';
-
-// ---------- 주인공 ----------
-let 내X = 0, 내Y = 0, 내Z = 0, 속도X = 0, 속도Y = 0, 속도Z = 0;
-let 시작X = 0, 시작Y = 0, 시작Z = 0, 낙하_높이 = 0;
-let 땅에_있음 = 0, 공중_시간 = 0, 남은_점프 = 0, 점프_대기 = 0, 점프키 = 0, 이전_점프키 = 0;
-let 밟은_물체 = 0, 이전_발 = 0, 그림자_물체 = 0;
-
+// (그릴 때 가장 자주 읽는 변수와 리스트를 앞에 둔다. 엔트리는 변수를 앞에서부터 찾는다)
 // ---------- 카메라 ----------
-let 카메라X = 0, 카메라Y = 0, 카메라Z = 0, 카메라_각도 = 0, 카메라_목표Y = 0;
-let 코사인 = 0, 사인 = 0, 기울기_코사인 = 0, 기울기_사인 = 0;
+let cam_x = 0, cam_y = 0, cam_z = 0, cos = 0, sin = 0, tilt_cos = 0, tilt_sin = 0, zoom = 0;
+let cam_angle = 0, cam_target_y = 0;
 
 // ---------- 그리기 ----------
-let 첫_점 = 0, 칠할_색 = '', 판정 = 0;
+let first_point = 0, fill_color = '', result = 0, swapped = 0;
+// 꼭짓점 여덟 개: 카메라가 보는 좌표(point)와 화면 자리(screen)
+let point_x = [0, 0, 0, 0, 0, 0, 0, 0], point_y = [0, 0, 0, 0, 0, 0, 0, 0], point_z = [0, 0, 0, 0, 0, 0, 0, 0];
+let screen_x = [0, 0, 0, 0, 0, 0, 0, 0], screen_y = [0, 0, 0, 0, 0, 0, 0, 0];
+
+// ---------- 주인공 ----------
+let player_x = 0, player_y = 0, player_z = 0, vx = 0, vy = 0, vz = 0;
+let player_r = 0, player_h = 0;
+let start_x = 0, start_y = 0, start_z = 0, fall_y = 0;
+let on_ground = 0, air_time = 0, jumps_left = 0, jump_wait = 0, jump_key = 0, jump_key_old = 0;
+let ground_obj = 0, old_y = 0, shadow_obj = 0;
+
+// ---------- 게임 상태 ----------
+let stage = 1, stage_clear = 0, gear_count = 0, gear_total = 0;
+let time = 0, dt = 0, last_time = 0, rewind_gauge = 0, rewinding = 0;
+
+// ---------- 화면 단추 (모바일 판에만 있다. 누르고 있는 동안 1) ----------
+let btn_up = 0, btn_down = 0, btn_left = 0, btn_right = 0, btn_jump = 0, btn_rewind = 0, btn_cam_left = 0, btn_cam_right = 0, btn_cam_up = 0, btn_cam_down = 0;
+
+// ---------- 고를 수 있는 값 (settings 함수에서 정한다) ----------
+let speed = 0, jump_power = 0, jump_power2 = 0, gravity = 0;
+let cam_dist = 0, cam_tilt = 0, cam_turn_speed = 0, view_dist = 0;
+let rewind_max = 0, last_stage = 0, player_model = '';
 
 // ---------- 물체 목록 (1번은 주인공) ----------
-// 물체X·Y·Z는 상자의 가장 작은 구석, 가로·높이·세로는 x·y·z 길이
-let 종류 = [], 물체X = [], 물체Y = [], 물체Z = [], 가로 = [], 높이 = [], 세로 = [], 색 = [];
-let 기준X = [], 기준Y = [], 기준Z = [], 이동X = [], 이동Y = [], 이동Z = [], 주기 = [];
-let 상태 = [], 순서 = [];
-let 꼭짓점X = [0, 0, 0, 0, 0, 0, 0, 0], 꼭짓점Y = [0, 0, 0, 0, 0, 0, 0, 0], 꼭짓점Z = [0, 0, 0, 0, 0, 0, 0, 0];
+// obj_x·y·z는 상자의 가장 작은 구석, obj_w·h·d는 x·y·z 길이
+let obj_x = [], obj_y = [], obj_z = [], obj_w = [], obj_h = [], obj_d = [], obj_color = [], obj_type = [];
+let state = [], order = [];
+let base_x = [], base_y = [], base_z = [], move_x = [], move_y = [], move_z = [], period = [];
+// 모델로 만든 물체: 몹의 이름, 조각이 따라다닐 물체(parent), 모델의 몇째 조각인지, 보는 쪽, 몹마다 흐른 시간과 메모
+let obj_name = [], parent = [], part_id = [], dir = [], mob_time = [], memo = [];
 
-// 색 번호마다 윗면 / 옆면 / 그늘진 면
+// 색 번호마다 윗면 / 옆면 / 그늘진 면 (모델을 읽으면 그 모델의 색이 뒤에 붙는다)
 //               1 풀      2 돌       3 모래     4 파랑     5 빨강     6 노랑     7 하양     8 보라     9 주황     10 초록
-let 밝은색 = ['#7ccf6b', '#c9ccd6', '#e8c98a', '#7fb4ff', '#ff6b6b', '#ffe066', '#ffffff', '#d59bff', '#ff9d4d', '#6bff9a'];
-let 중간색 = ['#5aa84f', '#9a9eac', '#c29a5b', '#4f86d9', '#d94444', '#e6b800', '#d0d0d0', '#a964e0', '#e07020', '#2fd066'];
-let 어두운색 = ['#3f7f3a', '#6f7382', '#94703c', '#345fa6', '#a62c2c', '#b38600', '#a0a0a0', '#7a3fb0', '#a8500f', '#1c9945'];
+let color_light = ['#7ccf6b', '#c9ccd6', '#e8c98a', '#7fb4ff', '#ff6b6b', '#ffe066', '#ffffff', '#d59bff', '#ff9d4d', '#6bff9a'];
+let color_mid = ['#5aa84f', '#9a9eac', '#c29a5b', '#4f86d9', '#d94444', '#e6b800', '#d0d0d0', '#a964e0', '#e07020', '#2fd066'];
+let color_dark = ['#3f7f3a', '#6f7382', '#94703c', '#345fa6', '#a62c2c', '#b38600', '#a0a0a0', '#7a3fb0', '#a8500f', '#1c9945'];
 
-function 설정() {
-    이동_속도 = 6;
-    점프_힘 = 11;
-    두번째_점프_힘 = 9.5;
-    중력 = 28;
-    카메라_거리 = 8;
-    카메라_기울기 = 25;
-    카메라_회전_속도 = 120;
-    초점 = 300;
-    시야_거리 = 45;
-    되감기_최대 = 4;
-    마지막_스테이지 = 3;
+// ---------- 모델 (디자인 툴에서 만든 코드를 읽어 둔 것) ----------
+let code = '', pos = 0, word = '', model = 0;
+let model_name = [], model_w = [], model_h = [], model_d = [], model_first = [], model_count = [];
+let part_x = [], part_y = [], part_z = [], part_w = [], part_h = [], part_d = [], part_solid = [], part_color = [];
+
+function settings() {
+    speed = 6;
+    jump_power = 11;
+    jump_power2 = 9.5;
+    gravity = 28;
+    cam_dist = 8;
+    cam_tilt = 25;
+    cam_turn_speed = 120;
+    zoom = 300;
+    view_dist = 45;
+    rewind_max = 4;
+    last_stage = 3;
+    player_model = 'player';
+}
+
+// ================= 모델 읽기 =================
+// 코드는 쉼표로 나뉜 낱말들이다:
+// 이름, 히트박스 가로 높이 세로, 색 개수, (윗면 옆면 그늘 색)..., 조각 개수, (x y z 가로 높이 세로 단단함 색)...
+function read_word() {
+    word = '';
+    if (pos <= strlen(code)) {
+        while (charAt(code, pos) != ',') {
+            word = str(word, charAt(code, pos));
+            pos = pos + 1;
+        }
+        pos = pos + 1;
+    }
+}
+function add_model(text) {
+    let n = 0;
+    let first_color = color_light.length;
+    // 마지막 낱말도 쉼표로 끝나게 한다
+    code = str(text, ',');
+    pos = 1;
+    read_word();
+    model_name.push(word);
+    read_word();
+    model_w.push(word);
+    read_word();
+    model_h.push(word);
+    read_word();
+    model_d.push(word);
+    read_word();
+    n = word;
+    while (n > 0) {
+        read_word();
+        color_light.push(word);
+        read_word();
+        color_mid.push(word);
+        read_word();
+        color_dark.push(word);
+        n = n - 1;
+    }
+    read_word();
+    n = word;
+    model_first.push(part_x.length + 1);
+    model_count.push(n);
+    while (n > 0) {
+        read_word();
+        part_x.push(word);
+        read_word();
+        part_y.push(word);
+        read_word();
+        part_z.push(word);
+        read_word();
+        part_w.push(word);
+        read_word();
+        part_h.push(word);
+        read_word();
+        part_d.push(word);
+        read_word();
+        part_solid.push(word);
+        read_word();
+        part_color.push(first_color + word);
+        n = n - 1;
+    }
+}
+// model = 그 이름의 모델 번호 (없으면 0)
+function find_model(name) {
+    let k = 1;
+    model = 0;
+    while (k <= model_name.length) {
+        if (model_name[k] == name) {
+            model = k;
+        }
+        k = k + 1;
+    }
+}
+// 물체 i를 모델 조각 k의 자리에 놓는다. (x, y, z)는 모델의 바닥 가운데, turn은 0·90·180·270
+function place_part(i, k, x, y, z, turn) {
+    let px = part_x[k];
+    let pz = part_z[k];
+    let w = part_w[k];
+    let d = part_d[k];
+    if (turn == 90) {
+        px = part_z[k];
+        pz = part_x[k] * -1;
+        w = part_d[k];
+        d = part_w[k];
+    }
+    if (turn == 180) {
+        px = part_x[k] * -1;
+        pz = part_z[k] * -1;
+    }
+    if (turn == 270) {
+        px = part_z[k] * -1;
+        pz = part_x[k];
+        w = part_d[k];
+        d = part_w[k];
+    }
+    obj_x[i] = x + px - w / 2;
+    obj_y[i] = y + part_y[k];
+    obj_z[i] = z + pz - d / 2;
+    obj_w[i] = w;
+    obj_d[i] = d;
+}
+function add_part(type, k, x, y, z, turn) {
+    add_obj(type, 0, 0, 0, 0, part_h[k], 0, part_color[k], 0, 0, 0, 0);
+    part_id[obj_type.length] = k;
+    place_part(obj_type.length, k, x, y, z, turn);
+}
+// 물체 i를 따라다니는 조각들을 만든다
+function add_parts(i, x, y, z) {
+    let k = model_first[model];
+    let n = model_count[model];
+    while (n > 0) {
+        add_part('part', k, x, y, z, 0);
+        parent[obj_type.length] = i;
+        k = k + 1;
+        n = n - 1;
+    }
 }
 
 // ================= 스테이지를 만드는 함수 =================
-function 물체_추가(이름, x, y, z, w, h, d, 색번호, mx, my, mz, 초) {
-    종류.push(이름);
-    물체X.push(x); 물체Y.push(y); 물체Z.push(z);
-    가로.push(w); 높이.push(h); 세로.push(d);
-    색.push(색번호);
-    기준X.push(x); 기준Y.push(y); 기준Z.push(z);
-    이동X.push(mx); 이동Y.push(my); 이동Z.push(mz);
-    주기.push(초);
-    상태.push(0);
-    순서.push(종류.length);
+function add_obj(type, x, y, z, w, h, d, color, mx, my, mz, sec) {
+    obj_type.push(type);
+    obj_x.push(x); obj_y.push(y); obj_z.push(z);
+    obj_w.push(w); obj_h.push(h); obj_d.push(d);
+    obj_color.push(color);
+    base_x.push(x); base_y.push(y); base_z.push(z);
+    move_x.push(mx); move_y.push(my); move_z.push(mz);
+    period.push(sec);
+    state.push(0);
+    obj_name.push('');
+    parent.push(0);
+    part_id.push(0);
+    dir.push(0);
+    mob_time.push(0);
+    memo.push(0);
+    // 주인공과 몹의 히트박스는 그리지 않는다
+    if (type != 'player' && type != 'mob') {
+        order.push(obj_type.length);
+    }
 }
 // 위치는 윗면의 가운데
-function 발판(x, y, z, w, h, d, 색번호) {
-    물체_추가('발판', x - w / 2, y - h, z - d / 2, w, h, d, 색번호, 0, 0, 0, 0);
+function platform(x, y, z, w, h, d, color) {
+    add_obj('platform', x - w / 2, y - h, z - d / 2, w, h, d, color, 0, 0, 0, 0);
 }
 // 주기(초)마다 이동만큼 갔다가 돌아온다
-function 움직이는_발판(x, y, z, w, h, d, 색번호, mx, my, mz, 초) {
-    물체_추가('발판', x - w / 2, y - h, z - d / 2, w, h, d, 색번호, mx, my, mz, 초);
+function moving_platform(x, y, z, w, h, d, color, mx, my, mz, sec) {
+    add_obj('platform', x - w / 2, y - h, z - d / 2, w, h, d, color, mx, my, mz, sec);
 }
 // 아래 위치는 모두 물체가 놓일 바닥의 가운데
-function 가시(x, y, z, w, d) {
-    물체_추가('가시', x - w / 2, y, z - d / 2, w, 0.3, d, 5, 0, 0, 0, 0);
+function spike(x, y, z, w, d) {
+    add_obj('spike', x - w / 2, y, z - d / 2, w, 0.3, d, 5, 0, 0, 0, 0);
 }
-function 태엽(x, y, z) {
-    물체_추가('태엽', x - 0.2, y + 0.5, z - 0.2, 0.4, 0.4, 0.4, 6, 0, 0, 0, 0);
-    전체_태엽 = 전체_태엽 + 1;
+function gear(x, y, z) {
+    add_obj('gear', x - 0.2, y + 0.5, z - 0.2, 0.4, 0.4, 0.4, 6, 0, 0, 0, 0);
+    gear_total = gear_total + 1;
 }
-function 깃발(x, y, z) {
-    물체_추가('깃발', x - 0.1, y, z - 0.1, 0.2, 1.6, 0.2, 7, 0, 0, 0, 0);
+function flag(x, y, z) {
+    add_obj('flag', x - 0.1, y, z - 0.1, 0.2, 1.6, 0.2, 7, 0, 0, 0, 0);
 }
-function 목표(x, y, z) {
-    물체_추가('목표', x - 0.5, y + 0.2, z - 0.5, 1, 1, 1, 8, 0, 0, 0, 0);
+function goal(x, y, z) {
+    add_obj('goal', x - 0.5, y + 0.2, z - 0.5, 1, 1, 1, 8, 0, 0, 0, 0);
 }
-function 시작_위치(x, y, z) {
-    시작X = x;
-    시작Y = y;
-    시작Z = z;
+function start_pos(x, y, z) {
+    start_x = x;
+    start_y = y;
+    start_z = z;
+}
+// 모델로 만든 구조물: 단단한 조각은 발판이 되고 나머지는 장식이다
+function structure(name, x, y, z, turn) {
+    let k = 0;
+    let n = 0;
+    find_model(name);
+    if (model > 0) {
+        k = model_first[model];
+        n = model_count[model];
+        while (n > 0) {
+            if (part_solid[k] == 1) {
+                add_part('platform', k, x, y, z, turn);
+            } else {
+                add_part('deco', k, x, y, z, turn);
+            }
+            k = k + 1;
+            n = n - 1;
+        }
+    }
+}
+// 모델로 만든 몹: 히트박스 하나와 그것을 따라다니는 조각들. 움직임은 mob_code에서 정한다
+function mob(name, x, y, z, turn) {
+    let i = 0;
+    find_model(name);
+    if (model > 0) {
+        add_obj('mob', x - model_w[model] / 2, y, z - model_d[model] / 2, model_w[model], model_h[model], model_d[model], 1, 0, 0, 0, 0);
+        i = obj_type.length;
+        obj_name[i] = name;
+        add_parts(i, x, y, z);
+        turn_mob(i, turn);
+    }
 }
 
 // ================= 스테이지 불러오기 =================
-function 목록_비우기() {
-    while (종류.length > 0) {
-        종류.removeAt(1);
-        물체X.removeAt(1); 물체Y.removeAt(1); 물체Z.removeAt(1);
-        가로.removeAt(1); 높이.removeAt(1); 세로.removeAt(1);
-        색.removeAt(1);
-        기준X.removeAt(1); 기준Y.removeAt(1); 기준Z.removeAt(1);
-        이동X.removeAt(1); 이동Y.removeAt(1); 이동Z.removeAt(1);
-        주기.removeAt(1);
-        상태.removeAt(1);
-        순서.removeAt(1);
+function reset_lists() {
+    while (obj_type.length > 0) {
+        obj_type.removeAt(1);
+        obj_x.removeAt(1); obj_y.removeAt(1); obj_z.removeAt(1);
+        obj_w.removeAt(1); obj_h.removeAt(1); obj_d.removeAt(1);
+        obj_color.removeAt(1);
+        base_x.removeAt(1); base_y.removeAt(1); base_z.removeAt(1);
+        move_x.removeAt(1); move_y.removeAt(1); move_z.removeAt(1);
+        period.removeAt(1);
+        state.removeAt(1);
+        obj_name.removeAt(1);
+        parent.removeAt(1);
+        part_id.removeAt(1);
+        dir.removeAt(1);
+        mob_time.removeAt(1);
+        memo.removeAt(1);
+    }
+    while (order.length > 0) {
+        order.removeAt(1);
     }
 }
-function 주인공_되살리기() {
-    내X = 시작X;
-    내Y = 시작Y;
-    내Z = 시작Z;
-    속도X = 0;
-    속도Y = 0;
-    속도Z = 0;
-    카메라_목표Y = 내Y;
+function respawn() {
+    player_x = start_x;
+    player_y = start_y;
+    player_z = start_z;
+    vx = 0;
+    vy = 0;
+    vz = 0;
+    cam_target_y = player_y;
 }
-function 스테이지_불러오기() {
+function load_stage() {
     let i = 0;
-    목록_비우기();
-    전체_태엽 = 0;
-    모은_태엽 = 0;
-    물체_추가('주인공', 0, 0, 0, 0.6, 1.2, 0.6, 9, 0, 0, 0, 0);
-    스테이지_만들기(스테이지);
+    reset_lists();
+    gear_total = 0;
+    gear_count = 0;
+    // 1번 물체는 주인공의 히트박스. 모양은 player_model 모델의 조각들이다
+    player_r = 0.3;
+    player_h = 1.2;
+    find_model(player_model);
+    if (model > 0) {
+        player_r = model_w[model] / 2;
+        player_h = model_h[model];
+    }
+    add_obj('player', 0, 0, 0, player_r * 2, player_h, player_r * 2, 9, 0, 0, 0, 0);
+    if (model > 0) {
+        add_parts(1, 0, 0, 0);
+    }
+    make_stage(stage);
     // 가장 낮은 물체보다 10 m 아래로 떨어지면 되살아난다
-    낙하_높이 = 물체Y[2];
+    fall_y = obj_y[2];
     i = 3;
-    while (i <= 종류.length) {
-        if (물체Y[i] < 낙하_높이) {
-            낙하_높이 = 물체Y[i];
+    while (i <= obj_type.length) {
+        if (obj_y[i] < fall_y) {
+            fall_y = obj_y[i];
         }
         i = i + 1;
     }
-    낙하_높이 = 낙하_높이 - 10;
-    주인공_되살리기();
-    시간 = 0;
-    되감기_게이지 = 되감기_최대;
-    스테이지_끝 = 0;
-    카메라_각도 = 0;
-    카메라_맞추기();
-    주인공_상자_옮기기();
+    fall_y = fall_y - 10;
+    respawn();
+    time = 0;
+    rewind_gauge = rewind_max;
+    stage_clear = 0;
+    cam_angle = 0;
+    update_cam();
+    move_player_box();
+    update_parts();
     // 그리는 순서를 처음 한 번 끝까지 맞춘다
     i = 1;
-    while (i <= 종류.length) {
-        순서_정리();
+    swapped = 1;
+    while (i <= order.length && swapped == 1) {
+        sort_order();
         i = i + 1;
     }
 }
-function 게임_준비() {
-    설정();
+function init() {
+    settings();
+    load_models();
     timerStart();
-    지난_시각 = timer();
-    스테이지 = 1;
-    스테이지_불러오기();
+    last_time = timer();
+    stage = 1;
+    load_stage();
 }
 
 // ================= 시간과 움직이는 발판 =================
-// E를 누르고 있으면 스테이지의 시간이 거꾸로 간다 (주인공은 그대로)
-function 시간_흐르기() {
-    let 지금 = timer();
-    간격 = 지금 - 지난_시각;
-    지난_시각 = 지금;
-    if (간격 > 0.05) {
-        간격 = 0.05;
+// E를 누르고 있으면 스테이지의 시간이 거꾸로 간다 (주인공은 그대로, 몹은 멈춘다)
+function update_time() {
+    let now = timer();
+    dt = now - last_time;
+    last_time = now;
+    if (dt > 0.05) {
+        dt = 0.05;
     }
-    if (key(69) && (되감기_게이지 > 0 && 시간 > 0)) {
-        시간 = 시간 - 간격;
-        되감기_게이지 = 되감기_게이지 - 간격;
-        if (시간 < 0) {
-            시간 = 0;
+    rewinding = 0;
+    if ((key(69) || btn_rewind == 1) && (rewind_gauge > 0 && time > 0)) {
+        rewinding = 1;
+        time = time - dt;
+        rewind_gauge = rewind_gauge - dt;
+        if (time < 0) {
+            time = 0;
         }
     } else {
-        시간 = 시간 + 간격;
-        if (!key(69) && 땅에_있음 == 1) {
-            되감기_게이지 = 되감기_게이지 + 간격;
-            if (되감기_게이지 > 되감기_최대) {
-                되감기_게이지 = 되감기_최대;
+        time = time + dt;
+        if (!(key(69) || btn_rewind == 1) && on_ground == 1) {
+            rewind_gauge = rewind_gauge + dt;
+            if (rewind_gauge > rewind_max) {
+                rewind_gauge = rewind_max;
             }
         }
     }
 }
-function 물체_움직이기() {
+function update_objs() {
     let i = 2;
-    let 비율 = 0;
+    let rate = 0;
     let x = 0;
     let y = 0;
     let z = 0;
-    while (i <= 종류.length) {
-        if (주기[i] > 0) {
-            비율 = (1 - cosd(시간 / 주기[i] * 360)) / 2;
-            x = 기준X[i] + 이동X[i] * 비율;
-            y = 기준Y[i] + 이동Y[i] * 비율;
-            z = 기준Z[i] + 이동Z[i] * 비율;
+    while (i <= obj_type.length) {
+        if (period[i] > 0) {
+            rate = (1 - cosd(time / period[i] * 360)) / 2;
+            x = base_x[i] + move_x[i] * rate;
+            y = base_y[i] + move_y[i] * rate;
+            z = base_z[i] + move_z[i] * rate;
             // 밟고 있는 발판이 움직인 만큼 같이 움직인다
-            if (밟은_물체 == i) {
-                내X = 내X + (x - 물체X[i]);
-                내Y = 내Y + (y - 물체Y[i]);
-                내Z = 내Z + (z - 물체Z[i]);
+            if (ground_obj == i) {
+                player_x = player_x + (x - obj_x[i]);
+                player_y = player_y + (y - obj_y[i]);
+                player_z = player_z + (z - obj_z[i]);
             }
-            물체X[i] = x;
-            물체Y[i] = y;
-            물체Z[i] = z;
+            obj_x[i] = x;
+            obj_y[i] = y;
+            obj_z[i] = z;
         }
         i = i + 1;
     }
 }
 
 // ================= 주인공 =================
-function 입력_받기() {
-    let 앞 = 0;
-    let 옆 = 0;
-    let 빠르기 = 이동_속도;
-    let 가속 = 간격 * 12;
-    if (key(37)) {
-        카메라_각도 = 카메라_각도 - 카메라_회전_속도 * 간격;
+function input() {
+    let front = 0;
+    let side = 0;
+    let spd = speed;
+    let accel = dt * 12;
+    let x = 0;
+    let z = 0;
+    if (key(37) || btn_cam_left == 1) {
+        cam_angle = cam_angle - cam_turn_speed * dt;
     }
-    if (key(39)) {
-        카메라_각도 = 카메라_각도 + 카메라_회전_속도 * 간격;
+    if (key(39) || btn_cam_right == 1) {
+        cam_angle = cam_angle + cam_turn_speed * dt;
     }
-    if (key(87)) {
-        앞 = 앞 + 1;
+    // 위아래 화살표: 카메라를 올리고 내린다 (5도에서 70도까지)
+    if (key(38) || btn_cam_up == 1) {
+        cam_tilt = cam_tilt + cam_turn_speed * dt / 2;
+        if (cam_tilt > 70) {
+            cam_tilt = 70;
+        }
     }
-    if (key(83)) {
-        앞 = 앞 - 1;
+    if (key(40) || btn_cam_down == 1) {
+        cam_tilt = cam_tilt - cam_turn_speed * dt / 2;
+        if (cam_tilt < 5) {
+            cam_tilt = 5;
+        }
     }
-    if (key(68)) {
-        옆 = 옆 + 1;
+    if (key(87) || btn_up == 1) {
+        front = front + 1;
     }
-    if (key(65)) {
-        옆 = 옆 - 1;
+    if (key(83) || btn_down == 1) {
+        front = front - 1;
+    }
+    if (key(68) || btn_right == 1) {
+        side = side + 1;
+    }
+    if (key(65) || btn_left == 1) {
+        side = side - 1;
     }
     // 대각선으로 갈 때 더 빨라지지 않게
-    if (앞 != 0 && 옆 != 0) {
-        빠르기 = 이동_속도 * 0.7;
+    if (front != 0 && side != 0) {
+        spd = speed * 0.7;
     }
     // 공중에서는 방향을 천천히 바꾼다
-    if (땅에_있음 == 0) {
-        가속 = 간격 * 5;
+    if (on_ground == 0) {
+        accel = dt * 5;
     }
-    if (가속 > 1) {
-        가속 = 1;
+    if (accel > 1) {
+        accel = 1;
     }
-    속도X = 속도X + ((옆 * 코사인 + 앞 * 사인) * 빠르기 - 속도X) * 가속;
-    속도Z = 속도Z + ((앞 * 코사인 - 옆 * 사인) * 빠르기 - 속도Z) * 가속;
-    // 점프: 조금 일찍 눌러도, 발판 끝을 막 벗어났어도 된다
-    이전_점프키 = 점프키;
-    if (key(32)) {
-        점프키 = 1;
-    } else {
-        점프키 = 0;
-    }
-    if (점프키 == 1 && 이전_점프키 == 0) {
-        점프_대기 = 0.15;
-    }
-    if (점프_대기 > 0) {
-        점프_대기 = 점프_대기 - 간격;
-        if (공중_시간 < 0.12) {
-            속도Y = 점프_힘;
-            공중_시간 = 1;
-            남은_점프 = 1;
-            점프_대기 = 0;
+    x = side * cos + front * sin;
+    z = front * cos - side * sin;
+    vx = vx + (x * spd - vx) * accel;
+    vz = vz + (z * spd - vz) * accel;
+    // 가려는 쪽을 본다 (앞 0, 오른쪽 90, 뒤 180, 왼쪽 270)
+    if (front != 0 || side != 0) {
+        if (Math.abs(x) > Math.abs(z)) {
+            if (x > 0) {
+                dir[1] = 90;
+            } else {
+                dir[1] = 270;
+            }
         } else {
-            if (남은_점프 > 0) {
-                속도Y = 두번째_점프_힘;
-                남은_점프 = 남은_점프 - 1;
-                점프_대기 = 0;
+            if (z > 0) {
+                dir[1] = 0;
+            } else {
+                dir[1] = 180;
+            }
+        }
+    }
+    // 점프: 조금 일찍 눌러도, 발판 끝을 막 벗어났어도 된다
+    jump_key_old = jump_key;
+    if (key(32) || btn_jump == 1) {
+        jump_key = 1;
+    } else {
+        jump_key = 0;
+    }
+    if (jump_key == 1 && jump_key_old == 0) {
+        jump_wait = 0.15;
+    }
+    if (jump_wait > 0) {
+        jump_wait = jump_wait - dt;
+        if (air_time < 0.12) {
+            vy = jump_power;
+            air_time = 1;
+            jumps_left = 1;
+            jump_wait = 0;
+        } else {
+            if (jumps_left > 0) {
+                vy = jump_power2;
+                jumps_left = jumps_left - 1;
+                jump_wait = 0;
             }
         }
     }
     // 점프 키를 일찍 떼면 낮게 뛴다
-    if (점프키 == 0 && 속도Y > 0) {
-        속도Y = 속도Y - 중력 * 1.5 * 간격;
+    if (jump_key == 0 && vy > 0) {
+        vy = vy - gravity * 1.5 * dt;
     }
 }
-function 주인공_움직이기() {
+function move_player() {
     let i = 2;
-    속도Y = 속도Y - 중력 * 간격;
-    if (속도Y < -18) {
-        속도Y = -18;
+    vy = vy - gravity * dt;
+    if (vy < -18) {
+        vy = -18;
     }
-    이전_발 = 내Y;
-    내X = 내X + 속도X * 간격;
-    내Y = 내Y + 속도Y * 간격;
-    내Z = 내Z + 속도Z * 간격;
-    땅에_있음 = 0;
-    밟은_물체 = 0;
-    while (i <= 종류.length) {
-        if (내X + 0.3 > 물체X[i]) {
-            if (내X - 0.3 < 물체X[i] + 가로[i]) {
-                if (내Z + 0.3 > 물체Z[i]) {
-                    if (내Z - 0.3 < 물체Z[i] + 세로[i]) {
-                        if (내Y < 물체Y[i] + 높이[i]) {
-                            if (내Y + 1.2 > 물체Y[i]) {
-                                물체에_닿음(i);
+    old_y = player_y;
+    player_x = player_x + vx * dt;
+    player_y = player_y + vy * dt;
+    player_z = player_z + vz * dt;
+    on_ground = 0;
+    ground_obj = 0;
+    while (i <= obj_type.length) {
+        if (player_x + player_r > obj_x[i]) {
+            if (player_x - player_r < obj_x[i] + obj_w[i]) {
+                if (player_z + player_r > obj_z[i]) {
+                    if (player_z - player_r < obj_z[i] + obj_d[i]) {
+                        if (player_y < obj_y[i] + obj_h[i]) {
+                            if (player_y + player_h > obj_y[i]) {
+                                touch_obj(i);
                             }
                         }
                     }
@@ -299,87 +528,88 @@ function 주인공_움직이기() {
         }
         i = i + 1;
     }
-    if (땅에_있음 == 1) {
-        공중_시간 = 0;
-        남은_점프 = 1;
+    if (on_ground == 1) {
+        air_time = 0;
+        jumps_left = 1;
     } else {
-        공중_시간 = 공중_시간 + 간격;
+        air_time = air_time + dt;
     }
-    if (내Y < 낙하_높이) {
-        주인공_되살리기();
+    if (player_y < fall_y) {
+        respawn();
     }
-    주인공_상자_옮기기();
+    move_player_box();
 }
-function 주인공_상자_옮기기() {
-    물체X[1] = 내X - 0.3;
-    물체Y[1] = 내Y;
-    물체Z[1] = 내Z - 0.3;
+function move_player_box() {
+    obj_x[1] = player_x - player_r;
+    obj_y[1] = player_y;
+    obj_z[1] = player_z - player_r;
 }
-function 물체에_닿음(i) {
-    if (종류[i] == '발판') {
-        발판에_부딪힘(i);
+// 몹에 닿은 것은 여기서 다루지 않는다. 그 몹의 코드에서 touching·stomped로 알아본다
+function touch_obj(i) {
+    if (obj_type[i] == 'platform') {
+        hit_platform(i);
     }
-    if (종류[i] == '가시') {
-        주인공_되살리기();
+    if (obj_type[i] == 'spike') {
+        respawn();
     }
-    if (종류[i] == '태엽' && 상태[i] == 0) {
-        상태[i] = 2;
-        모은_태엽 = 모은_태엽 + 1;
+    if (obj_type[i] == 'gear' && state[i] == 0) {
+        state[i] = 2;
+        gear_count = gear_count + 1;
     }
-    if (종류[i] == '깃발' && 상태[i] == 0) {
-        상태[i] = 1;
-        색[i] = 10;
-        시작X = 물체X[i] + 0.1;
-        시작Y = 물체Y[i];
-        시작Z = 물체Z[i] + 0.1;
+    if (obj_type[i] == 'flag' && state[i] == 0) {
+        state[i] = 1;
+        obj_color[i] = 10;
+        start_x = obj_x[i] + 0.1;
+        start_y = obj_y[i];
+        start_z = obj_z[i] + 0.1;
     }
-    if (종류[i] == '목표') {
-        스테이지_끝 = 1;
+    if (obj_type[i] == 'goal') {
+        stage_clear = 1;
     }
 }
-function 발판에_부딪힘(i) {
-    let 윗면 = 물체Y[i] + 높이[i];
-    let 왼쪽 = 내X + 0.3 - 물체X[i];
-    let 오른쪽 = 물체X[i] + 가로[i] - (내X - 0.3);
-    let 앞쪽 = 내Z + 0.3 - 물체Z[i];
-    let 뒤쪽 = 물체Z[i] + 세로[i] - (내Z - 0.3);
-    let 가장_얕은 = 왼쪽;
-    if (이전_발 >= 윗면 - 0.25) {
+function hit_platform(i) {
+    let top = obj_y[i] + obj_h[i];
+    let left = player_x + player_r - obj_x[i];
+    let right = obj_x[i] + obj_w[i] - (player_x - player_r);
+    let front = player_z + player_r - obj_z[i];
+    let back = obj_z[i] + obj_d[i] - (player_z - player_r);
+    let min_push = left;
+    if (old_y >= top - 0.25) {
         // 위에서 내려왔다: 올라선다 (모서리에 살짝 걸려도 올려 준다)
-        내Y = 윗면;
-        if (속도Y < 0) {
-            속도Y = 0;
+        player_y = top;
+        if (vy < 0) {
+            vy = 0;
         }
-        땅에_있음 = 1;
-        밟은_물체 = i;
+        on_ground = 1;
+        ground_obj = i;
     } else {
-        if (이전_발 + 1.2 <= 물체Y[i] + 0.05) {
+        if (old_y + player_h <= obj_y[i] + 0.05) {
             // 아래에서 머리를 부딪혔다
-            내Y = 물체Y[i] - 1.2;
-            if (속도Y > 0) {
-                속도Y = 0;
+            player_y = obj_y[i] - player_h;
+            if (vy > 0) {
+                vy = 0;
             }
         } else {
             // 옆에서 부딪혔다: 가장 얕게 들어간 쪽으로 밀어낸다
-            if (오른쪽 < 가장_얕은) {
-                가장_얕은 = 오른쪽;
+            if (right < min_push) {
+                min_push = right;
             }
-            if (앞쪽 < 가장_얕은) {
-                가장_얕은 = 앞쪽;
+            if (front < min_push) {
+                min_push = front;
             }
-            if (뒤쪽 < 가장_얕은) {
-                가장_얕은 = 뒤쪽;
+            if (back < min_push) {
+                min_push = back;
             }
-            if (가장_얕은 == 왼쪽) {
-                내X = 내X - 왼쪽;
+            if (min_push == left) {
+                player_x = player_x - left;
             } else {
-                if (가장_얕은 == 오른쪽) {
-                    내X = 내X + 오른쪽;
+                if (min_push == right) {
+                    player_x = player_x + right;
                 } else {
-                    if (가장_얕은 == 앞쪽) {
-                        내Z = 내Z - 앞쪽;
+                    if (min_push == front) {
+                        player_z = player_z - front;
                     } else {
-                        내Z = 내Z + 뒤쪽;
+                        player_z = player_z + back;
                     }
                 }
             }
@@ -387,17 +617,17 @@ function 발판에_부딪힘(i) {
     }
 }
 // 발밑에서 가장 높은 발판: 거기에 그림자를 그린다
-function 그림자_찾기() {
+function find_shadow() {
     let i = 2;
-    let 가장_높은 = -99999;
-    그림자_물체 = 0;
-    while (i <= 종류.length) {
-        if (종류[i] == '발판') {
-            if (내X > 물체X[i] && 내X < 물체X[i] + 가로[i]) {
-                if (내Z > 물체Z[i] && 내Z < 물체Z[i] + 세로[i]) {
-                    if (물체Y[i] + 높이[i] <= 내Y + 0.1 && 물체Y[i] + 높이[i] > 가장_높은) {
-                        가장_높은 = 물체Y[i] + 높이[i];
-                        그림자_물체 = i;
+    let best_y = -99999;
+    shadow_obj = 0;
+    while (i <= obj_type.length) {
+        if (obj_type[i] == 'platform') {
+            if (player_x > obj_x[i] && player_x < obj_x[i] + obj_w[i]) {
+                if (player_z > obj_z[i] && player_z < obj_z[i] + obj_d[i]) {
+                    if (obj_y[i] + obj_h[i] <= player_y + 0.1 && obj_y[i] + obj_h[i] > best_y) {
+                        best_y = obj_y[i] + obj_h[i];
+                        shadow_obj = i;
                     }
                 }
             }
@@ -406,241 +636,461 @@ function 그림자_찾기() {
     }
 }
 
-// ================= 카메라 =================
-function 카메라_맞추기() {
-    let 따라가기 = 간격 * 6;
-    if (따라가기 > 1) {
-        따라가기 = 1;
+// ================= 몹 =================
+// 프레임마다 살아 있는 몹의 코드(mob_code)를 한 번씩 돌린다
+function update_mobs() {
+    let i = 2;
+    while (i <= obj_type.length) {
+        if (obj_type[i] == 'mob' && state[i] != 2) {
+            mob_time[i] = mob_time[i] + dt;
+            mob_code(i);
+        }
+        i = i + 1;
     }
-    카메라_목표Y = 카메라_목표Y + (내Y - 카메라_목표Y) * 따라가기;
-    코사인 = cosd(카메라_각도);
-    사인 = sind(카메라_각도);
-    기울기_코사인 = cosd(카메라_기울기);
-    기울기_사인 = sind(카메라_기울기);
-    카메라X = 내X - 사인 * 기울기_코사인 * 카메라_거리;
-    카메라Y = 카메라_목표Y + 1 + 기울기_사인 * 카메라_거리;
-    카메라Z = 내Z - 코사인 * 기울기_코사인 * 카메라_거리;
+}
+// 조각들을 주인(주인공이나 몹)의 자리로 옮긴다
+function update_parts() {
+    let i = 2;
+    let p = 0;
+    while (i <= obj_type.length) {
+        p = parent[i];
+        if (p > 0) {
+            place_part(i, part_id[i], obj_x[p] + obj_w[p] / 2, obj_y[p], obj_z[p] + obj_d[p] / 2, dir[p]);
+        }
+        i = i + 1;
+    }
+}
+
+// ---------- 몹 코드에서 쓰는 블록 ----------
+// 초속 (x, y, z) m로 움직인다
+function move_mob(i, x, y, z) {
+    obj_x[i] = obj_x[i] + x * dt;
+    obj_y[i] = obj_y[i] + y * dt;
+    obj_z[i] = obj_z[i] + z * dt;
+}
+// 보는 쪽을 바꾼다: 0 앞(+z), 90 오른쪽(+x), 180 뒤, 270 왼쪽
+// (히트박스는 돌지 않는다. 모양만 돈다)
+function turn_mob(i, angle) {
+    dir[i] = mod(angle, 360);
+}
+// 보는 쪽으로 걷는다
+function walk(i, spd) {
+    if (dir[i] == 0) {
+        obj_z[i] = obj_z[i] + spd * dt;
+    }
+    if (dir[i] == 90) {
+        obj_x[i] = obj_x[i] + spd * dt;
+    }
+    if (dir[i] == 180) {
+        obj_z[i] = obj_z[i] - spd * dt;
+    }
+    if (dir[i] == 270) {
+        obj_x[i] = obj_x[i] - spd * dt;
+    }
+}
+// 처음 자리에서 range만큼 가면 돌아선다
+function patrol(i, spd, range) {
+    let far = 0;
+    walk(i, spd);
+    if (dir[i] == 0) {
+        far = obj_z[i] - base_z[i];
+    }
+    if (dir[i] == 90) {
+        far = obj_x[i] - base_x[i];
+    }
+    if (dir[i] == 180) {
+        far = base_z[i] - obj_z[i];
+    }
+    if (dir[i] == 270) {
+        far = base_x[i] - obj_x[i];
+    }
+    if (far > range) {
+        turn_mob(i, dir[i] + 180);
+    }
+}
+// 주인공이 있는 쪽을 본다
+function face_player(i) {
+    let x = player_x - (obj_x[i] + obj_w[i] / 2);
+    let z = player_z - (obj_z[i] + obj_d[i] / 2);
+    if (Math.abs(x) > Math.abs(z)) {
+        if (x > 0) {
+            turn_mob(i, 90);
+        } else {
+            turn_mob(i, 270);
+        }
+    } else {
+        if (z > 0) {
+            turn_mob(i, 0);
+        } else {
+            turn_mob(i, 180);
+        }
+    }
+}
+// result = 1: 몹의 바로 밑에 발판이 있다
+function check_ground(i) {
+    let k = 2;
+    let x = obj_x[i] + obj_w[i] / 2;
+    let z = obj_z[i] + obj_d[i] / 2;
+    result = 0;
+    while (k <= obj_type.length) {
+        if (obj_type[k] == 'platform') {
+            if (x > obj_x[k] && x < obj_x[k] + obj_w[k]) {
+                if (z > obj_z[k] && z < obj_z[k] + obj_d[k]) {
+                    if (Math.abs(obj_y[k] + obj_h[k] - obj_y[i]) < 0.3) {
+                        result = 1;
+                    }
+                }
+            }
+        }
+        k = k + 1;
+    }
+}
+// 주인공까지의 거리
+function player_dist(i) {
+    let x = player_x - (obj_x[i] + obj_w[i] / 2);
+    let y = player_y - obj_y[i];
+    let z = player_z - (obj_z[i] + obj_d[i] / 2);
+    return Math.sqrt(x * x + y * y + z * z);
+}
+// 1: 주인공이 몹에 닿았다
+function touching(i) {
+    let hit = 0;
+    if (player_x + player_r > obj_x[i] && player_x - player_r < obj_x[i] + obj_w[i]) {
+        if (player_z + player_r > obj_z[i] && player_z - player_r < obj_z[i] + obj_d[i]) {
+            if (player_y < obj_y[i] + obj_h[i] && player_y + player_h > obj_y[i]) {
+                hit = 1;
+            }
+        }
+    }
+    return hit;
+}
+// 1: 주인공이 위에서 떨어지며 몹을 밟았다
+function stomped(i) {
+    let hit = 0;
+    if (touching(i) == 1) {
+        if (vy < 0 && old_y >= obj_y[i] + obj_h[i] - 0.3) {
+            hit = 1;
+        }
+    }
+    return hit;
+}
+// 몹을 없앤다
+function kill_mob(i) {
+    let k = 2;
+    state[i] = 2;
+    while (k <= obj_type.length) {
+        if (parent[k] == i) {
+            state[k] = 2;
+        }
+        k = k + 1;
+    }
+}
+// 주인공을 위로 튕긴다
+function bounce(power) {
+    vy = power;
+    jumps_left = 1;
+}
+
+// ================= 카메라 =================
+function update_cam() {
+    let follow = dt * 6;
+    if (follow > 1) {
+        follow = 1;
+    }
+    cam_target_y = cam_target_y + (player_y - cam_target_y) * follow;
+    cos = cosd(cam_angle);
+    sin = sind(cam_angle);
+    tilt_cos = cosd(cam_tilt);
+    tilt_sin = sind(cam_tilt);
+    cam_x = player_x - sin * tilt_cos * cam_dist;
+    cam_y = cam_target_y + 1 + tilt_sin * cam_dist;
+    cam_z = player_z - cos * tilt_cos * cam_dist;
 }
 
 // ================= 그리는 순서 =================
 // 먼 것부터 그려야 가까운 것이 위에 덮인다. 두 상자 사이를 가르는 면이 있으면
 // 카메라가 그 면의 어느 쪽에 있는지로 앞뒤가 정해진다. 프레임마다 이웃끼리 한 번씩 본다.
-function 순서_정리() {
+function sort_order() {
     let k = 1;
     let a = 0;
     let b = 0;
-    while (k < 순서.length) {
-        a = 순서[k];
-        b = 순서[k + 1];
-        판정 = 0;
-        가르는_면(물체Y[a], 물체Y[a] + 높이[a], 물체Y[b], 물체Y[b] + 높이[b], 카메라Y);
-        가르는_면(물체X[a], 물체X[a] + 가로[a], 물체X[b], 물체X[b] + 가로[b], 카메라X);
-        가르는_면(물체Z[a], 물체Z[a] + 세로[a], 물체Z[b], 물체Z[b] + 세로[b], 카메라Z);
-        if (판정 == 2) {
-            순서[k] = b;
-            순서[k + 1] = a;
+    swapped = 0;
+    while (k < order.length) {
+        a = order[k];
+        b = order[k + 1];
+        result = 0;
+        compare_side(obj_y[a], obj_y[a] + obj_h[a], obj_y[b], obj_y[b] + obj_h[b], cam_y);
+        if (result == 0) {
+            compare_side(obj_x[a], obj_x[a] + obj_w[a], obj_x[b], obj_x[b] + obj_w[b], cam_x);
+            if (result == 0) {
+                compare_side(obj_z[a], obj_z[a] + obj_d[a], obj_z[b], obj_z[b] + obj_d[b], cam_z);
+            }
+        }
+        if (result == 2) {
+            order[k] = b;
+            order[k + 1] = a;
+            swapped = 1;
         }
         k = k + 1;
     }
 }
-// 판정 1: 지금 순서(a 먼저)가 맞다, 2: b를 먼저 그려야 한다
-function 가르는_면(a작은, a큰, b작은, b큰, 눈) {
-    if (판정 == 0) {
-        if (a큰 <= b작은) {
-            if (눈 < a큰) {
-                판정 = 2;
-            } else {
-                판정 = 1;
-            }
+// 한 방향에서 두 상자가 갈라지는지 본다. result 1: 지금 순서(a 먼저)가 맞다, 2: b를 먼저 그려야 한다
+// 카메라가 a 쪽에 있으면 b가 뒤에 있는 것이므로 b를 먼저 그린다.
+// 카메라가 두 상자 사이에 있으면 서로 가릴 일이 없다. 그때는 늘 작은 쪽을 먼저로 해서 순서가 엇갈리지 않게 한다.
+// (맞닿은 상자도 갈라지도록 0.001만큼 봐준다)
+function compare_side(a_min, a_max, b_min, b_max, eye) {
+    if (a_max <= b_min + 0.001) {
+        if (eye < a_max) {
+            result = 2;
         } else {
-            if (b큰 <= a작은) {
-                if (눈 > a작은) {
-                    판정 = 2;
-                } else {
-                    판정 = 1;
-                }
+            result = 1;
+        }
+    } else {
+        if (b_max <= a_min + 0.001) {
+            if (eye < b_max) {
+                result = 1;
+            } else {
+                result = 2;
             }
         }
     }
 }
 
 // ================= 그리기 =================
-function 화면_그리기() {
+function draw() {
     let k = 1;
     let i = 0;
-    let 멀기 = 0;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let size = 0;
+    let depth = 0;
     eraseAll();
-    while (k <= 순서.length) {
-        i = 순서[k];
-        if (상태[i] != 2) {
-            멀기 = sqr(떨어진_거리(카메라X, 물체X[i], 물체X[i] + 가로[i])) + sqr(떨어진_거리(카메라Z, 물체Z[i], 물체Z[i] + 세로[i]));
-            if (멀기 < sqr(시야_거리)) {
-                물체_그리기(i);
+    while (k <= order.length) {
+        i = order[k];
+        if (state[i] != 2) {
+            // 상자의 가운데가 카메라 앞으로 얼마나 멀리 있는지(depth), 옆으로 얼마나 비켜나 있는지(x)
+            x = obj_x[i] + obj_w[i] / 2 - cam_x;
+            y = obj_y[i] + obj_h[i] / 2 - cam_y;
+            z = obj_z[i] + obj_d[i] / 2 - cam_z;
+            size = (obj_w[i] + obj_h[i] + obj_d[i]) / 2;
+            depth = (x * sin + z * cos) * tilt_cos - y * tilt_sin;
+            x = x * cos - z * sin;
+            // 카메라 뒤에 있거나 너무 멀거나, 너무 작게 보이거나, 화면 옆으로 벗어난 것은 그리지 않는다
+            if ((depth + size > 0 && depth - size < view_dist) && size * zoom > depth * 2) {
+                if (Math.abs(x) - size < (depth + size) * 240 / zoom) {
+                    draw_obj(i);
+                }
             }
         }
         k = k + 1;
     }
     fillStop();
 }
-// 한 방향에서 상자까지의 거리 (상자 안이면 0)
-function 떨어진_거리(눈, 작은, 큰) {
-    let d = 0;
-    if (눈 < 작은) {
-        d = 작은 - 눈;
-    }
-    if (눈 > 큰) {
-        d = 눈 - 큰;
-    }
-    return d;
-}
-function 물체_그리기(i) {
-    if (종류[i] == '주인공') {
-        상자_그리기(내X - 0.3, 내Y, 내Z - 0.3, 0.6, 0.75, 0.6, 9);
-        상자_그리기(내X - 0.22, 내Y + 0.75, 내Z - 0.22, 0.44, 0.45, 0.44, 7);
-    } else {
-        상자_그리기(물체X[i], 물체Y[i], 물체Z[i], 가로[i], 높이[i], 세로[i], 색[i]);
-        if (i == 그림자_물체) {
-            그림자_그리기(i);
-        }
+function draw_obj(i) {
+    draw_box(obj_x[i], obj_y[i], obj_z[i], obj_w[i], obj_h[i], obj_d[i], obj_color[i]);
+    if (i == shadow_obj) {
+        draw_shadow(i);
     }
 }
 // 꼭짓점 1~4는 아래, 5~8은 위. 카메라 쪽을 보는 면만 그린다
-function 상자_그리기(x, y, z, w, h, d, 색번호) {
-    꼭짓점_계산(1, x, y, z);
-    꼭짓점_계산(2, x + w, y, z);
-    꼭짓점_계산(3, x + w, y, z + d);
-    꼭짓점_계산(4, x, y, z + d);
-    꼭짓점_계산(5, x, y + h, z);
-    꼭짓점_계산(6, x + w, y + h, z);
-    꼭짓점_계산(7, x + w, y + h, z + d);
-    꼭짓점_계산(8, x, y + h, z + d);
-    if (카메라Z < z) {
-        면_그리기(1, 2, 6, 5, 어두운색[색번호]);
+function draw_box(x, y, z, w, h, d, color) {
+    // 가로·높이·세로만큼 옮겨 가면 카메라가 보는 좌표가 얼마나 바뀌는지
+    let wx = w * cos;
+    let wy = w * sin * tilt_sin;
+    let wz = w * sin * tilt_cos;
+    let hy = h * tilt_cos;
+    let hz = h * tilt_sin * -1;
+    let dx = d * sin * -1;
+    let dy = d * cos * tilt_sin;
+    let dz = d * cos * tilt_cos;
+    let k = 0;
+    // 첫 꼭짓점만 계산하고 나머지는 거기서 옮겨서 구한다 (2는 1에서 가로로, 3·4는 2·1에서 세로로, 5~8은 1~4에서 위로)
+    set_point(1, x, y, z);
+    point_x[2] = point_x[1] + wx;
+    point_y[2] = point_y[1] + wy;
+    point_z[2] = point_z[1] + wz;
+    if (point_z[2] >= 0.2) {
+        k = zoom / point_z[2];
+        screen_x[2] = point_x[2] * k;
+        screen_y[2] = point_y[2] * k;
     }
-    if (카메라Z > z + d) {
-        면_그리기(4, 3, 7, 8, 어두운색[색번호]);
+    point_x[3] = point_x[2] + dx;
+    point_y[3] = point_y[2] + dy;
+    point_z[3] = point_z[2] + dz;
+    if (point_z[3] >= 0.2) {
+        k = zoom / point_z[3];
+        screen_x[3] = point_x[3] * k;
+        screen_y[3] = point_y[3] * k;
     }
-    if (카메라X < x) {
-        면_그리기(1, 4, 8, 5, 중간색[색번호]);
+    point_x[4] = point_x[1] + dx;
+    point_y[4] = point_y[1] + dy;
+    point_z[4] = point_z[1] + dz;
+    if (point_z[4] >= 0.2) {
+        k = zoom / point_z[4];
+        screen_x[4] = point_x[4] * k;
+        screen_y[4] = point_y[4] * k;
     }
-    if (카메라X > x + w) {
-        면_그리기(2, 3, 7, 6, 중간색[색번호]);
+    point_x[5] = point_x[1];
+    point_y[5] = point_y[1] + hy;
+    point_z[5] = point_z[1] + hz;
+    if (point_z[5] >= 0.2) {
+        k = zoom / point_z[5];
+        screen_x[5] = point_x[5] * k;
+        screen_y[5] = point_y[5] * k;
     }
-    if (카메라Y < y) {
-        면_그리기(1, 2, 3, 4, 어두운색[색번호]);
+    point_x[6] = point_x[2];
+    point_y[6] = point_y[2] + hy;
+    point_z[6] = point_z[2] + hz;
+    if (point_z[6] >= 0.2) {
+        k = zoom / point_z[6];
+        screen_x[6] = point_x[6] * k;
+        screen_y[6] = point_y[6] * k;
     }
-    if (카메라Y > y + h) {
-        면_그리기(5, 6, 7, 8, 밝은색[색번호]);
+    point_x[7] = point_x[3];
+    point_y[7] = point_y[3] + hy;
+    point_z[7] = point_z[3] + hz;
+    if (point_z[7] >= 0.2) {
+        k = zoom / point_z[7];
+        screen_x[7] = point_x[7] * k;
+        screen_y[7] = point_y[7] * k;
+    }
+    point_x[8] = point_x[4];
+    point_y[8] = point_y[4] + hy;
+    point_z[8] = point_z[4] + hz;
+    if (point_z[8] >= 0.2) {
+        k = zoom / point_z[8];
+        screen_x[8] = point_x[8] * k;
+        screen_y[8] = point_y[8] * k;
+    }
+    if (cam_z < z) {
+        draw_face(1, 2, 6, 5, color_dark[color]);
+    }
+    if (cam_z > z + d) {
+        draw_face(4, 3, 7, 8, color_dark[color]);
+    }
+    if (cam_x < x) {
+        draw_face(1, 4, 8, 5, color_mid[color]);
+    }
+    if (cam_x > x + w) {
+        draw_face(2, 3, 7, 6, color_mid[color]);
+    }
+    if (cam_y < y) {
+        draw_face(1, 2, 3, 4, color_dark[color]);
+    }
+    if (cam_y > y + h) {
+        draw_face(5, 6, 7, 8, color_light[color]);
     }
 }
-// 세계의 한 점을 카메라가 보는 방향으로 돌려 둔다 (Z가 카메라 앞쪽 거리)
-function 꼭짓점_계산(번호, x, y, z) {
-    let dx = x - 카메라X;
-    let dy = y - 카메라Y;
-    let dz = z - 카메라Z;
-    let 앞 = dx * 사인 + dz * 코사인;
-    꼭짓점X[번호] = dx * 코사인 - dz * 사인;
-    꼭짓점Y[번호] = dy * 기울기_코사인 + 앞 * 기울기_사인;
-    꼭짓점Z[번호] = 앞 * 기울기_코사인 - dy * 기울기_사인;
-}
-function 면_그리기(a, b, c, d, 면색) {
-    칠할_색 = 면색;
-    첫_점 = 1;
-    if ((꼭짓점Z[a] >= 0.2 && 꼭짓점Z[b] >= 0.2) && (꼭짓점Z[c] >= 0.2 && 꼭짓점Z[d] >= 0.2)) {
-        점_찍기(꼭짓점X[a], 꼭짓점Y[a], 꼭짓점Z[a]);
-        점_찍기(꼭짓점X[b], 꼭짓점Y[b], 꼭짓점Z[b]);
-        점_찍기(꼭짓점X[c], 꼭짓점Y[c], 꼭짓점Z[c]);
-        점_찍기(꼭짓점X[d], 꼭짓점Y[d], 꼭짓점Z[d]);
-    } else {
-        // 카메라 뒤로 넘어간 부분은 잘라 낸다
-        모서리_그리기(a, b);
-        모서리_그리기(b, c);
-        모서리_그리기(c, d);
-        모서리_그리기(d, a);
-    }
-}
-function 모서리_그리기(p, q) {
-    if (꼭짓점Z[p] >= 0.2) {
-        점_찍기(꼭짓점X[p], 꼭짓점Y[p], 꼭짓점Z[p]);
-        if (꼭짓점Z[q] < 0.2) {
-            잘린_점_찍기(p, q);
-        }
-    } else {
-        if (꼭짓점Z[q] >= 0.2) {
-            잘린_점_찍기(p, q);
-        }
-    }
-}
-function 잘린_점_찍기(p, q) {
-    let t = (0.2 - 꼭짓점Z[p]) / (꼭짓점Z[q] - 꼭짓점Z[p]);
-    점_찍기(꼭짓점X[p] + (꼭짓점X[q] - 꼭짓점X[p]) * t, 꼭짓점Y[p] + (꼭짓점Y[q] - 꼭짓점Y[p]) * t, 0.2);
-}
-// 멀수록 작게: 화면 위치 = 좌표 × 초점 ÷ 거리
-function 점_찍기(x, y, z) {
-    if (첫_점 == 1) {
-        fillStop();
-        goto(x * 초점 / z, y * 초점 / z);
-        fillColorHex(칠할_색);
-        fillStart();
-        첫_점 = 0;
-    } else {
-        goto(x * 초점 / z, y * 초점 / z);
-    }
-}
-function 그림자_그리기(i) {
-    let y = 물체Y[i] + 높이[i] + 0.02;
-    let 왼쪽 = 내X - 0.32;
-    let 오른쪽 = 내X + 0.32;
-    let 앞쪽 = 내Z - 0.32;
-    let 뒤쪽 = 내Z + 0.32;
-    if (왼쪽 < 물체X[i]) {
-        왼쪽 = 물체X[i];
-    }
-    if (오른쪽 > 물체X[i] + 가로[i]) {
-        오른쪽 = 물체X[i] + 가로[i];
-    }
-    if (앞쪽 < 물체Z[i]) {
-        앞쪽 = 물체Z[i];
-    }
-    if (뒤쪽 > 물체Z[i] + 세로[i]) {
-        뒤쪽 = 물체Z[i] + 세로[i];
-    }
-    if (카메라Y > y) {
-        꼭짓점_계산(1, 왼쪽, y, 앞쪽);
-        꼭짓점_계산(2, 오른쪽, y, 앞쪽);
-        꼭짓점_계산(3, 오른쪽, y, 뒤쪽);
-        꼭짓점_계산(4, 왼쪽, y, 뒤쪽);
-        면_그리기(1, 2, 3, 4, 어두운색[색[i]]);
+// 세계의 한 점을 카메라가 보는 방향으로 돌려 둔다 (point_z가 카메라 앞쪽 거리)
+// 멀수록 작게: 화면 자리 = 좌표 × zoom ÷ 거리
+function set_point(n, x, y, z) {
+    let dx = x - cam_x;
+    let dy = y - cam_y;
+    let dz = z - cam_z;
+    let front = dx * sin + dz * cos;
+    point_x[n] = dx * cos - dz * sin;
+    point_y[n] = dy * tilt_cos + front * tilt_sin;
+    point_z[n] = front * tilt_cos - dy * tilt_sin;
+    if (point_z[n] >= 0.2) {
+        screen_x[n] = point_x[n] * zoom / point_z[n];
+        screen_y[n] = point_y[n] * zoom / point_z[n];
     }
 }
 
-// ================= 안내 글 =================
-function 안내글_만들기() {
-    안내글 = str('스테이지 ', 스테이지, '   태엽 ', 모은_태엽, '/', 전체_태엽, '   되감기 ', Math.ceil(되감기_게이지), '초');
+function draw_face(a, b, c, d, color) {
+    if ((point_z[a] >= 0.2 && point_z[b] >= 0.2) && (point_z[c] >= 0.2 && point_z[d] >= 0.2)) {
+        fillStop();
+        goto(screen_x[a], screen_y[a]);
+        fillColorHex(color);
+        fillStart();
+        goto(screen_x[b], screen_y[b]);
+        goto(screen_x[c], screen_y[c]);
+        goto(screen_x[d], screen_y[d]);
+    } else {
+        // 카메라 뒤로 넘어간 부분은 잘라 낸다
+        fill_color = color;
+        first_point = 1;
+        draw_edge(a, b);
+        draw_edge(b, c);
+        draw_edge(c, d);
+        draw_edge(d, a);
+    }
 }
-function 안내글_보여주기() {
-    if (안내글 != 보여준_글) {
-        write(안내글);
-        보여준_글 = 안내글;
+function draw_edge(p, q) {
+    if (point_z[p] >= 0.2) {
+        add_point(point_x[p], point_y[p], point_z[p]);
+        if (point_z[q] < 0.2) {
+            add_cut_point(p, q);
+        }
+    } else {
+        if (point_z[q] >= 0.2) {
+            add_cut_point(p, q);
+        }
+    }
+}
+function add_cut_point(p, q) {
+    let t = (0.2 - point_z[p]) / (point_z[q] - point_z[p]);
+    add_point(point_x[p] + (point_x[q] - point_x[p]) * t, point_y[p] + (point_y[q] - point_y[p]) * t, 0.2);
+}
+// 멀수록 작게: 화면 위치 = 좌표 × zoom ÷ 거리
+function add_point(x, y, z) {
+    if (first_point == 1) {
+        fillStop();
+        goto(x * zoom / z, y * zoom / z);
+        fillColorHex(fill_color);
+        fillStart();
+        first_point = 0;
+    } else {
+        goto(x * zoom / z, y * zoom / z);
+    }
+}
+function draw_shadow(i) {
+    let y = obj_y[i] + obj_h[i] + 0.02;
+    let left = player_x - player_r;
+    let right = player_x + player_r;
+    let front = player_z - player_r;
+    let back = player_z + player_r;
+    if (left < obj_x[i]) {
+        left = obj_x[i];
+    }
+    if (right > obj_x[i] + obj_w[i]) {
+        right = obj_x[i] + obj_w[i];
+    }
+    if (front < obj_z[i]) {
+        front = obj_z[i];
+    }
+    if (back > obj_z[i] + obj_d[i]) {
+        back = obj_z[i] + obj_d[i];
+    }
+    if (cam_y > y) {
+        set_point(1, left, y, front);
+        set_point(2, right, y, front);
+        set_point(3, right, y, back);
+        set_point(4, left, y, back);
+        draw_face(1, 2, 3, 4, color_dark[obj_color[i]]);
     }
 }
 
 // ================= 한 프레임 =================
-function 한_프레임() {
-    시간_흐르기();
-    물체_움직이기();
-    입력_받기();
-    주인공_움직이기();
-    그림자_찾기();
-    카메라_맞추기();
-    순서_정리();
-    화면_그리기();
-    안내글_만들기();
-    if (스테이지_끝 == 1) {
-        스테이지 = 스테이지 + 1;
-        if (스테이지 > 마지막_스테이지) {
-            스테이지 = 1;
+function update() {
+    update_time();
+    update_objs();
+    input();
+    move_player();
+    if (rewinding == 0) {
+        update_mobs();
+    }
+    update_parts();
+    find_shadow();
+    update_cam();
+    sort_order();
+    draw();
+    if (stage_clear == 1) {
+        stage = stage + 1;
+        if (stage > last_stage) {
+            stage = 1;
         }
-        스테이지_불러오기();
+        load_stage();
     }
 }

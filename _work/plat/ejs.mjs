@@ -22,10 +22,10 @@ import { expandPagedSource, rewritePaged } from './paged.mjs';
 
 const ALPHA = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-export function compileProgram(sources, { consts: extConsts = {}, funcWeights = {}, fastPlus = false, constPool = true, plainNumbers = false, skipZeroInit = false, natural = false, labels = {} } = {}) {
+export function compileProgram(sources, { consts: extConsts = {}, funcWeights = {}, fastPlus = false, constPool = true, plainNumbers = false, skipZeroInit = false, natural = false, spaces = true, labels = {} } = {}) {
     if (natural) { plainNumbers = true; constPool = false; fastPlus = false; }
     // (plat) names as they are read in the editor: 물체_추가 -> 물체 추가
-    const shown = (n) => (natural ? n.replace(/_/g, ' ') : n);
+    const shown = (n) => (natural && spaces ? n.replace(/_/g, ' ') : n);
     const { src, paged } = expandPagedSource(sources.join('\n'));
     const ast = rewritePaged(acorn.parse(src, { ecmaVersion: 2022, sourceType: 'script', locations: true }), paged);
     const err = (node, msg) => { throw new Error(`${msg} (line ${node.loc ? node.loc.start.line : '?'})`); };
@@ -576,6 +576,8 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
         if (h.event === 'start') hat = B('when_run_button_click', [null]);
         else if (h.event === 'scene') hat = B('when_scene_start', [null]);
         else if (h.event === 'clone') hat = B('when_clone_start', [null]);
+        else if (h.event === 'click') hat = B('when_object_click', [null]);
+        else if (h.event === 'release') hat = B('when_object_click_canceled', [null]);
         else if (h.event.startsWith('msg:')) hat = B('when_message_cast', [null, messageId(h.event.slice(4))]);
         else throw new Error('event ' + h.event);
         hat.x = 50; hat.y = 30 + i * 10;
