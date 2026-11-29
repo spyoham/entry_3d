@@ -26,8 +26,8 @@ export function sources({ mobile = false } = {}) {
     // the simulator has no buttons: neither their variables nor the places they are asked about
     if (mobile) src += '\n' + fs.readFileSync(path.join(HERE, 'src', 'mobile.js'), 'utf8');
     else {
-        src = src.replace(/^let btn_.*\n/m, '').replace(/ \|\| btn_[a-z_]+ == 1/g, '');
-        if (src.includes('btn_')) throw new Error('a button is still asked about in the PC version');
+        src = src.replace(/ \|\| btn\[\d+\] == 1/g, '');
+        if (src.includes('btn')) throw new Error('a button is still asked about in the simulator');
     }
     return { src };
 }
@@ -74,11 +74,12 @@ function countBlocks(script) {
 const BUTTONS = [
     ['up', -185, -45, 44, 0], ['down', -185, -115, 44, 180], ['left', -220, -80, 44, 270], ['right', -150, -80, 44, 90],
     ['jump', 195, -95, 60, 'J'], ['rewind', 130, -112, 40, 'E'],
-    ['cam_up', 195, 40, 36, 0], ['cam_down', 195, -20, 36, 180], ['cam_left', 165, 10, 36, 270], ['cam_right', 225, 10, 36, 90],
+    ['cam_left', 165, 10, 36, 270], ['cam_right', 225, 10, 36, 90], ['cam_up', 195, 40, 36, 0], ['cam_down', 195, -20, 36, 180],
 ];
+// one object, a shape for every button: its clones take the shape and the place of their number (src/mobile.js)
 async function buttons(prog) {
     const sharp = require('sharp');
-    const out = [];
+    const pictures = [];
     for (const [name, x, y, size, mark] of BUTTONS) {
         const px = size * 2, c = px / 2;
         const glyph = typeof mark === 'number'
@@ -86,9 +87,9 @@ async function buttons(prog) {
             : `<text x="${c}" y="${c + px * 0.13}" font-family="Arial" font-weight="bold" font-size="${px * 0.36}" text-anchor="middle" fill="#1b1e25" fill-opacity="0.75">${mark}</text>`;
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"><circle cx="${c}" cy="${c}" r="${c - 2}" fill="#ffffff" fill-opacity="0.45" stroke="#1b1e25" stroke-opacity="0.5" stroke-width="3"/>${glyph}</svg>`;
         const buf = await sharp(Buffer.from(svg)).png().toBuffer();
-        out.push({ id: name, name, pictures: [{ id: 'p_' + name, name, buf, w: px, h: px }], script: prog.objectScripts[name], entity: { x, y, scaleX: 0.5, scaleY: 0.5 } });
+        pictures.push({ id: 'p_' + name, name, buf, w: px, h: px });
     }
-    return out;
+    return [{ id: 'button', name: 'button', pictures, script: prog.objectScripts.button, entity: { x: BUTTONS[0][1], y: BUTTONS[0][2], scaleX: 0.5, scaleY: 0.5 } }];
 }
 
 export async function buildProject(out, { mobile = true } = {}) {

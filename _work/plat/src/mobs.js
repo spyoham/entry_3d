@@ -50,9 +50,9 @@ function bat(i) {
     }
 }
 
-// 가까이 오면 쫓아온다. 발판 밖으로는 나가지 않는다. 밟으면 높이 튕겨 오른다
+// 3.5 m 안으로 오면 쫓아온다. 발판 밖으로는 나가지 않는다. 밟으면 높이 튕겨 오른다
 function golem(i) {
-    if (player_dist(i) < 7) {
+    if (player_dist(i) < 3.5) {
         face_player(i);
         walk(i, 2);
         check_ground(i);

@@ -31,27 +31,29 @@ await page.waitForTimeout(2000);
 const box = await (await page.$('#entryCanvas')).boundingBox();
 const at = (x, y) => ({ x: box.x + (x + 240) / 480 * box.width, y: box.y + (135 - y) / 270 * box.height });
 const vars = (names) => page.evaluate((names) => { const V = Entry.variableContainer; const o = {}; for (const n of names) o[n] = Number(V.variables_.find(v => v.name_ === n).value_); return o; }, names);
+const btn = () => page.evaluate(() => { const a = Entry.variableContainer.lists_.find(l => l.name_ === 'btn').array_.map(x => Number(x.data)); return { btn_up: a[0], btn_jump: a[4] }; });
 const cdp = await ctx.newCDPSession(page);
 const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ ...p, id: i + 1 })) });
 let fail = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
 const shot = async (n) => { const d = await page.evaluate(() => document.querySelector('#entryCanvas').toDataURL('image/png')); fs.mkdirSync(path.join(HERE, '..', 'shots'), { recursive: true }); fs.writeFileSync(path.join(HERE, '..', 'shots', n + '.png'), Buffer.from(d.split(',')[1], 'base64')); };
-const shown = await page.evaluate(() => Entry.container.getAllObjects().filter(o => o.entity.getVisible()).map(o => o.name));
+const shown = await page.evaluate(() => Entry.container.getAllObjects().flatMap(o => [o.entity, ...(o.clonedEntities || [])].filter(e => e.getVisible()).map(e => o.name + (e.isClone ? '*' : ''))));
+console.log('objects', await page.evaluate(() => Entry.container.getAllObjects().length));
 console.log('device', await page.evaluate(() => Entry.Utils.getDeviceType()), '| shown:', shown.join(' '));
-if (desktop) { ok(shown.length === 1, 'on a desktop only the pen object is shown'); await shot('d1'); await browser.close(); process.exit(fail ? 1 : 0); }
-ok(shown.length === 11, 'on a phone the ten buttons are shown');
+if (desktop) { ok(shown.join() === '붓', 'on a desktop only the pen object is shown, and no clone is made'); await shot('d1'); await browser.close(); process.exit(fail ? 1 : 0); }
+ok(shown.filter(n => n === 'button*').length === 10, 'on a phone ten clones of the button are shown');
 await shot('m1');
 // one finger on "up": the player walks forward while it is held
 const up = at(-185, -45), jump = at(195, -95), camR = at(225, 10), camU = at(195, 40);
 await touch('touchStart', [up]); await page.waitForTimeout(400);
-const a = await vars(['btn_up', 'player_z']);
+const a = { ...(await vars(['player_z'])), ...(await btn()) };
 // a second finger on "jump" while the first stays
 await touch('touchStart', [up, jump]); await page.waitForTimeout(250);
-const b = await vars(['btn_up', 'btn_jump', 'player_y', 'player_z']);
+const b = { ...(await vars(['player_y', 'player_z'])), ...(await btn()) };
 await touch('touchEnd', [up]); await page.waitForTimeout(150);
-const c = await vars(['btn_up', 'btn_jump']);
+const c = await btn();
 await touch('touchEnd', []); await page.waitForTimeout(300);
-const d = await vars(['btn_up', 'btn_jump']);
+const d = await btn();
 ok(a.btn_up === 1 && a.player_z > 0.5, `"up" held: walking (z ${a.player_z.toFixed(2)})`);
 ok(b.btn_up === 1 && b.btn_jump === 1 && b.player_y > 0.3, `"jump" with a second finger: both held, in the air (y ${b.player_y.toFixed(2)})`);
 ok(c.btn_up + c.btn_jump === 1, `one finger lifted: the other button stays held (${JSON.stringify(c)})`);

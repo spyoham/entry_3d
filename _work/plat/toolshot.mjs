@@ -17,7 +17,7 @@ await page.waitForTimeout(500);
 fs.mkdirSync(path.join(HERE, 'shots'), { recursive: true });
 const shot = (n) => page.screenshot({ path: path.join(HERE, 'shots', `tool_${n}.png`) });
 await shot('slime');
-for (const k of ['player', 'golem', 'tree']) { await page.selectOption('#samples', k); await page.waitForTimeout(200); await shot(k); }
+for (const k of ['bat', 'golem', 'tree']) { await page.selectOption('#samples', k); await page.waitForTimeout(200); await shot(k); }
 // the code of every example comes back the same through "불러오기"
 const same = await page.evaluate(() => Object.values(SAMPLES).every(m => Codec.encode(Codec.decode(Codec.encode(m))) === Codec.encode(m)));
 // click the middle of the view: a box is chosen; drag it: it moves; an overlap is told

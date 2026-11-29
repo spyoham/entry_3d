@@ -44,7 +44,7 @@ code { background: #1b1e25; padding: 1px 4px; border-radius: 3px; }
   <h2>모델</h2>
   <div class="row"><select id="models" style="flex:1"></select><button id="newModel">새 모델</button><button id="delModel">지우기</button></div>
   <div class="row"><label>이름</label><input id="name" style="flex:1" maxlength="20"><select id="samples"><option value="">예제 넣기…</option></select></div>
-  <p class="note">이름은 영어·숫자로. 엔트리에서 <code>mob (이름)</code>, <code>structure (이름)</code>으로 부릅니다. 주인공 모양은 이름이 <code>player</code>인 모델입니다.</p>
+  <p class="note">이름은 영어·숫자로. 엔트리에서 <code>mob (이름)</code>, <code>structure (이름)</code>으로 부릅니다.</p>
 
   <h2>조각 (상자)</h2>
   <div id="boxes"></div>
@@ -57,7 +57,7 @@ code { background: #1b1e25; padding: 1px 4px; border-radius: 3px; }
   </div>
   <p class="note">위치는 가로(x)·높이(y)·앞뒤(z). x·z는 조각의 가운데, y는 조각의 밑면입니다. 모델의 원점(0, 0, 0)은 바닥 가운데입니다. 단위는 m.</p>
 
-  <h2>히트박스 (몹·주인공이 닿는 범위)</h2>
+  <h2>히트박스 (몹이 닿는 범위)</h2>
   <div class="grid3"><label>크기</label><input type="number" id="hw" step="0.05" min="0.05"><input type="number" id="hh" step="0.05" min="0.05"><input type="number" id="hd" step="0.05" min="0.05"></div>
   <p class="note">히트박스는 몹이 돌아서도 돌지 않습니다. 가로와 세로를 같게 두세요.</p>
   <div class="row"><button id="fit">모양에 맞추기</button><label><input type="checkbox" id="showHit" checked> 보이기</label></div>
@@ -102,10 +102,6 @@ const Codec = {
 };
 const B = (x, y, z, w, h, d, color, solid = true) => ({ x, y, z, w, h, d, color, solid });
 const SAMPLES = {
-    player: { name: 'player', hit: [0.6, 1.2, 0.6], boxes: [
-        B(0, 0, 0, 0.5, 0.3, 0.26, '#3b4a7a'),
-        B(0, 0.3, 0, 0.6, 0.45, 0.4, '#ff9d4d'), B(0, 0.75, 0, 0.44, 0.45, 0.44, '#ffe0b8'),
-        B(-0.11, 0.95, 0.24, 0.08, 0.1, 0.04, '#30343f'), B(0.11, 0.95, 0.24, 0.08, 0.1, 0.04, '#30343f') ] },
     slime: { name: 'slime', hit: [0.9, 0.65, 0.9], boxes: [
         B(0, 0, 0, 0.9, 0.5, 0.9, '#5fd068'), B(0, 0.5, 0, 0.6, 0.15, 0.6, '#5fd068'),
         B(-0.2, 0.22, 0.47, 0.14, 0.16, 0.04, '#ffffff'), B(0.2, 0.22, 0.47, 0.14, 0.16, 0.04, '#ffffff') ] },

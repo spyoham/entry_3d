@@ -7,7 +7,7 @@ let cam_x = 0, cam_y = 0, cam_z = 0, cos = 0, sin = 0, tilt_cos = 0, tilt_sin = 
 let cam_angle = 0, cam_target_y = 0;
 
 // ---------- 그리기 ----------
-let first_point = 0, fill_color = '', result = 0, swapped = 0;
+let first_point = 0, fill_color = '', result = 0, sort_turn = 0;
 // 꼭짓점 여덟 개: 카메라가 보는 좌표(point)와 화면 자리(screen)
 let point_x = [0, 0, 0, 0, 0, 0, 0, 0], point_y = [0, 0, 0, 0, 0, 0, 0, 0], point_z = [0, 0, 0, 0, 0, 0, 0, 0];
 let screen_x = [0, 0, 0, 0, 0, 0, 0, 0], screen_y = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -23,21 +23,19 @@ let ground_obj = 0, old_y = 0, shadow_obj = 0;
 let stage = 1, stage_clear = 0, gear_count = 0, gear_total = 0;
 let time = 0, dt = 0, last_time = 0, rewind_gauge = 0, rewinding = 0;
 
-// ---------- 화면 단추 (태블릿·스마트폰에서만 보인다. 누르고 있는 동안 1) ----------
-let btn_up = 0, btn_down = 0, btn_left = 0, btn_right = 0, btn_jump = 0, btn_rewind = 0, btn_cam_left = 0, btn_cam_right = 0, btn_cam_up = 0, btn_cam_down = 0;
-
 // ---------- 고를 수 있는 값 (settings 함수에서 정한다) ----------
 let speed = 0, jump_power = 0, jump_power2 = 0, gravity = 0;
 let cam_dist = 0, cam_tilt = 0, cam_turn_speed = 0, view_dist = 0;
-let rewind_max = 0, last_stage = 0, player_model = '';
+let rewind_max = 0, last_stage = 0;
 
 // ---------- 물체 목록 (1번은 주인공) ----------
 // obj_x·y·z는 상자의 가장 작은 구석, obj_w·h·d는 x·y·z 길이
 let obj_x = [], obj_y = [], obj_z = [], obj_w = [], obj_h = [], obj_d = [], obj_color = [], obj_type = [];
-let state = [], order = [];
+let state = [], order = [], draw_list = [];
+let view_x = [], view_y = [], view_r = [];
 let base_x = [], base_y = [], base_z = [], move_x = [], move_y = [], move_z = [], period = [];
-// 모델로 만든 물체: 몹의 이름, 조각이 따라다닐 물체(parent), 모델의 몇째 조각인지, 보는 쪽, 몹마다 흐른 시간과 메모
-let obj_name = [], parent = [], part_id = [], dir = [], mob_time = [], memo = [];
+// 모델로 만든 물체: 몹의 이름, 조각이 따라다닐 물체(parent), 모델의 몇째 조각인지, 몹의 조각 수, 보는 쪽, 몹마다 흐른 시간과 메모
+let obj_name = [], parent = [], part_id = [], part_count = [], dir = [], mob_time = [], memo = [];
 
 // 색 번호마다 윗면 / 옆면 / 그늘진 면 (모델을 읽으면 그 모델의 색이 뒤에 붙는다)
 //               1 풀      2 돌       3 모래     4 파랑     5 빨강     6 노랑     7 하양     8 보라     9 주황     10 초록
@@ -62,7 +60,8 @@ function settings() {
     view_dist = 45;
     rewind_max = 4;
     last_stage = 3;
-    player_model = 'player';
+    player_r = 0.3;
+    player_h = 1.2;
 }
 
 // ================= 모델 읽기 =================
@@ -196,11 +195,15 @@ function add_obj(type, x, y, z, w, h, d, color, mx, my, mz, sec) {
     obj_name.push('');
     parent.push(0);
     part_id.push(0);
+    view_x.push(0);
+    view_y.push(0);
+    view_r.push(0);
+    part_count.push(0);
     dir.push(0);
     mob_time.push(0);
     memo.push(0);
-    // 주인공과 몹의 히트박스는 그리지 않는다
-    if (type != 'player' && type != 'mob') {
+    // 몹의 조각은 몹을 그릴 때 함께 그리므로 순서 목록에 넣지 않는다
+    if (type != 'part') {
         order.push(obj_type.length);
     }
 }
@@ -259,6 +262,7 @@ function mob(name, x, y, z, turn) {
         i = obj_type.length;
         obj_name[i] = name;
         add_parts(i, x, y, z);
+        part_count[i] = model_count[model];
         turn_mob(i, turn);
     }
 }
@@ -277,6 +281,10 @@ function reset_lists() {
         obj_name.removeAt(1);
         parent.removeAt(1);
         part_id.removeAt(1);
+        view_x.removeAt(1);
+        view_y.removeAt(1);
+        view_r.removeAt(1);
+        part_count.removeAt(1);
         dir.removeAt(1);
         mob_time.removeAt(1);
         memo.removeAt(1);
@@ -299,18 +307,8 @@ function load_stage() {
     reset_lists();
     gear_total = 0;
     gear_count = 0;
-    // 1번 물체는 주인공의 히트박스. 모양은 player_model 모델의 조각들이다
-    player_r = 0.3;
-    player_h = 1.2;
-    find_model(player_model);
-    if (model > 0) {
-        player_r = model_w[model] / 2;
-        player_h = model_h[model];
-    }
+    // 1번 물체는 주인공
     add_obj('player', 0, 0, 0, player_r * 2, player_h, player_r * 2, 9, 0, 0, 0, 0);
-    if (model > 0) {
-        add_parts(1, 0, 0, 0);
-    }
     make_stage(stage);
     // 가장 낮은 물체보다 10 m 아래로 떨어지면 되살아난다
     fall_y = obj_y[2];
@@ -330,11 +328,12 @@ function load_stage() {
     update_cam();
     move_player_box();
     update_parts();
-    // 그리는 순서를 처음 한 번 끝까지 맞춘다
+    // 그리는 순서를 처음에 맞춰 둔다
+    update_view();
     i = 1;
-    swapped = 1;
-    while (i <= order.length && swapped == 1) {
-        sort_order();
+    while (i <= 5) {
+        pull_order();
+        push_order();
         i = i + 1;
     }
 }
@@ -357,7 +356,7 @@ function update_time() {
         dt = 0.05;
     }
     rewinding = 0;
-    if ((key(69) || btn_rewind == 1) && (rewind_gauge > 0 && time > 0)) {
+    if ((key(69) || btn[6] == 1) && (rewind_gauge > 0 && time > 0)) {
         rewinding = 1;
         time = time - dt;
         rewind_gauge = rewind_gauge - dt;
@@ -366,7 +365,7 @@ function update_time() {
         }
     } else {
         time = time + dt;
-        if (!(key(69) || btn_rewind == 1) && on_ground == 1) {
+        if (!(key(69) || btn[6] == 1) && on_ground == 1) {
             rewind_gauge = rewind_gauge + dt;
             if (rewind_gauge > rewind_max) {
                 rewind_gauge = rewind_max;
@@ -408,35 +407,35 @@ function input() {
     let accel = dt * 12;
     let x = 0;
     let z = 0;
-    if (key(37) || btn_cam_left == 1) {
+    if (key(37) || btn[7] == 1) {
         cam_angle = cam_angle - cam_turn_speed * dt;
     }
-    if (key(39) || btn_cam_right == 1) {
+    if (key(39) || btn[8] == 1) {
         cam_angle = cam_angle + cam_turn_speed * dt;
     }
     // 위아래 화살표: 카메라를 올리고 내린다 (5도에서 70도까지)
-    if (key(38) || btn_cam_up == 1) {
+    if (key(38) || btn[9] == 1) {
         cam_tilt = cam_tilt + cam_turn_speed * dt / 2;
         if (cam_tilt > 70) {
             cam_tilt = 70;
         }
     }
-    if (key(40) || btn_cam_down == 1) {
+    if (key(40) || btn[10] == 1) {
         cam_tilt = cam_tilt - cam_turn_speed * dt / 2;
         if (cam_tilt < 5) {
             cam_tilt = 5;
         }
     }
-    if (key(87) || btn_up == 1) {
+    if (key(87) || btn[1] == 1) {
         front = front + 1;
     }
-    if (key(83) || btn_down == 1) {
+    if (key(83) || btn[2] == 1) {
         front = front - 1;
     }
-    if (key(68) || btn_right == 1) {
+    if (key(68) || btn[4] == 1) {
         side = side + 1;
     }
-    if (key(65) || btn_left == 1) {
+    if (key(65) || btn[3] == 1) {
         side = side - 1;
     }
     // 대각선으로 갈 때 더 빨라지지 않게
@@ -454,25 +453,9 @@ function input() {
     z = front * cos - side * sin;
     vx = vx + (x * spd - vx) * accel;
     vz = vz + (z * spd - vz) * accel;
-    // 가려는 쪽을 본다 (앞 0, 오른쪽 90, 뒤 180, 왼쪽 270)
-    if (front != 0 || side != 0) {
-        if (Math.abs(x) > Math.abs(z)) {
-            if (x > 0) {
-                dir[1] = 90;
-            } else {
-                dir[1] = 270;
-            }
-        } else {
-            if (z > 0) {
-                dir[1] = 0;
-            } else {
-                dir[1] = 180;
-            }
-        }
-    }
     // 점프: 조금 일찍 눌러도, 발판 끝을 막 벗어났어도 된다
     jump_key_old = jump_key;
-    if (key(32) || btn_jump == 1) {
+    if (key(32) || btn[5] == 1) {
         jump_key = 1;
     } else {
         jump_key = 0;
@@ -807,90 +790,225 @@ function update_cam() {
     cam_z = player_z - cos * tilt_cos * cam_dist;
 }
 
-// ================= 그리는 순서 =================
-// 먼 것부터 그려야 가까운 것이 위에 덮인다. 두 상자 사이를 가르는 면이 있으면
-// 카메라가 그 면의 어느 쪽에 있는지로 앞뒤가 정해진다. 프레임마다 이웃끼리 한 번씩 본다.
-function sort_order() {
+// ================= 화면에 보이는 자리 =================
+// 물체마다 화면의 어디에 얼마나 크게 보이는지 구해 둔다: 가운데(view_x, view_y)와 그것을 감싸는 원의 반지름(view_r).
+// 카메라 뒤에 있거나 너무 멀거나, 너무 작게 보이거나, 화면 옆으로 벗어난 것은 view_r이 0이고 그리지 않는다.
+function update_view() {
     let k = 1;
-    let a = 0;
-    let b = 0;
-    swapped = 0;
-    while (k < order.length) {
-        a = order[k];
-        b = order[k + 1];
-        result = 0;
-        compare_side(obj_y[a], obj_y[a] + obj_h[a], obj_y[b], obj_y[b] + obj_h[b], cam_y);
-        if (result == 0) {
-            compare_side(obj_x[a], obj_x[a] + obj_w[a], obj_x[b], obj_x[b] + obj_w[b], cam_x);
-            if (result == 0) {
-                compare_side(obj_z[a], obj_z[a] + obj_d[a], obj_z[b], obj_z[b] + obj_d[b], cam_z);
+    let i = 0;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let front = 0;
+    let size = 0;
+    let depth = 0;
+    while (k <= order.length) {
+        i = order[k];
+        view_r[i] = 0;
+        if (state[i] != 2) {
+            x = obj_x[i] + obj_w[i] / 2 - cam_x;
+            y = obj_y[i] + obj_h[i] / 2 - cam_y;
+            z = obj_z[i] + obj_d[i] / 2 - cam_z;
+            size = (obj_w[i] + obj_h[i] + obj_d[i]) / 2;
+            front = x * sin + z * cos;
+            depth = front * tilt_cos - y * tilt_sin;
+            x = x * cos - z * sin;
+            if ((depth + size > 0 && depth - size < view_dist) && size * zoom > depth * 2) {
+                if (Math.abs(x) - size < (depth + size) * 240 / zoom) {
+                    if (depth - size > 0.3) {
+                        view_x[i] = x * zoom / depth;
+                        view_y[i] = (y * tilt_cos + front * tilt_sin) * zoom / depth;
+                        view_r[i] = size * zoom / (depth - size);
+                    } else {
+                        // 카메라 바로 앞까지 와 있는 큰 상자: 화면 어디에나 걸칠 수 있다
+                        view_x[i] = 0;
+                        view_y[i] = 0;
+                        view_r[i] = 9999;
+                    }
+                }
             }
-        }
-        if (result == 2) {
-            order[k] = b;
-            order[k + 1] = a;
-            swapped = 1;
         }
         k = k + 1;
     }
 }
-// 한 방향에서 두 상자가 갈라지는지 본다. result 1: 지금 순서(a 먼저)가 맞다, 2: b를 먼저 그려야 한다
-// 카메라가 a 쪽에 있으면 b가 뒤에 있는 것이므로 b를 먼저 그린다.
-// 카메라가 두 상자 사이에 있으면 서로 가릴 일이 없다. 그때는 늘 작은 쪽을 먼저로 해서 순서가 엇갈리지 않게 한다.
+
+// ================= 그리는 순서 =================
+// 먼 것부터 그려야 가까운 것이 위에 덮인다. 화면에서 겹칠 수 있는 두 상자 사이에 가르는 면이 있고
+// 카메라가 그 면의 한쪽에 있으면, 카메라 쪽 상자가 앞이다(나중에 그린다).
+// 순서는 프레임마다 조금씩만 바뀐다. 한 프레임은 앞으로 당길 것을 당기고, 다음 프레임은 뒤로 미룰 것을 미룬다.
+// 서로 상관없는 것은 건너뛰어 가며 보고, 꼭 먼저 그려야 하는 것을 만나면 거기서 멈춘다.
+function sort_order() {
+    if (sort_turn == 0) {
+        pull_order();
+        sort_turn = 1;
+    } else {
+        push_order();
+        sort_turn = 0;
+    }
+}
+function pull_order() {
+    let k = 2;
+    let j = 0;
+    let to = 0;
+    while (k <= order.length) {
+        j = k - 1;
+        to = 0;
+        result = 0;
+        while (j >= 1 && result != 1) {
+            compare(order[j], order[k]);
+            if (result == 2) {
+                to = j;
+            }
+            j = j - 1;
+        }
+        if (to > 0) {
+            move_order(k, to);
+        }
+        k = k + 1;
+    }
+}
+function push_order() {
+    let k = order.length - 1;
+    let j = 0;
+    let to = 0;
+    while (k >= 1) {
+        j = k + 1;
+        to = 0;
+        result = 0;
+        while (j <= order.length && result != 1) {
+            compare(order[k], order[j]);
+            if (result == 2) {
+                to = j;
+            }
+            j = j + 1;
+        }
+        if (to > 0) {
+            move_order(k, to);
+        }
+        k = k - 1;
+    }
+}
+// order의 from번째를 to번째 자리로 옮긴다
+function move_order(from, to) {
+    let i = order[from];
+    order.removeAt(from);
+    order.insertAt(to, i);
+}
+// 물체 a를 b보다 먼저 그린다고 할 때. result 1: 그게 맞다, 2: b를 먼저 그려야 한다, 0: 어느 쪽이든 된다
+function compare(a, b) {
+    result = 0;
+    if (view_r[a] > 0 && view_r[b] > 0) {
+        if (Math.abs(view_x[a] - view_x[b]) < view_r[a] + view_r[b]) {
+            if (Math.abs(view_y[a] - view_y[b]) < view_r[a] + view_r[b]) {
+                compare_boxes(a, b);
+            }
+        }
+    }
+}
+// 세 방향을 모두 본다. 한 방향이라도 갈라지면 순서가 정해지지만,
+// 방향마다 답이 다르면 서로 가릴 수 없는 사이이므로 정하지 않는다
+function compare_boxes(a, b) {
+    let y = side_order(obj_y[a], obj_y[a] + obj_h[a], obj_y[b], obj_y[b] + obj_h[b], cam_y);
+    let x = side_order(obj_x[a], obj_x[a] + obj_w[a], obj_x[b], obj_x[b] + obj_w[b], cam_x);
+    let z = side_order(obj_z[a], obj_z[a] + obj_d[a], obj_z[b], obj_z[b] + obj_d[b], cam_z);
+    let r = y;
+    if (r == 0) {
+        r = x;
+    }
+    if (r == 0) {
+        r = z;
+    }
+    if ((x > 0 && x != r) || (z > 0 && z != r)) {
+        r = 0;
+    }
+    result = r;
+}
+// 한 방향에서 두 상자가 갈라지는지 본다. 카메라가 a 쪽에 있으면 a가 앞이므로 b를 먼저 그려야 한다(2).
+// 카메라가 b 쪽에 있으면 지금대로 a가 먼저다(1). 카메라가 두 상자 사이에 있거나 상자가 겹치면 0.
 // (맞닿은 상자도 갈라지도록 0.001만큼 봐준다)
-function compare_side(a_min, a_max, b_min, b_max, eye) {
+function side_order(a_min, a_max, b_min, b_max, eye) {
+    let r = 0;
     if (a_max <= b_min + 0.001) {
         if (eye < a_max) {
-            result = 2;
-        } else {
-            result = 1;
+            r = 2;
+        }
+        if (eye > b_min) {
+            r = 1;
         }
     } else {
         if (b_max <= a_min + 0.001) {
             if (eye < b_max) {
-                result = 1;
-            } else {
-                result = 2;
+                r = 1;
+            }
+            if (eye > a_min) {
+                r = 2;
             }
         }
     }
+    return r;
 }
 
 // ================= 그리기 =================
 function draw() {
     let k = 1;
     let i = 0;
-    let x = 0;
-    let y = 0;
-    let z = 0;
-    let size = 0;
-    let depth = 0;
     eraseAll();
     while (k <= order.length) {
         i = order[k];
-        if (state[i] != 2) {
-            // 상자의 가운데가 카메라 앞으로 얼마나 멀리 있는지(depth), 옆으로 얼마나 비켜나 있는지(x)
-            x = obj_x[i] + obj_w[i] / 2 - cam_x;
-            y = obj_y[i] + obj_h[i] / 2 - cam_y;
-            z = obj_z[i] + obj_d[i] / 2 - cam_z;
-            size = (obj_w[i] + obj_h[i] + obj_d[i]) / 2;
-            depth = (x * sin + z * cos) * tilt_cos - y * tilt_sin;
-            x = x * cos - z * sin;
-            // 카메라 뒤에 있거나 너무 멀거나, 너무 작게 보이거나, 화면 옆으로 벗어난 것은 그리지 않는다
-            if ((depth + size > 0 && depth - size < view_dist) && size * zoom > depth * 2) {
-                if (Math.abs(x) - size < (depth + size) * 240 / zoom) {
-                    draw_obj(i);
-                }
-            }
+        if (view_r[i] > 0) {
+            draw_obj(i);
         }
         k = k + 1;
     }
     fillStop();
 }
 function draw_obj(i) {
-    draw_box(obj_x[i], obj_y[i], obj_z[i], obj_w[i], obj_h[i], obj_d[i], obj_color[i]);
-    if (i == shadow_obj) {
-        draw_shadow(i);
+    if (obj_type[i] == 'player') {
+        draw_box(player_x - 0.3, player_y, player_z - 0.3, 0.6, 0.75, 0.6, 9);
+        draw_box(player_x - 0.22, player_y + 0.75, player_z - 0.22, 0.44, 0.45, 0.44, 7);
+    } else {
+        if (obj_type[i] == 'mob') {
+            draw_parts(i);
+        } else {
+            draw_box(obj_x[i], obj_y[i], obj_z[i], obj_w[i], obj_h[i], obj_d[i], obj_color[i]);
+            if (i == shadow_obj) {
+                draw_shadow(i);
+            }
+        }
+    }
+}
+// 몹의 조각들: 뒤에 있는 조각부터 차례로 줄을 세운 다음 그린다
+function draw_parts(i) {
+    let k = i + 1;
+    let n = part_count[i];
+    let j = 0;
+    let at = 0;
+    while (draw_list.length > 0) {
+        draw_list.removeAt(1);
+    }
+    while (n > 0) {
+        j = 1;
+        at = 0;
+        while (j <= draw_list.length && at == 0) {
+            compare_boxes(draw_list[j], k);
+            if (result == 2) {
+                at = j;
+            }
+            j = j + 1;
+        }
+        if (at == 0) {
+            draw_list.push(k);
+        } else {
+            draw_list.insertAt(at, k);
+        }
+        k = k + 1;
+        n = n - 1;
+    }
+    j = 1;
+    while (j <= draw_list.length) {
+        k = draw_list[j];
+        draw_box(obj_x[k], obj_y[k], obj_z[k], obj_w[k], obj_h[k], obj_d[k], obj_color[k]);
+        j = j + 1;
     }
 }
 // 꼭짓점 1~4는 아래, 5~8은 위. 카메라 쪽을 보는 면만 그린다
@@ -1084,6 +1202,7 @@ function update() {
     update_parts();
     find_shadow();
     update_cam();
+    update_view();
     sort_order();
     draw();
     if (stage_clear == 1) {

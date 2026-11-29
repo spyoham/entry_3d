@@ -28,12 +28,8 @@ names.forEach((k, mi) => {
 });
 ok(same, 'every part and colour as in the page, and the code decodes back to the model');
 ok(Math.abs(P('player_y')) < 0.01 && P('on_ground') === 1, `stands on the first platform (y ${P('player_y')})`);
-ok(types().filter((t, i) => t === 'part' && P('parent')[i] === 1).length === SAMPLES.player.boxes.length, 'the player is drawn from the player model');
+ok(P('order').length === types().filter(t => t !== 'part').length && P('order').includes(1), 'the player and the mobs each take one place in the drawing order, the parts none');
 ok(types().filter(t => t === 'platform').length === 8 + 3 + 3, 'the tree and the arch stand as platforms');
-// the player's parts turn with the way it walks
-sim.keys.add(68); run(10); sim.keys.delete(68);
-const eye = types().findIndex((t, i) => t === 'part' && P('parent')[i] === 1 && Number(P('obj_w')[i]) === 0.04) + 1;
-ok(P('dir')[0] === 90 && eye > 0 && L('obj_x', eye) > P('player_x'), `walking right, the face is on the right (dir ${P('dir')[0]})`);
 run(40);
 // one jump, key held
 sim.keys.add(32); let top = 0; for (let i = 0; i < 80; i++) { sim.frame(); top = Math.max(top, P('player_y')); if (i === 40) sim.keys.delete(32); }
@@ -98,10 +94,10 @@ console.log('fills in a frame', sim.stats.fills);
 sim.poke('stage', 3); call('load_stage'); run(10);
 await sim.png('test/s3_start.png');
 const go = find('golem');
-sim.poke('start_x', 1.5); sim.poke('start_y', 12); sim.poke('start_z', -1.5);
-put(1.5, 12.05, -1.5); const d0 = Math.hypot(L('obj_x', go) + 0.45 - 1.5, L('obj_z', go) + 0.45 + 1.5);
+sim.poke('start_x', 0.8); sim.poke('start_y', 12); sim.poke('start_z', -0.8);
+put(0.8, 12.05, -0.8); const d0 = Math.hypot(L('obj_x', go) + 0.45 - 0.8, L('obj_z', go) + 0.45 + 0.8);
 let near = 9, out = false;
-for (let i = 0; i < 300; i++) { put(1.5, 12, -1.5); sim.poke('on_ground', 1); const gx = L('obj_x', go) + 0.45, gz = L('obj_z', go) + 0.45; near = Math.min(near, Math.hypot(gx - 1.5, gz + 1.5)); if (Math.abs(gx) > 2.1 || Math.abs(gz) > 2.1) out = true; call('update_mobs'); call('update_parts'); sim.poke('dt', 1 / 60); }
+for (let i = 0; i < 300; i++) { put(0.8, 12, -0.8); sim.poke('on_ground', 1); const gx = L('obj_x', go) + 0.45, gz = L('obj_z', go) + 0.45; near = Math.min(near, Math.hypot(gx - 0.8, gz + 0.8)); if (Math.abs(gx) > 2.1 || Math.abs(gz) > 2.1) out = true; call('update_mobs'); call('update_parts'); sim.poke('dt', 1 / 60); }
 ok(near < d0 - 1 && !out, `the golem comes closer (${d0.toFixed(2)} -> ${near.toFixed(2)}) and stays on the tower`);
 await sim.png('test/s3_top.png');
 process.exit(fail ? 1 : 0);

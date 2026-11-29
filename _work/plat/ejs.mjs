@@ -594,7 +594,7 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
     // alone the connection flag '?!' (1 connected, -1 not). They are ordinary
     // variables to Entry: never cloud, never Entry's own real-time ones.
     const entryName = (n) => (n.startsWith('SY_') ? '?!' + n.slice(3) : shown(n));
-    for (const [name, g] of globals) variables.push({ name: entryName(name), id: g.id, value: g.init, variableType: 'variable', visible: false, isCloud: false, isRealTime: false, cloudDate: false, object: g.object || null, x: 0, y: 0 });
+    for (const [name, g] of globals) variables.push({ name: g.object ? name.slice(name.indexOf('$') + 1) : entryName(name), id: g.id, value: g.init, variableType: 'variable', visible: false, isCloud: false, isRealTime: false, cloudDate: false, object: g.object || null, x: 0, y: 0 });
     for (const [name, l] of lists) variables.push({ name: entryName(name), id: l.id, value: 0, variableType: 'list', visible: false, isCloud: false, isRealTime: false, cloudDate: false, object: null, x: 0, y: 0, width: 100, height: 120,
         array: l.init.map((v, i) => ({ id: `${l.id}_${i}`, data: v })) });
     variables.sort((a, b) => (use.get(b.id) || 0) - (use.get(a.id) || 0));
