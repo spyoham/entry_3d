@@ -70,3 +70,8 @@ calculator_map.txt
 
 # 블록 월드: 실제 게임과 견줄 때 쓰는 것 (받은 맵 저장, 서버 파일, 기록 - 남의 것이라 올리지 않음: _work/vox/test/mcreal.mjs)
 _work/vox/.mc/
+
+# 3D 플랫포머 툴: 깃헙에 올리지 않는다
+_work/plat/
+/3D 플랫포머 툴*
+/플랫포머 모델 만들기.html
