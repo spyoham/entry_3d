@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 const file = path.resolve(args[0] || 'macbench.ent');
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const { N, names } = JSON.parse(fs.readFileSync(file.replace(/\.ent$/, '.json'), 'utf8'));
-const PORT = 3100;
+const PORT = Number(opt('port', 3100));      // --port 3101: a tsrv started on another build
 await fetch(`http://localhost:${PORT}/load?file=${encodeURIComponent(file)}`).then(r => r.text()).then(t => { if (t !== 'ok') throw new Error(t); });
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } });

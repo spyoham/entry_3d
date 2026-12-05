@@ -36,6 +36,9 @@ _work/tessvm/ent/
 _work/tessvm/shots/
 _work/tessvm/*.png
 _work/tessvm/tsrv.log
+# 웹 스토어에서 받은 판과, 거기에 최적화 패치를 얹어 만든 폴더 (opt/build.mjs로 다시 만듦)
+_work/tessvm/rel/
+_work/tessvm/opt/ext-*/
 
 # 실제 서킷 원자료 캐시(OSM, SRTM, f1-circuits; real/fetch.mjs로 다시 받기)
 _work/racing/real/cache/
