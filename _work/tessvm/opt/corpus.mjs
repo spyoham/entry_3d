@@ -1,6 +1,6 @@
 // Runs difftest.mjs over every .ent it can find, one work per process, a few at a time.
 //
-//   node corpus.mjs [dir ...] [--ticks 300] [--jobs 4] [--inputs] [--kernel] [--restart 97] [--seed 1]
+//   node corpus.mjs [dir ...] [--ticks 300] [--jobs 4] [--inputs] [--kernel] [--trial keep|drop|real] [--restart 97] [--seed 1]
 //                   [--base dir] [--opt dir] [--max-mb 40] [--timeout 600]
 // Works the original itself cannot load in Node (its parser runs out of stack on the largest) are
 // listed as skipped: there is nothing to compare them with.
@@ -39,13 +39,14 @@ function walk(dir, depth) {
 for (const dir of dirs) { if (dir.endsWith('.ent')) files.push(path.resolve(dir)); else walk(path.resolve(dir), 0); }
 
 const pass = [];
-for (const k of ['ticks', 'seed', 'restart', 'base', 'opt', 'full']) if (opts[k] !== undefined) pass.push(`--${k}`, String(opts[k]));
+for (const k of ['ticks', 'seed', 'restart', 'base', 'opt', 'full', 'trial']) if (opts[k] !== undefined) pass.push(`--${k}`, String(opts[k]));
 for (const k of flags) if (opts[k]) pass.push(`--${k}`);
 const jobs = Number(opts.jobs ?? 4);
 const timeout = Number(opts.timeout ?? 600) * 1000;
 const tally = { ok: 0, diff: 0, skip: 0, fail: 0 };
 const notable = [];
 let base = 0, fast = 0;
+let onFastPaths = 0, withKernel = 0;   // how many of the works ran on the fast paths ($TESSVM) and with the kernel in
 
 function runOne(file) {
     return new Promise((resolve) => {
@@ -62,6 +63,8 @@ function runOne(file) {
                 tally.ok += 1;
                 const m = /base (\d+) ms, opt (\d+) ms/.exec(line);
                 if (m) { base += Number(m[1]); fast += Number(m[2]); }
+                if (line.includes('fast true')) onFastPaths += 1;
+                if (line.includes('kernel on/on')) withKernel += 1;
             } else if (line.startsWith('DIFF')) { tally.diff += 1; notable.push(`DIFF ${name}: ${line.slice(0, 400)}`); }
             else if (/Maximum call stack|heap out of memory|base load|neither side loads/.test(line + out)) { tally.skip += 1; notable.push(`skip ${name}: the original does not load it here`); }
             else { tally.fail += 1; notable.push(`FAIL ${name}: ${line.slice(0, 300)}`); }
@@ -73,5 +76,5 @@ function runOne(file) {
 let next = 0;
 await Promise.all(Array.from({ length: jobs }, async () => { while (next < files.length) await runOne(files[next++]); }));
 for (const line of notable) console.log(line);
-console.log(`${files.length} works [${pass.join(' ')}]: ${tally.ok} same, ${tally.diff} different, ${tally.fail} failed, ${tally.skip} skipped; script time ${base} ms -> ${fast} ms (x${(base / Math.max(1, fast)).toFixed(2)})`);
+console.log(`${files.length} works [${pass.join(' ')}]: ${tally.ok} same, ${tally.diff} different, ${tally.fail} failed, ${tally.skip} skipped; ${onFastPaths} on the fast paths, ${withKernel} with the kernel in; script time ${base} ms -> ${fast} ms (x${(base / Math.max(1, fast)).toFixed(2)})`);
 process.exit(tally.diff || tally.fail ? 1 : 0);

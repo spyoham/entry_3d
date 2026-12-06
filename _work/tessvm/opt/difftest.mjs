@@ -4,7 +4,7 @@
 // and every call made to the renderer and the audio.
 //
 // node difftest.mjs file.ent [more.ent ...] [--base dir] [--opt dir] [--ticks 600] [--seed 1]
-//                   [--inputs] [--kernel] [--full 25] [--restart 0] [--quiet]
+//                   [--inputs] [--kernel] [--trial keep|drop|real] [--full 25] [--restart 0] [--quiet]
 // exit code 1 when a difference is found.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,9 +31,22 @@ class FakeDate extends RealDate {
     constructor(...a) { if (a.length) super(...a); else super(fakeNow); }
     static now() { return fakeNow; }
 }
+// The kernel times the first calls of each function it took over, and hands the function back to the
+// blocks when getting in and out cost more than the run (kernel/bridge.js, TRIAL_CALLS). The clock
+// decides that, so the original run twice does not always do the same: which side of the line a
+// function falls on changes how often its variables are written. Here the clock is ours, and both
+// outcomes can be run: 'keep' (the clock stands still, nothing is handed back), 'drop' (every reading
+// is one later than the last, so the way in and out always costs more), 'real' (the machine's clock).
+const realNow = performance.now.bind(performance);
+let trialClock = 'real', trialReadings = 0;
+export function setTrialClock(mode) {
+    if (!['keep', 'drop', 'real'].includes(mode)) throw new Error('--trial is keep, drop or real');
+    trialClock = mode;
+}
 export function installDeterminism() {
     Math.random = mulberry;
     globalThis.Date = FakeDate;
+    performance.now = () => (trialClock === 'real' ? realNow() : trialClock === 'drop' ? ++trialReadings : 0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -95,10 +108,20 @@ function mockAudio(log) {
     };
 }
 
+/** A store that holds nothing and writes down what it is told (shared and real-time variables). */
+function mockStore(log) {
+    const say = (name, args) => log.add('s.' + name + '(' + args.map(a => brief(a)).join(',') + ')');
+    return {
+        read(id) { say('read', [id]); return undefined; },
+        write(id, value) { say('write', [id, JSON.stringify(value)]); },
+        change(id, change) { say('change', [id, JSON.stringify(change)]); },
+    };
+}
+
 export function makeVm(side, project, { kernel = false, user = null } = {}) {
     const log = new CallLog();
     const vm = new side.Vm({
-        renderer: mockRenderer(log), audio: mockAudio(log), store: null, user,
+        renderer: mockRenderer(log), audio: mockAudio(log), store: mockStore(log), user,
         // a supply that answers null gets the javascript kernel, which is what the extension runs
         kernel: kernel ? () => null : null,
     });
@@ -251,7 +274,8 @@ function applyEvents(S, events) {
 // ---------------------------------------------------------------------------------------------
 //  One work on both sides
 // ---------------------------------------------------------------------------------------------
-export async function runPair(base, opt, work, { ticks = 600, seed = 1, inputs = false, kernel = false, fullEvery = 25, restart = 0, onTick = null, projects = null } = {}) {
+export async function runPair(base, opt, work, { ticks = 600, seed = 1, inputs = false, kernel = false, trial = 'keep', fullEvery = 25, restart = 0, onTick = null, projects = null } = {}) {
+    setTrialClock(kernel ? trial : 'real');
     const pa = projects?.[0] ?? base.toTessProject(structuredClone(work)).project;
     const pb = projects?.[1] ?? (opt ? opt.toTessProject(structuredClone(work)).project : pa);
     if (!projects && JSON.stringify(pa) !== JSON.stringify(pb)) return { ok: false, tick: -1, why: 'the two sides compile the work to different projects' };
@@ -283,9 +307,10 @@ export async function runPair(base, opt, work, { ticks = 600, seed = 1, inputs =
             reseed(seed * 1000003 + k);
             if (events.length && events[events.length - 1][0] === 'restart') { applyEvents(S, events.slice(0, -1)); S.vm.stop(); S.vm.start(); }
             else applyEvents(S, events);
-            const t0 = performance.now();
+            const t0 = realNow();
             if (S.vm.state === 'run') S.vm.tick();
-            t[S === A ? 'a' : 'b'] += performance.now() - t0;
+            t[S === A ? 'a' : 'b'] += realNow() - t0;
+            if (k % 7 === 0) S.vm.flushStore();   // the page does this on a beat
         }
         await null;   // promises a tick left behind settle before the next one, on both sides alike
         why = B ? compareVms(A, B, { full: k % fullEvery === 0 || k === ticks, revs }) : null;
@@ -311,7 +336,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === url.fileURLToPath(impor
         let work;
         try { work = readEnt(path.resolve(file)); } catch (e) { console.log(`SKIP ${path.basename(file)}: ${e.message}`); continue; }
         let r;
-        try { r = await runPair(base, opt, work, { ticks: Number(opts.ticks ?? 600), seed: Number(opts.seed ?? 1), inputs: !!opts.inputs, kernel: !!opts.kernel, fullEvery: Number(opts.full ?? 25), restart: Number(opts.restart ?? 0) }); }
+        try { r = await runPair(base, opt, work, { ticks: Number(opts.ticks ?? 600), seed: Number(opts.seed ?? 1), inputs: !!opts.inputs, kernel: !!opts.kernel, trial: opts.trial ?? 'keep', fullEvery: Number(opts.full ?? 25), restart: Number(opts.restart ?? 0) }); }
         catch (e) { failed++; console.log(`FAIL ${path.basename(file)}: ${String(e?.stack || e).slice(0, 600)}`); continue; }
         if (r.ok && r.refused) console.log(`SKIP ${path.basename(file)}: neither side loads it (${r.refused.slice(0, 160)})`);
         else if (r.ok) console.log(`ok   ${path.basename(file)}: ${r.ticks} ticks, base ${r.ms.a.toFixed(0)} ms, opt ${r.ms.b.toFixed(0)} ms (x${(r.ms.a / r.ms.b).toFixed(2)}), script errors ${r.errors}, fast ${r.fast}, kernel ${r.kernelA}/${r.kernelB}`);

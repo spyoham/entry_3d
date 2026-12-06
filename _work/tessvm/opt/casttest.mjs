@@ -45,11 +45,16 @@ const show = (x) => (Object.is(x, -0) ? '-0' : typeof x === 'string' ? JSON.stri
 let bad = 0;
 const report = (name, argv, x, y) => { bad += 1; if (bad <= 30) console.log(`DIFF ${name}(${argv.map(show).join(', ')}): ${show(x)} vs ${show(y)}`); };
 const same = (name, argv) => { const x = A[name](...argv), y = B[name](...argv); if (!Object.is(x, y)) report(name, argv, x, y); return x; };
+// 0.4: the operators a fast-path work gets instead (`cast.gridArithmetic`); they share the patched tail counting.
+const GA = A.gridArithmetic ?? null, GB = B.gridArithmetic ?? null;
+if ((GA === null) !== (GB === null)) throw new Error('gridArithmetic on one side only');
+const sameGrid = (name, argv) => { const x = GA[name](...argv), y = GB[name](...argv); if (!Object.is(x, y)) report('gridArithmetic.' + name, argv, x, y); };
 
 const t0 = performance.now();
 for (let k = 0; k < N; k++) {
     const a = operand(), b = operand();
     const r = [same('addNum', [a, b]), same('subNum', [a, b]), same('mulNum', [a, b])];
+    if (GA) { sameGrid('addNum', [a, b]); sameGrid('subNum', [a, b]); sameGrid('mulNum', [a, b]); }
     if ((k & 3) === 0) {
         same('mod', [a, b]);
         same('divNum', [a, b]);
@@ -63,6 +68,7 @@ for (let k = 0; k < N; k++) {
     if ((k & 15) === 0) {
         const s = rnd() < 0.5 ? String(a) : a, u = rnd() < 0.3 ? String(b) : rnd() < 0.1 ? pickOf(['', 'abc', ' 1', '1e3', '0x10', '007', '-', '.5', '5.', true, null, undefined]) : b;
         same('calcPlus', [s, u]);
+        if (GA) sameGrid('calcPlus', [s, u]);
         if (B.onGrid) { const p = int(21); const x = A.fixed ? Number(a.toFixed(p)) : 0; if (isFinite(a) && !Object.is(B.onGrid(a, p), x)) report('onGrid', [a, p], x, B.onGrid(a, p)); }
     }
     if (pool.length < 4096) pool.push(r[int(3)]); else pool[int(4096)] = r[int(3)];

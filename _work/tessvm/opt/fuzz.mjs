@@ -2,7 +2,7 @@
 // cases a hand-written work never has, run on the original and on the optimized runtime side by
 // side and compared tick by tick.
 //
-//   node fuzz.mjs [--n 300] [--seed 1] [--ticks 40] [--base ../ext] [--opt ext-0.3.64] [--kernel] [--keep dir]
+//   node fuzz.mjs [--n 300] [--seed 1] [--ticks 40] [--base ../ext] [--opt ext-0.3.64] [--kernel] [--trial keep|drop|real] [--keep dir]
 // A work that comes out different is written to --keep (default: the temp folder) as fuzz-<seed>.json.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,6 +22,7 @@ function generator(seed) {
     const one = (list) => list[int(list.length)];
     const chance = (p) => rnd() < p;
     let ids = 0;
+    let raised = 0;   // which message blocks wait and which are read as a value goes by turns, not by the dice, so a seed keeps its work
     const id = () => `b${(ids++).toString(36)}`;
     const blk = (type, params = [], statements) => (statements ? { id: id(), type, params, statements } : { id: id(), type, params });
 
@@ -123,7 +124,11 @@ function generator(seed) {
         if (r < 0.87) return blk('coordinate_object', [null, one(['self', 'A', 'B']), null, one(['x', 'y', 'rotation', 'direction', 'size'])]);
         if (r < 0.88) return blk('coordinate_mouse', [null, one(['x', 'y'])]);
         if (r < 0.89) return blk('get_canvas_input_value', [null]);
-        if (r < 0.90) return blk('unknown_reporter', [value(d)]);
+        if (r < 0.90) {
+            // every other one is "send a message and wait" read as a value (0.4: it raises on the spot and reads as text)
+            const inner = value(d);
+            return raised++ % 2 ? blk('message_cast_wait', [messages[raised % messages.length], null]) : blk('unknown_reporter', [inner]);
+        }
         return callOf(depth, true) ?? literal();
     }
     function bool(depth) {
@@ -185,7 +190,7 @@ function generator(seed) {
         if (r < 0.88) return [blk('locate_xy', [value(1), value(1)])];
         if (r < 0.89) return [blk('dialog', [value(1), 'speak'])];
         if (r < 0.90) return [blk(one(['show', 'hide', 'remove_dialog', 'start_drawing', 'stop_drawing', 'brush_stamp']), [])];
-        if (r < 0.91) return [blk('message_cast', [one(messages), null])];
+        if (r < 0.91) return [blk(raised++ % 3 === 2 ? 'message_cast_wait' : 'message_cast', [one(messages), null])];
         if (r < 0.915 && ctx.loop > 0) return [blk(one(['stop_repeat', 'continue_repeat']), [])];
         if (r < 0.925) return [blk('stop_object', [one(['thisThread', 'thisThread', 'thisOnly', 'otherThread'])])];
         if (r < 0.93) return [blk('create_clone', [one(['self', 'A', 'B'])])];
@@ -267,6 +272,40 @@ function generator(seed) {
     // one of the general variables is a slide, now and then
     if (chance(0.2)) variables[int(globals.length)].variableType = 'slide';
     if (chance(0.5)) variables.push({ id: 'tess', name: '$TESSVM', variableType: 'variable', value: 0, visible: false });
+    // shared and real-time variables (the runner reports every write to them); drawn last so that
+    // the rest of the work is the same as before for a given seed
+    if (chance(0.35)) {
+        for (const variable of variables) {
+            if (variable.object || variable.name === '$TESSVM' || !chance(0.4)) continue;
+            if (chance(0.5)) variable.isCloud = true; else variable.isRealTime = true;
+        }
+    }
+    // one list in three belongs to an object, so that its clones carry their own copy (by the seed, not by the dice)
+    if (seed % 3 === 0) {
+        const owned = variables.filter((variable) => variable.variableType === 'list')[seed % 2];
+        if (owned) {
+            owned.object = objects[(seed >> 1) % objects.length]; delete owned.isCloud; delete owned.isRealTime;
+            // its owner makes clones of itself, and each clone works on its own copy for a while
+            const owner = objectsOut.find((object) => object.id === owned.object);
+            const threads = JSON.parse(owner.script);
+            const n = (x) => blk('number', [String(x)]);
+            const item = (at) => blk('value_of_index_from_list', [null, owned.id, null, at, null]);
+            threads[0].splice(1, 0, blk('create_clone', ['self']), blk('create_clone', ['self']));
+            threads.push([blk('when_clone_start', [null]),
+                blk('add_value_to_list', [n(seed % 7), owned.id]),
+                blk('repeat_basic', [n(3 + seed % 4)], [[
+                    blk('add_value_to_list', [blk('length_of_list', [null, owned.id, null]), owned.id]),
+                    blk('change_value_list_index', [owned.id, n(1), blk('calc_basic', [item(n(1)), 'PLUS', n(2)])]),
+                    blk('insert_value_to_list', [blk('text', [seed % 2 ? 'x' : '4']), owned.id, n(1)]),
+                    blk('remove_value_from_list', [seed % 5 ? n(2) : 'LAST', owned.id]),
+                    blk('set_variable', [globals[seed % globals.length], blk('calc_basic', [item(blk('options_for_list', ['LAST'])), 'PLUS', item(n(1 + seed % 3))])]),
+                    blk('_if', [blk('is_included_in_list', [null, owned.id, null, n(2), null])], [[blk('add_value_to_list', [item(n(99)), owned.id])]]),
+                    blk('wait_second', [blk('number', ['0.01'])]),
+                ]]),
+            ]);
+            owner.script = JSON.stringify(threads);
+        }
+    }
     return {
         speed: 60, scenes: [{ id: 's0', name: 'scene' }], messages: messages.map((name) => ({ id: name, name })),
         variables, objects: objectsOut, functions, tables: [],
@@ -290,7 +329,7 @@ if (isMain && has('worker')) {
         const seed = first + k;
         process.stderr.write(`seed ${seed}\n`);
         const project = generator(seed);
-        const result = await runPair(base, fast, null, { ticks, seed, inputs: true, kernel: has('kernel'), fullEvery: 1, projects: [structuredClone(project), structuredClone(project)] });
+        const result = await runPair(base, fast, null, { ticks, seed, inputs: true, kernel: has('kernel'), trial: opt('trial', 'keep'), fullEvery: 1, projects: [structuredClone(project), structuredClone(project)] });
         out.done += 1;
         if (result.ok) { out.errors += result.errors; if (result.refused) out.refused += 1; continue; }
         out.bad += 1;
@@ -307,7 +346,7 @@ if (isMain && !has('worker')) {
     const jobs = Number(opt('jobs', 4)), stretch = Number(opt('stretch', 20));
     const worker = (from, n, { solo = false, heap = 2500, limit = 60 } = {}) => new Promise((resolve) => {
         const argv = [`--max-old-space-size=${heap}`, url.fileURLToPath(import.meta.url), '--worker', '--seed', String(from), '--n', String(n), '--ticks', String(ticks),
-            '--base', basePath, '--opt', optPath, '--keep', keep, ...(has('kernel') ? ['--kernel'] : []), ...(solo ? ['--solo'] : [])];
+            '--base', basePath, '--opt', optPath, '--keep', keep, ...(has('kernel') ? ['--kernel', '--trial', opt('trial', 'keep')] : []), ...(solo ? ['--solo'] : [])];
         const child = spawn(process.execPath, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '', last = from - 1;
         child.stdout.on('data', (d) => { out += d; });
@@ -339,12 +378,16 @@ if (isMain && !has('worker')) {
             if (alone.result) { take(alone, 1); tally.errors += alone.result.errors; tally.refused += alone.result.refused ?? 0; continue; }
             // not even alone: is it the work (the original by itself does not get through it either)?
             const original = await worker(seed, 1, { solo: true, heap: 3000, limit: 45 });
-            (original.result ? tally.stuck : tally.heavy).push(seed);
+            if (!original.result) { tally.heavy.push(seed); continue; }
+            // the original gets through it: the pair is both runs and the comparing, so it gets a long time before it is called stuck
+            const long = await worker(seed, 1, { heap: 6000, limit: 400 });
+            if (long.result) { take(long, 1); tally.errors += long.result.errors; tally.refused += long.result.refused ?? 0; continue; }
+            tally.stuck.push(seed);
         }
     }));
     for (const line of diffs.slice(0, 15)) console.log(line);
     if (tally.stuck.length) console.log(`STUCK: the original alone finishes these, the pair does not: ${tally.stuck.join(', ')}`);
-    console.log(`${count} random works from seed ${first}${has('kernel') ? ' (kernel on)' : ''}: ${tally.same} ran the same, ${tally.bad} different, ${tally.heavy.length} too heavy for the original itself` +
+    console.log(`${count} random works from seed ${first}${has('kernel') ? ` (kernel on, trial clock ${opt('trial', 'keep')})` : ''}: ${tally.same} ran the same, ${tally.bad} different, ${tally.heavy.length} too heavy for the original itself` +
         `${tally.heavy.length ? ` (${tally.heavy.join(', ')})` : ''}, ${tally.stuck.length} stuck; ${tally.refused} of the same refused at load by both sides alike; ${tally.errors} script errors, the same on both sides; ${((performance.now() - t0) / 1000).toFixed(0)} s`);
     process.exit(tally.bad || tally.stuck.length ? 1 : 0);
 }

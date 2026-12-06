@@ -1,5 +1,5 @@
 // Builds the optimized tessvm: a copy of a pristine extension folder with the optimizing code
-// generator (src/fastgen.js) put in and three files patched to use it.
+// generator (src/fastgen.js) put in and a few files patched to use it.
 //
 //   node build.mjs [--from ../ext] [--to ext-opt] [--name "tessvm for Entry (opt)"]
 //
@@ -125,7 +125,44 @@ patch('vendor/tessvm/runtime/engine.js', [
 // 4. cast.js: the decimal arithmetic asks fewer questions for the same answers
 patch('vendor/tessvm/runtime/cast.js', castEdits);
 
-// 5. the manifest says what this is
+// 5. engine.js (0.4): the lists of a fast-path work get their fast shape back. `Variable.pack()` turns
+//    `array` into an accessor on the variable itself, and V8 answers that by keeping the variable's
+//    properties in a hash table from then on, so every `list.values` and `list.touch()` is a lookup
+//    (measured alone: reading an item costs 2 times, replacing or adding one 6 to 8 times what it does
+//    on a shaped object). Only the work's own variables are settled, once, at load: a clone's copy of
+//    a list is left as it is - each settled object has a shape of its own, and making one costs more
+//    than a short-lived clone gets back.
+if (PACKS) {
+    patch('vendor/tessvm/runtime/engine.js', [
+        [
+            'export const MAX_CLONES = 360;\n',
+            [
+                'export const MAX_CLONES = 360;',
+                '',
+                '/**',
+                " * (opt) Redefining `array` as an accessor leaves a packed list in the engine's dictionary mode,",
+                ' * where every `list.values` is a hash lookup. An object that serves as a prototype is given its',
+                ' * fast shape back on the first lookups that go through it. Nothing a script or the page can',
+                ' * observe changes: the probe is dropped, and the name it asks for is nowhere on the chain.',
+                ' */',
+                'function settleShape(object) {',
+                '  const probe = Object.create(object);',
+                '  for (let k = 0; k < 8; k += 1) {',
+                '    void probe.$shape;',
+                '  }',
+                '}',
+                '',
+            ].join('\n'),
+        ],
+        [
+            '      for (const variable of this.variables) {\n        variable.pack();\n      }\n',
+            '      for (const variable of this.variables) {\n        variable.pack();\n' +
+            '        if (variable.values) {\n          settleShape(variable);\n        }\n      }\n',
+        ],
+    ]);
+}
+
+// 6. the manifest says what this is
 const manifestFile = path.join(TO, 'manifest.json');
 const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
 manifest.name = opt('name', `${manifest.name} (opt)`);

@@ -17,7 +17,7 @@ node build.mjs --from ../rel/0.4.19 --to ext-0.4.19     # 웹 스토어 최신�
 |---|---|
 | `src/fastgen.js` → `vendor/tessvm/compile/fastgen.js` | `Codegen`을 물려받은 `FastCodegen`. 같은 블록을 더 빠른 JS로 씀 |
 | `compile/codegen.js` | 안쪽 도우미를 `internals`로 내보내는 한 줄 |
-| `runtime/engine.js` | `FastCodegen`으로 컴파일, 변수 정보(개체 변수·리스트·저장 변수) 전달, 커널 계획을 먼저 세워 넘김. `new Vm({ optimize: false })`면 원본 그대로 |
+| `runtime/engine.js` | `FastCodegen`으로 컴파일, 변수 정보(개체 변수·리스트·저장 변수) 전달, 커널 계획을 먼저 세워 넘김. `new Vm({ optimize: false })`면 원본 그대로. 0.4 계열은 묶은 리스트의 모양 되돌리기(아래 8) |
 | `runtime/cast.js` (`src/cast-parts.mjs`) | 10진 산술(`addNum`·`subNum`·`mulNum`)이 같은 답을 덜 물어보고 냄 |
 
 `fastgen.js`가 하는 일:
@@ -29,6 +29,7 @@ node build.mjs --from ../rel/0.4.19 --to ext-0.4.19     # 웹 스토어 최신�
 5. 숫자로만 쓰이는 지역 변수(반복 카운터)는 처음부터 숫자로 둠: 넣는 값이 모두 숫자이거나 "12" 같은 정수 글자이고, 읽는 자리가 모두 "1"과 1을 똑같이 읽는 자리(연산 항, 비교 항, 리스트 번호)일 때만.
 6. 아주 긴 몸통(블록 1400개 넘음)은 펼치지 않고 도우미 함수 호출로(V8이 큰 함수를 최적화하지 않으므로).
 7. 0.4 계열: fast path 작품의 리스트는 `values`(맨 값)로, 저장 변수는 `onStoreChange`로 원본이 하는 그대로.
+8. 0.4 계열: 묶은 리스트의 모양 되돌리기. 원본의 `Variable.pack()`은 `array`를 접근자로 다시 정의하는데, V8은 그런 객체의 속성을 사전(해시 표)으로 바꿔 버려서 `list.values`·`list.touch()`가 매번 사전 조회가 된다. 불러올 때 그 변수를 한 번 "원형으로 쓰이게" 해서(`Object.create` 뒤 없는 이름 몇 번 읽기) V8이 빠른 모양으로 되돌리게 한다. 스크립트나 페이지가 볼 수 있는 것은 그대로다. 작품의 원래 리스트에만 하고, 복제본이 받는 사본은 원본대로 둔다(모양이 객체마다 따로 생겨서, 잠깐 사는 복제본에는 손해).
 
 커널이 가져갈 함수(`planKernel`의 roots)는 원본과 같은 자리(`F[i]`·`FP[i]`)로 불러서 커널이 그대로 끼어듭니다.
 
@@ -36,12 +37,16 @@ node build.mjs --from ../rel/0.4.19 --to ext-0.4.19     # 웹 스토어 최신�
 
 | 도구 | 무엇을 견주나 |
 |---|---|
-| `difftest.mjs 작품.ent` | 원본과 최적화 판을 한 프로세스에 나란히 올려 틱마다 상태 전부를 견줌(변수·리스트 값과 형, revision, 스레드, 개체·복제본, 렌더러·소리 호출 기록, 오류). `--inputs` 무작위 키·마우스·대답, `--kernel`, `--restart n` |
+| `difftest.mjs 작품.ent` | 원본과 최적화 판을 한 프로세스에 나란히 올려 틱마다 상태 전부를 견줌(변수·리스트 값과 형, revision, 스레드, 개체·복제본, 렌더러·소리·저장소 호출 기록, 오류). `--inputs` 무작위 키·마우스·대답, `--kernel`, `--trial keep|drop|real`, `--restart n` |
 | `corpus.mjs [폴더]` | 저장소의 모든 `.ent`를 작품마다 프로세스 하나씩으로 `difftest` |
-| `fuzz.mjs --n 3000` | 무작위 작품(이상한 글자 "007"·"1e3"·""·"-0", 개체 변수와 복제본, 재귀, `constructor` 같은 지역 변수 이름, 리스트 낱말, 카운터)을 만들어 견줌. 원본도 못 끝내는 작품은 따로 셈 |
-| `casttest.mjs --n 20000000` | 고친 `cast.js`와 원본 `cast.js`의 연산 결과를 값 하나하나(`Object.is`) 견줌 |
+| `fuzz.mjs --n 3000` | 무작위 작품(이상한 글자 "007"·"1e3"·""·"-0", 개체 변수와 복제본, 개체에 속한 리스트와 복제본의 사본, 공유·실시간 변수, 재귀, `constructor` 같은 지역 변수 이름, 리스트 낱말, 카운터, 신호 보내고 기다리기와 그것을 값으로 읽기)을 만들어 견줌. 원본도 못 끝내는 작품은 따로 셈 |
+| `casttest.mjs --n 20000000` | 고친 `cast.js`와 원본 `cast.js`의 연산 결과를 값 하나하나(`Object.is`) 견줌(0.4의 `gridArithmetic` 포함) |
 
-모두 `--base 원본폴더 --opt 최적화폴더`를 받습니다(기본 `../ext`, `ext-0.3.64`).
-속도는 `../macnode.mjs`(Node), `../macrun.mjs --port 3101`(헤드리스 크롬, `node ../tsrv.mjs 3101 opt/ext-0.3.64` 먼저).
+모두 `--base 원본폴더 --opt 최적화폴더`를 받습니다(기본 `../ext`, `ext-0.3.64`). 0.4.19는 `--base ../rel/0.4.19 --opt ext-0.4.19`.
+
+**커널을 켠 비교와 시계**: 커널은 맡은 함수마다 처음 24번 호출의 걸린 시간을 재서, 드나드는 값이 안에서 도는 값보다 크면 그 함수를 블록에게 되돌린다(`kernel/bridge.js`의 `TRIAL_CALLS`). 실제 시계로 정해지는 일이라 **원본을 원본과 견줘도** 가끔 다르다(되돌렸느냐에 따라 변수를 쓰는 횟수 `revision`이 달라짐: `3D_v2_maze.ent` 26틱째). 그래서 `--kernel`일 때는 시험기가 시계를 쥔다: `--trial keep`(기본, 시계가 멈춰 있어 아무것도 안 되돌림), `--trial drop`(읽을 때마다 1씩 가서 모두 되돌림), `--trial real`(실제 시계, 결과가 흔들림). 두 가지를 다 돌려야 한다.
+
+한꺼번에 많이 돌리면 메모리가 모자란다(작품 하나에 수 GB까지): `corpus.mjs`·`fuzz.mjs` 모두 `--jobs 2`쯤으로.
+속도는 `../macnode.mjs`(Node), `../macrun.mjs --port 3101`(헤드리스 크롬, `node ../tsrv.mjs 3101 opt/ext-0.3.64` 먼저), 실제 작품은 `../realrun.mjs 작품.ent --port 3101`.
 
 수치는 `엔트리 최적화 위키/05 실측 교훈 모음.md`의 MAC/s 항목에 있습니다.
