@@ -10,7 +10,7 @@ import { uiSource, uiConsts } from './ui.mjs';
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 export const VERSION = '1.0';
 export const NAME = '이미지 생성 AI';
-const HELP = '예) 골든 리트리버 / 화산 / 나비 꽃 섞기 30\n     씨앗 7 (같은 씨앗은 같은 그림)\n     다양성 50 (낮을수록 무난한 그림)\n     #207 (갈래 번호로 고르기)\n     아무거나';
+const HELP = '예) 골든 리트리버 / 화산 / 강아지\n     나비 + 꽃 섞기 30 (둘 사이의 무언가)\n     씨앗 7 (같은 씨앗은 같은 그림)\n     다양성 50 (낮을수록 무난한 그림)\n     #207 (갈래 번호로 고르기)\n     아무거나';
 
 // the words a description is searched for: name -> class (longest first)
 export function dictionary(ncls) {

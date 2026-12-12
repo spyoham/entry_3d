@@ -70,7 +70,7 @@ function unpackDict() {
 }
 // inText -> gCA, gCB, gMIX, gSEED, gDV, qText; parseOK 0 when no class was found
 function parse() {
-  let i = 1; let nd = DN.length; let c = 0; let ca = -1; let cb = -1; let mixp = -1; let nm = ''; let two = 0;
+  let i = 1; let nd = DN.length; let c = 0; let ca = -1; let cb = -1; let mixp = -1; let nm = ''; let two = 0; let pa = 0;
   pT = str(' ', lower(inText), ' ');
   // two things are mixed only when that is asked for (a + b, 'a b 섞기', two numbers)
   if (indexOf(pT, '+') > 0 || indexOf(pT, '섞') > 0 || indexOf(pT, 'mix') > 0) { two = 1; }
@@ -95,8 +95,11 @@ function parse() {
     if (c >= 10000) { c = c - 10000; nm = str(' ', nm, ' '); }
     if (indexOf(pT, nm) > 0) {
       if (c > 5000) { pickGeneral(c - 5000); c = numOut; } else { c = c - 1; }
-      if (ca < 0) { ca = c; pT = replace(pT, nm, ' | '); if (two == 0) { i = nd; } }
-      else { if (cb < 0) { if (c != ca) { cb = c; i = nd; } } else { i = nd; } }
+      if (ca < 0) { ca = c; pa = indexOf(pT, nm); pT = replace(pT, nm, ' | '); if (two == 0) { i = nd; } }
+      else {
+        // of two names the one that comes first in the text is the main one (what is before it in the text has not moved)
+        if (cb < 0) { if (c != ca) { cb = c; if (indexOf(pT, nm) < pa) { cb = ca; ca = c; } i = nd; } } else { i = nd; }
+      }
     }
     i = i + 1;
   }
