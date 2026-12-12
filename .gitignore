@@ -78,3 +78,11 @@ _work/vox/.mc/
 _work/plat/
 /3D 플랫포머 툴*
 /플랫포머 모델 만들기.html
+
+# 이미지 생성 AI: 원본 가중치·학습 체크포인트, 내보낸 중간 산출물, 시험용 .ent (다시 만들 수 있음, 대용량)
+_work/imggen/model/
+_work/imggen/out/
+_work/imggen/build/
+_work/imggen/build_*/
+_work/imggen/.pack/
+_work/imggen/*.ent
