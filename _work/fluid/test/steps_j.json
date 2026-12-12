@@ -1,0 +1,11 @@
+[ { "wait": 3000 },
+  { "click": [-34, 123] }, { "wait": 300 }, { "vars": ["running", "stepN"] }, { "wait": 1000 }, { "vars": ["running", "stepN"] },
+  { "click": [3, 123] }, { "wait": 300 }, { "vars": ["running", "stepN"] },
+  { "click": [3, 123] }, { "wait": 300 }, { "vars": ["running", "stepN"] },
+  { "click": [-34, 123] }, { "wait": 500 }, { "vars": ["running", "stepN"] },
+  { "key": "Space" }, { "wait": 300 }, { "vars": ["running", "stepN"] }, { "key": "S" }, { "wait": 300 }, { "vars": ["running", "stepN"] }, { "key": "Space" }, { "wait": 300 }, { "vars": ["running"] },
+  { "click": [41, 123] }, { "wait": 200 }, { "shot": "shots/j1.png" },
+  { "click": [74, 123] }, { "wait": 200 }, { "vars": ["stepN"] },
+  { "click": [128, 123] }, { "wait": 400 }, { "shot": "shots/j2.png" }, { "click": [0, 0] }, { "wait": 300 },
+  { "click": [-200, 123] }, { "click": [-65, 123] }, { "wait": 5000 }, { "shot": "shots/j3.png" }, { "wait": 10000 }, { "mark": 1 }, { "wait": 3000 }, { "fps": "3D plume" }, { "shot": "shots/j4.png" },
+  { "click": [-34, 123] }, { "wait": 300 }, { "vars": ["running", "stepN"] }, { "drag": [-150, -80, -60, -40], "steps": 30, "pause": 16 }, { "wait": 300 }, { "vars": ["running", "stepN", "camAz", "camEl"] }, { "shot": "shots/j5.png" } ]

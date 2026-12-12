@@ -1,0 +1,4 @@
+[ { "wait": 2500 }, { "mark": 1 }, { "wait": 3000 }, { "fps": "2D scene 1" }, { "shot": "shots/a1.png" },
+  { "click": [-200, 123] }, { "wait": 2500 }, { "mark": 1 }, { "wait": 3000 }, { "fps": "3D scene 1" }, { "shot": "shots/a2.png" },
+  { "click": [-65, 123] }, { "wait": 4000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "3D scene 2" }, { "shot": "shots/a3.png" },
+  { "click": [217, 125] }, { "wait": 300 }, { "shot": "shots/a4.png" } ]

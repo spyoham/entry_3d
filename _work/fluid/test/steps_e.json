@@ -1,0 +1,9 @@
+[ { "wait": 1500 },
+  { "drag": [-138, -10, -40, 40], "steps": 40, "pause": 30, "shot": "shots/e1.png" }, { "wait": 2000 }, { "shot": "shots/e2.png" },
+  { "click": [165, 108] }, { "wait": 300 }, { "drag": [-46, -13, 60, -70], "steps": 20 }, { "click": [232, 66] }, { "click": [232, 66] }, { "click": [232, 24] }, { "click": [232, 24] }, { "wait": 1500 }, { "shot": "shots/e3.png" },
+  { "click": [223, 108] }, { "wait": 200 }, { "drag": [-46, -13, 20, 60], "steps": 20 }, { "click": [232, 38] }, { "click": [232, 38] }, { "wait": 2500 }, { "shot": "shots/e4.png" },
+  { "click": [-200, 123] }, { "wait": 6000 }, { "shot": "shots/e5.png" },
+  { "drag": [-180, -100, -120, -70], "steps": 30, "shot": "shots/e6.png" }, { "wait": 500 },
+  { "drag": [-64, -3, -20, 30], "steps": 30, "pause": 30, "shot": "shots/e7.png" }, { "wait": 1500 }, { "shot": "shots/e8.png" },
+  { "click": [223, 108] }, { "wait": 300 }, { "click": [194, 108] }, { "wait": 2500 }, { "shot": "shots/e9.png" },
+  { "vars": ["sel", "tab", "OT", "OX", "OY", "OZ", "camAz", "camEl", "dirty"] } ]

@@ -1,0 +1,8 @@
+[ { "wait": 3000 }, { "mark": 1 }, { "wait": 4000 }, { "fps": "2D 128x80 karman" }, { "shot": "shots/i1.png" },
+  { "mark": 1 }, { "drag": [-138, -10, -60, 50], "steps": 150, "pause": 16 }, { "fps": "2D 128x80 dragging" },
+  { "click": [-65, 123] }, { "wait": 4000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "2D wing" }, { "shot": "shots/i2.png" },
+  { "click": [-65, 123] }, { "wait": 4000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "2D forest" }, { "shot": "shots/i3.png" },
+  { "click": [-65, 123] }, { "wait": 9000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "2D plume" }, { "shot": "shots/i4.png" },
+  { "click": [-65, 123] }, { "wait": 6000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "2D jets" }, { "shot": "shots/i5.png" },
+  { "click": [-200, 123] }, { "click": [-65, 123] }, { "wait": 12000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "3D plume" }, { "shot": "shots/i6.png" },
+  { "click": [-65, 123] }, { "wait": 9000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "3D jets" }, { "shot": "shots/i7.png" } ]

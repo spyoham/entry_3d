@@ -1,0 +1,9 @@
+[ { "wait": 3000 }, { "mark": 1 }, { "wait": 4000 }, { "fps": "2D 96x60 karman" }, { "shot": "shots/h1.png" },
+  { "click": [232, 52] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 4000 }, { "fps": "2D 128x80" },
+  { "click": [232, 52] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 4000 }, { "fps": "2D 160x100" },
+  { "click": [196, 52] }, { "click": [196, 52] }, { "click": [196, 52] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 3000 }, { "fps": "2D 64x40" },
+  { "click": [-200, 123] }, { "wait": 5000 }, { "mark": 1 }, { "wait": 4000 }, { "fps": "3D 24x16x16 ball" }, { "shot": "shots/h2.png" },
+  { "click": [232, 52] }, { "wait": 4000 }, { "mark": 1 }, { "wait": 4000 }, { "fps": "3D 30x20x20" },
+  { "click": [232, 52] }, { "wait": 4000 }, { "mark": 1 }, { "wait": 4000 }, { "fps": "3D 36x24x24" }, { "shot": "shots/h3.png" },
+  { "click": [196, 52] }, { "click": [196, 52] }, { "click": [196, 52] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 3000 }, { "fps": "3D 18x12x12" },
+  { "click": [232, 52] }, { "click": [-65, 123] }, { "wait": 6000 }, { "mark": 1 }, { "wait": 3000 }, { "fps": "3D 24 plume" }, { "shot": "shots/h4.png" } ]

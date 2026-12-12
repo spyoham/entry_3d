@@ -1,0 +1,5 @@
+[ { "wait": 1500 }, { "vars": ["scene", "stepN", "mLX", "mLY", "dragEl", "tab", "dim"] },
+  { "click": [-65, 123] }, { "wait": 300 }, { "vars": ["scene", "stepN", "mLX", "mLY", "dragEl", "tab", "dim"] },
+  { "click": [217, 125] }, { "wait": 300 }, { "vars": ["scene", "stepN", "mLX", "mLY", "dragEl", "tab", "dim"] },
+  { "click": [-200, 123] }, { "wait": 300 }, { "vars": ["scene", "stepN", "mLX", "mLY", "dragEl", "tab", "dim"] },
+  { "click": [-65, 123] }, { "wait": 300 }, { "vars": ["scene", "stepN", "mLX", "mLY", "dragEl", "tab", "dim", "EX0", "EX1", "EAC"] } ]

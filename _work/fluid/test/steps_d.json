@@ -1,0 +1,10 @@
+[ { "wait": 2500 },
+  { "drag": [-150, 10, -60, -40], "steps": 30, "shot": "shots/d1.png" }, { "wait": 1500 }, { "shot": "shots/d2.png" },
+  { "click": [165, 108] }, { "wait": 300 }, { "click": [223, 108] }, { "wait": 200 }, { "click": [232, 66], "hold": 1500 }, { "wait": 200 }, { "click": [232, 24] }, { "click": [232, 24] }, { "wait": 1200 }, { "shot": "shots/d3.png" },
+  { "click": [217, 125] }, { "wait": 200 }, { "click": [-10, -80] }, { "wait": 1500 }, { "shot": "shots/d4.png" },
+  { "key": "Delete" }, { "wait": 300 }, { "click": [173, 125] }, { "click": [232, -18] }, { "wait": 1200 }, { "shot": "shots/d5.png" },
+  { "click": [232, -18] }, { "wait": 1200 }, { "shot": "shots/d6.png" },
+  { "click": [232, -18] }, { "wait": 1200 }, { "shot": "shots/d7.png" },
+  { "click": [232, -18] }, { "click": [232, 52] }, { "wait": 2500 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "2D 128x80" }, { "shot": "shots/d8.png" },
+  { "click": [232, 52] }, { "wait": 2500 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "2D 160x100" }, { "shot": "shots/d9.png" },
+  { "vars": ["res2", "gW", "view", "sel", "tab", "wind", "buoy"] } ]

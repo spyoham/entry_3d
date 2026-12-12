@@ -1,0 +1,11 @@
+[ { "wait": 1200 },
+  { "click": [-65, 123] }, { "wait": 5000 }, { "shot": "shots/s2_2.png" },
+  { "click": [-65, 123] }, { "wait": 5000 }, { "shot": "shots/s2_3.png" },
+  { "click": [-65, 123] }, { "wait": 6000 }, { "shot": "shots/s2_4.png" },
+  { "click": [-65, 123] }, { "wait": 5000 }, { "shot": "shots/s2_5.png" },
+  { "click": [-65, 123] }, { "wait": 500 }, { "drag": [-150, -60, 60, 40], "steps": 40 }, { "drag": [60, 40, -100, 60], "steps": 40 }, { "wait": 500 }, { "shot": "shots/s2_6.png" },
+  { "click": [-200, 123] }, { "wait": 5500 }, { "shot": "shots/s3_1.png" },
+  { "click": [-65, 123] }, { "wait": 5500 }, { "shot": "shots/s3_2.png" },
+  { "click": [-65, 123] }, { "wait": 5000 }, { "mark": 1 }, { "wait": 1500 }, { "fps": "3D jets" }, { "shot": "shots/s3_3.png" },
+  { "drag": [-150, -100, -60, -60], "steps": 30 }, { "wait": 400 }, { "shot": "shots/s3_3b.png" },
+  { "click": [128, 123] }, { "wait": 400 }, { "shot": "shots/help.png" } ]

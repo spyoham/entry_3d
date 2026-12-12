@@ -1,0 +1,6 @@
+[ { "wait": 1200 }, { "click": [-200, 123] }, { "wait": 5000 }, { "mark": 1 }, { "wait": 2000 }, { "fps": "3D scene 1" },
+  { "mark": 1 }, { "drag": [-75, -8, 30, 20], "steps": 120, "pause": 16, "shot": "shots/g1b.png" }, { "fps": "3D while dragging an object" }, { "wait": 2500 }, { "shot": "shots/g1c.png" },
+  { "click": [-65, 123] }, { "wait": 7000 }, { "shot": "shots/g2.png" },
+  { "click": [-65, 123] }, { "click": [-65, 123] }, { "wait": 500 }, { "click": [217, 125] }, { "click": [223, 108] }, { "wait": 500 },
+  { "drag": [-46, -13, -100, -60], "steps": 30, "pause": 20 }, { "click": [194, 108] }, { "wait": 300 }, { "drag": [-46, -13, 20, 30], "steps": 30, "pause": 20 }, { "wait": 5000 }, { "shot": "shots/g4.png" },
+  { "vars": ["sel", "OT", "OX", "OY", "OZ"] } ]

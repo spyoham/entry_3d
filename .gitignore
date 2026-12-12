@@ -86,3 +86,11 @@ _work/imggen/build/
 _work/imggen/build_*/
 _work/imggen/.pack/
 _work/imggen/*.ent
+
+# 유체 시뮬레이터: 시험 산출물(그림, 임시 작품; build.mjs와 test/로 다시 만듦)
+_work/fluid/.pack/
+_work/fluid/*.ent
+_work/fluid/test/shots/
+_work/fluid/test/*.png
+_work/fluid/test/*.ent
+_work/fluid/test/bench_src.js

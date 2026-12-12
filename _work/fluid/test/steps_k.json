@@ -1,0 +1,2 @@
+[ { "wait": 2500 }, { "click": [-65, 123] }, { "click": [-65, 123] }, { "click": [-65, 123] }, { "wait": 6000 }, { "shot": "shots/k1.png" },
+  { "click": [196, 52] }, { "click": [196, 52] }, { "wait": 1500 }, { "shot": "shots/k2.png" } ]
