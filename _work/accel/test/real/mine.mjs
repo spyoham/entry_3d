@@ -1,0 +1,88 @@
+// Runs the accelerator for the comparisons with real Entry: either here in Node, or in a page of
+// the same Chromium that runs Entry. The page is the fair one: Math.sin and Math.cos of Chromium and
+// of Node differ in the last digit for some angles, and the accelerator is made for the browser.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Vm } from '../../src/runtime.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+/** Every value as text, the way the comparison reads it. Self-contained: it is also sent to the page. */
+function stateOf(vm) {
+    const text = (v) => String(v);
+    const vars = {};
+    const lists = {};
+    vm.model.globals.forEach((v, i) => { vars[v.name] = text(vm.globalGet[i]()); });
+    vm.model.lists.forEach((v, i) => { lists[v.name] = vm.lists[i].map(text); });
+    vm.model.targets.forEach((t, ti) => t.locals.forEach((v, k) => {
+        const x = vm.mains[ti].v[k];
+        if (v.isList) lists[`${t.name}.${v.name}`] = x.map(text);
+        else vars[`${t.name}.${v.name}`] = text(x);
+    }));
+    const objects = vm.targets.map((t) => ({ name: t.name, x: text(t.entity.x), y: text(t.entity.y), rotation: text(t.entity.rotation),
+        direction: text(t.entity.direction), scaleX: text(t.entity.scaleX), scaleY: text(t.entity.scaleY), visible: text(t.entity.visible),
+        clones: text(t.clones.length) }));
+    return { vars, lists, objects, errors: vm.errors.map((e) => String(e.message)), unknown: vm.unknown.map(([type]) => type) };
+}
+
+/** Makes the machine, runs `ticks` frames and gives the state. Self-contained as well. */
+function runIn(Machine, project, ticks, opts, state) {
+    // tessvm: false — these runs are compared with Entry itself, also for a work that carries $TESSVM
+    const options = { mode: opts.mode ?? 'entry', clock: 'frame', tessvm: opts.tessvm ?? false };
+    if (opts.epoch !== undefined && opts.epoch !== null) options.epoch = opts.epoch;
+    if (opts.seed !== undefined && opts.seed !== null) {
+        let s = opts.seed >>> 0;
+        options.random = () => {
+            s = (s + 0x6d2b79f5) >>> 0;
+            let t = s;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+    const vm = new Machine(project, options);
+    vm.start();
+    for (let i = 0; i < ticks; i++) vm.tick();
+    return state(vm);
+}
+
+export function runInNode(project, ticks, opts = {}) {
+    return runIn(Vm, project, ticks, opts, stateOf);
+}
+
+const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.css': 'text/css' };
+
+/** Serves the accelerator's folder to the browser (modules do not load from file:). */
+export function serveSources() {
+    const server = http.createServer((req, res) => {
+        const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+        const file = path.join(root, rel);
+        if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
+        res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+        fs.createReadStream(file).pipe(res);
+    });
+    return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
+}
+
+/** context: a Playwright browser context. Returns { run(project, ticks, opts), close }. */
+export async function openMine(context) {
+    const served = await serveSources();
+    const page = await context.newPage();
+    const problems = [];
+    page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+    await page.goto(served.base + '/test/real/mine.html');
+    await page.waitForFunction(() => window.accelReady === true, null, { timeout: 30000 });
+    return {
+        problems,
+        run: (project, ticks, opts = {}) => page.evaluate(({ project, ticks, opts, runSrc, stateSrc }) => {
+            // eslint-disable-next-line no-new-func
+            const run = new Function('return ' + runSrc)();
+            // eslint-disable-next-line no-new-func
+            const state = new Function('return ' + stateSrc)();
+            return run(window.AccelVm, project, ticks, opts, state);
+        }, { project, ticks, opts, runSrc: runIn.toString(), stateSrc: stateOf.toString() }),
+        close: async () => { await page.close(); served.close(); },
+    };
+}

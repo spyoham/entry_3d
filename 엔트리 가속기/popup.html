@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 300px; margin: 0; padding: 14px; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; font-size: 13px; color: #1f2430; }
+  h1 { font-size: 15px; margin: 0 0 10px; }
+  fieldset { border: 1px solid #d5dae3; border-radius: 8px; margin: 0 0 10px; padding: 8px 10px; }
+  legend { padding: 0 4px; color: #5a6478; font-size: 12px; }
+  label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+  label small { display: block; color: #6b7487; font-size: 11.5px; line-height: 1.45; }
+  input { margin-top: 3px; }
+  select { font: inherit; padding: 2px 4px; }
+  p { margin: 0; color: #6b7487; font-size: 11.5px; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <h1>엔트리 가속기</h1>
+  <fieldset>
+    <label><input type="checkbox" id="enabled"><span>작품 실행 화면을 가속기로 바꾸기<small>끄면 엔트리 원래 실행 화면이 나옵니다.</small></span></label>
+  </fieldset>
+  <fieldset>
+    <legend>계산 방식</legend>
+    <label><input type="radio" name="mode" value="entry"><span>엔트리 연산<small>엔트리와 똑같은 계산 결과를 내면서 아주 빠릅니다. (0.1 + 0.2 = 0.3)</small></span></label>
+    <label><input type="radio" name="mode" value="js"><span>JS 연산<small>자바스크립트 계산을 그대로 써서 더 빠릅니다. 소수 끝자리가 엔트리와 다를 수 있습니다. (0.1 + 0.2 = 0.30000000000000004)</small></span></label>
+  </fieldset>
+  <fieldset>
+    <legend>그 밖에</legend>
+    <label><input type="checkbox" id="turbo"><span>터보<small>프레임 제한 없이 가능한 만큼 빨리 돌립니다. 오래 걸리는 계산 작품에 좋고, 게임은 빨라집니다.</small></span></label>
+    <label><span>tessvm용 작품 호환 <select id="tessvm">
+      <option value="auto">자동 ($TESSVM 변수가 있으면)</option>
+      <option value="on">항상 켜기</option>
+      <option value="off">끄기</option>
+    </select><small>tessvm에 맞춰 만든 작품이 그대로 돌도록 시계와 몇 가지 동작을 tessvm처럼 합니다.</small></span></label>
+  </fieldset>
+  <p>바꾸면 열려 있는 작품에 바로 적용됩니다.</p>
+  <p style="margin-top: 8px"><a href="#" id="open">작품 파일(.ent) 열어서 실행하기</a></p>
+  <script src="popup.js"></script>
+</body>
+</html>

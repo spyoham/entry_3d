@@ -1,0 +1,809 @@
+// Conformance with the real Entry engine: test works are run on Entry itself (headless Chromium)
+// and on the accelerator in mode 'entry', and every variable and list is compared.
+//   node test/conformance.mjs [--only name,group,...] [--from name] [--show] [--values] [--headed] [--node]
+// The accelerator runs in a page of the same browser as Entry (--node: here in Node, where sin and
+// cos of some angles differ from Chromium's in the last digit).
+import { openRealEntry } from './real/entry.mjs';
+import * as b from './real/build.mjs';
+import { openMine, runInNode } from './real/mine.mjs';
+
+const args = process.argv.slice(2);
+const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null; // names or groups, comma separated
+const from = args.includes('--from') ? args[args.indexOf('--from') + 1] : null;
+const show = args.includes('--show');
+const values = args.includes('--values'); // print every value of the lists compared
+const { Project, n, s } = b;
+
+/* ----------------------------------------------------------------------------- cases --- */
+
+const NUMS = [0, 1, -1, 2, 3, 7, 10, 100, 0.1, 0.2, 0.3, 0.5, 1.5, 2.5, -0.5, 0.01, 1e21, 123456789, 0.000001, 1e-7, 33.333,
+    2147483648, 4294967296, 9007199254740992, 1.7976931348623157e308, 12345.678, 0.007, -7.25];
+const TEXTS = ['', 'abc', '10', '010', '1.50', ' 5', '5 ', '1e3', '-0', '0x10', 'Infinity', 'NaN', 'true', '3.0', '.5', '5.', '-', 'A1'];
+const LONG = () => [b.div(1, 3), b.math(2, 'root'), b.math(10, 'sin'), b.div(22, 7), b.mul(0.1, 0.1), b.add(0.1, 0.2)];
+const literals = () => [...NUMS.map((v) => [String(v), () => n(v)]), ...TEXTS.map((v) => [JSON.stringify(v), () => s(v)]),
+    ...LONG().map((blk, i) => [`long${i}`, () => LONG()[i]])];
+
+const cases = [];
+// Entry warns (slowly) about long lists, so a sweep is cut into works of CHUNK values each.
+const CHUNK = 1500;
+function sweep(name, build) {
+    const items = [];
+    build(null, (label, value) => items.push([label, value]));
+    for (let at = 0, part = 1; at < items.length; at += CHUNK, part++) {
+        const slice = items.slice(at, at + CHUNK);
+        cases.push({ name: items.length > CHUNK ? `${name}-${part}` : name, group: name, ticks: 3, make() {
+            const p = new Project(name);
+            const out = p.list('out');
+            p.object('main', [b.onStart(...slice.map(([, value]) => b.push(out, value)))]);
+            return { project: p.json(), labels: { out: slice.map(([label]) => label) } };
+        } });
+    }
+}
+
+sweep('arith', (p, put) => {
+    for (const [la, a] of literals()) for (const [lb, bb] of literals()) {
+        for (const op of ['PLUS', 'MINUS', 'MULTI', 'DIVIDE']) put(`${la} ${op} ${lb}`, b.calc(a(), op, bb()));
+    }
+});
+sweep('compare', (p, put) => {
+    for (const [la, a] of literals()) for (const [lb, bb] of literals()) {
+        for (const op of ['EQUAL', 'NOT_EQUAL', 'GREATER', 'LESS', 'GREATER_OR_EQUAL', 'LESS_OR_EQUAL']) put(`${la} ${op} ${lb}`, b.cmp(a(), op, bb()));
+    }
+});
+sweep('quotient-mod-join', (p, put) => {
+    for (const [la, a] of literals()) for (const [lb, bb] of literals()) {
+        put(`${la} QUOTIENT ${lb}`, b.qm(a(), bb(), 'QUOTIENT'));
+        put(`${la} MOD ${lb}`, b.qm(a(), bb(), 'MOD'));
+        put(`${la} join ${lb}`, b.join(a(), bb()));
+    }
+});
+sweep('unary', (p, put) => {
+    for (const [la, a] of literals()) {
+        for (const op of ['square', 'root', 'sin', 'cos', 'tan', 'atan_radian', 'log', 'ln', 'unnatural', 'floor', 'ceil', 'round', 'abs', 'sign', 'asin']) {
+            put(`${op} ${la}`, b.math(a(), op));
+        }
+        put(`len ${la}`, b.strlen(a()));
+        put(`reverse ${la}`, b.reverse(a()));
+        put(`upper ${la}`, b.changeCase(a(), 'toUpperCase'));
+        for (const t of ['number', 'en', 'ko']) put(`is ${t} ${la}`, b.isType(a(), t));
+        put(`not ${la}`, b.not(a()));
+        put(`and ${la}`, b.and(a(), b.T()));
+        put(`or ${la}`, b.or(a(), b.F()));
+        put(`count 1 in ${la}`, b.count(a(), '1'));
+        put(`indexOf 5 in ${la}`, b.indexOf(a(), '5'));
+        put(`replace 0 in ${la}`, b.replace(a(), '0', 'zz'));
+    }
+    for (const v of [0, 30, 45, 60, 90, 120, 180, 270, 360, 390, 720, -30, -90, 450, 89.99999, 1e10, 90.5]) {
+        for (const op of ['sin', 'cos', 'tan']) put(`${op} ${v}`, b.math(v, op));
+    }
+    for (const v of [-1, -0.5, 0, 0.5, 1, 0.3]) for (const op of ['asin_radian', 'acos_radian']) put(`${op} ${v}`, b.math(v, op));
+    for (const v of [0, 1, 2, 5, 10, 20, 25, 170]) put(`factorial ${v}`, b.math(v, 'factorial'));
+    for (const v of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 2.4999, -2.5001, 1e15 + 0.5]) for (const op of ['round', 'floor', 'ceil', 'unnatural']) put(`${op} ${v}`, b.math(v, op));
+    const text = 'Hello, 엔트리 World 12345';
+    for (let i = 1; i <= text.length; i += 3) put(`charAt ${i}`, b.charAt(text, i));
+    for (const [i, j] of [[1, 1], [1, 5], [5, 1], [3, 9], [9, 3], [20, 21]]) put(`substr ${i} ${j}`, b.substr(text, i, j));
+    put('substr text index', b.substr(text, '2', '4'));
+});
+/* The same with operands the compiler cannot see: they sit in a list and are fetched while the
+   work runs. `values`: the list as the project file holds it; two booleans are added at run time. */
+function dynamic(name, values, exprs, opts = {}) {
+    const all = opts.booleans ? [...values, true, false] : values;
+    const n = all.length;
+    const m = opts.single ? 1 : n; // single: the expressions only use the first operand
+    const per = opts.per ?? Math.max(1, Math.floor(2600 / (n * m)));
+    for (let at = 0, part = 1; at < exprs.length; at += per, part++) {
+        const slice = exprs.slice(at, at + per);
+        cases.push({ name: `${name}-${slice.map((e) => e[0]).join('+')}`, group: name, ticks: 3, make() {
+            const p = new Project(name);
+            const out = p.list('out');
+            const vals = p.list('vals', values);
+            const i = p.variable('i', 1);
+            const j = p.variable('j', 1);
+            const x = () => b.item(vals, b.getv(i));
+            const y = () => b.item(vals, b.getv(j));
+            const body = [];
+            if (opts.booleans) body.push(b.push(vals, b.cmp(1, 'LESS', 2)), b.push(vals, b.cmp(2, 'LESS', 1)));
+            const inner = [];
+            for (const [, make] of slice) inner.push(...make(x, y, (v) => b.push(out, v), p));
+            body.push(b.repeat(n, [b.setv(j, 1), b.repeat(m, [...inner, b.chgv(j, 1), trick()]), b.chgv(i, 1), trick()]));
+            p.object('main', [b.onStart(...body)]);
+            const labels = [];
+            for (const va of all) for (const vb of opts.single ? [all[0]] : all) for (const [label, , count = 1] of slice) {
+                for (let k = 0; k < count; k++) labels.push(`${JSON.stringify(va)} ${label} ${JSON.stringify(vb)}`);
+            }
+            return { project: p.json(), labels: { out: labels } };
+        } });
+    }
+}
+const MIXED = [0, 1, -1, 2, 3, 10, 0.1, 0.2, 0.3, 1.5, -0.5, 1e21, 0.000001, 1e-7, 33.333, 4294967296, 1 / 3, Math.SQRT2, 0.1 * 0.1, 0.1 + 0.2,
+    '', 'abc', '10', '010', '1.50', ' 5', '1e3', '-0', '0x10', 'Infinity', 'NaN', 'true', '3.0', '.5', '5.', '0', '0.0', ' '];
+const FLOATS = [0, 1, -1, 2, 3, 7, 10, 100, 0.1, 0.2, 0.3, 0.5, 1.5, 2.5, -0.5, 0.01, 1e21, 123456789, 0.000001, 1e-7, 33.333, 2147483648,
+    4294967296, 9007199254740992, 1.7976931348623157e308, 12345.678, 0.007, -7.25, 1 / 3, Math.SQRT2, Math.sin(1), 22 / 7, 0.1 * 0.1, 0.1 + 0.2, 5e-324, 1e-300, 1e15 + 0.5];
+const INTS = [0, 1, -1, 2, 3, 7, 10, 100, -100, 255, 256, 1000, 46340, 46341, 65535, 65536, 1000000, 123456789, 2147483647, -2147483648, -2147483647, 1073741824, 99999, -99999];
+const ARITH = [
+    ['PLUS', (x, y, put) => [put(b.add(x(), y()))]],
+    ['MINUS', (x, y, put) => [put(b.sub(x(), y()))]],
+    ['MULTI', (x, y, put) => [put(b.mul(x(), y()))]],
+    ['DIVIDE', (x, y, put) => [put(b.div(x(), y()))]],
+    ['QUOTIENT', (x, y, put) => [put(b.qm(x(), y(), 'QUOTIENT'))]],
+    ['MOD', (x, y, put) => [put(b.qm(x(), y(), 'MOD'))]],
+    ['join', (x, y, put) => [put(b.join(x(), y()))]],
+    ['chain', (x, y, put) => [put(b.add(b.mul(x(), y()), b.sub(x(), y())))]],
+    ['change', (x, y, put, p) => { const v = p.variable('v'); return [b.setv(v, x()), b.chgv(v, y()), put(b.getv(v)), put(b.mul(b.getv(v), 2))]; }, 2],
+    ['legacy plus', (x, y, put) => [put(b.B('calc_plus', [x(), null, y()]))]],
+    ['legacy minus', (x, y, put) => [put(b.B('calc_minus', [x(), null, y()]))]],
+    ['legacy times', (x, y, put) => [put(b.B('calc_times', [x(), null, y()]))]],
+    ['legacy divide', (x, y, put) => [put(b.B('calc_divide', [x(), null, y()]))]],
+    ['legacy mod', (x, y, put) => [put(b.B('calc_mod', [x(), null, y()]))]],
+    ['legacy share', (x, y, put) => [put(b.B('calc_share', [x(), null, y()]))]],
+];
+const LOGIC = [
+    ['EQUAL', (x, y, put) => [put(b.cmp(x(), 'EQUAL', y()))]],
+    ['NOT_EQUAL', (x, y, put) => [put(b.cmp(x(), 'NOT_EQUAL', y()))]],
+    ['GREATER', (x, y, put) => [put(b.cmp(x(), 'GREATER', y()))]],
+    ['LESS', (x, y, put) => [put(b.cmp(x(), 'LESS', y()))]],
+    ['GREATER_OR_EQUAL', (x, y, put) => [put(b.cmp(x(), 'GREATER_OR_EQUAL', y()))]],
+    ['LESS_OR_EQUAL', (x, y, put) => [put(b.cmp(x(), 'LESS_OR_EQUAL', y()))]],
+    ['and', (x, y, put) => [put(b.and(x(), y()))]],
+    ['or', (x, y, put) => [put(b.or(x(), y()))]],
+    ['if-and', (x, y, put) => [b.ifelse(b.and(x(), y()), [put(1)], [put(0)])]],
+    ['if-or-not', (x, y, put) => [b.ifelse(b.or(b.not(x()), y()), [put(1)], [put(0)])]],
+    ['legacy equal', (x, y, put) => [put(b.B('boolean_equal', [x(), null, y()]))]],
+    ['legacy bigger', (x, y, put) => [put(b.B('boolean_bigger', [x(), null, y()]))]],
+    ['legacy smaller', (x, y, put) => [put(b.B('boolean_smaller', [x(), null, y()]))]],
+    ['legacy and', (x, y, put) => [put(b.B('boolean_and', [x(), null, y()]))]],
+    ['legacy or', (x, y, put) => [put(b.B('boolean_or', [x(), null, y()]))]],
+    ['has', (x, y, put, p) => { const l = p.list('pair', [0]); return [b.put(l, 1, x()), put(b.has(l, y()))]; }],
+];
+const within = (x) => b.add(b.qm(b.math(b.math(x(), 'abs'), 'floor'), 5, 'MOD'), 1); // 1..5 whatever x is
+const UNARY = ['square', 'root', 'sin', 'cos', 'tan', 'asin_radian', 'acos_radian', 'atan_radian', 'log', 'ln', 'unnatural', 'floor', 'ceil', 'round', 'abs', 'sign']
+    .map((op) => [op, (x, y, put) => (/^a(sin|cos)_/.test(op)
+        // outside -1..1 these are an error in Entry (the work stops); the accelerator gives NaN and goes on
+        ? [b.ifelse(b.and(b.cmp(x(), 'LESS_OR_EQUAL', 1), b.cmp(x(), 'GREATER_OR_EQUAL', -1)), [put(b.math(x(), op))], [put(b.math(b.math(x(), 'sin'), op))])]
+        : [put(b.math(x(), op))])])
+    .concat([
+        ['len', (x, y, put) => [put(b.strlen(x()))]],
+        ['is-number', (x, y, put) => [put(b.isType(x(), 'number'))]],
+        ['not', (x, y, put) => [put(b.not(x()))]],
+        ['to-text', (x, y, put) => [put(b.B('get_boolean_value', [x()]))]],
+        ['if', (x, y, put) => [b.ifelse(x(), [put(1)], [put(0)])]],
+        // (an index outside the text or the list is an error in Entry, which stops the work; the accelerator goes on)
+        ['charAt', (x, y, put) => [put(b.charAt('abcdefgh', within(x)))]],
+        ['substr', (x, y, put) => [put(b.substr('abcdefgh', within(x), 7))]],
+        ['item', (x, y, put, p) => [put(b.item(p.variables.find((v) => v.name === 'vals').id, within(x)))]],
+    ]);
+dynamic('dyn-mixed', MIXED, ARITH, { booleans: true });
+dynamic('dyn-mixed-logic', MIXED, LOGIC, { booleans: true });
+dynamic('dyn-float', FLOATS, ARITH);
+dynamic('dyn-float-logic', FLOATS, LOGIC);
+dynamic('dyn-int', INTS, ARITH);
+dynamic('dyn-int-logic', INTS, LOGIC);
+dynamic('dyn-mixed-unary', MIXED, UNARY, { booleans: true, single: true, per: 3 });
+dynamic('dyn-float-unary', FLOATS, UNARY, { single: true, per: 3 });
+dynamic('dyn-int-unary', INTS, UNARY, { single: true, per: 3 });
+dynamic('dyn-factorial', [0, 1, 2, 3, 5, 10, 12, 13, 20, 21, 22, 25, 100, 170, 171, '3', '10'], [['factorial', (x, y, put) => [put(b.math(x(), 'factorial'))]]], { single: true });
+
+/* Random numbers of every size, the way a simulation makes them. */
+function randomValues(count, seed) {
+    let state = seed >>> 0;
+    const next = () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const out = [];
+    for (let i = 0; i < count; i++) {
+        const kind = i % 6;
+        const sign = next() < 0.4 ? -1 : 1;
+        let v;
+        if (kind === 0) v = next() * 2 - 1;                                   // -1..1, full mantissa
+        else if (kind === 1) v = Math.round(next() * 2000 - 1000) / 100;      // two decimals
+        else if (kind === 2) v = next() * 720 - 360;                          // an angle
+        else if (kind === 3) v = Math.floor(next() * 100000);                 // an integer
+        else if (kind === 4) v = next() * Math.pow(10, Math.floor(next() * 30) - 15); // any magnitude
+        else v = Math.round(next() * 1e6) / 1e3;                              // three decimals
+        out.push(kind === 3 || kind === 4 ? sign * v : v);
+    }
+    return out;
+}
+const RAND_UNARY = ['square', 'root', 'sin', 'cos', 'tan', 'atan_radian', 'log', 'ln', 'unnatural', 'floor', 'ceil', 'round', 'abs']
+    .map((op) => [op, (x, y, put) => [put(b.math(x(), op))]]);
+dynamic('rand-unary', randomValues(180, 11), RAND_UNARY, { single: true, per: 13 });
+dynamic('rand-arith', randomValues(50, 23), ARITH.filter(([name]) => name !== 'join'), { per: 1 });
+dynamic('rand-compare', randomValues(50, 37), LOGIC.slice(0, 6), { per: 1 });
+
+/* What a variable starts with (Entry reads the file's value its own way), and what a clone's copy holds. */
+cases.push({ name: 'start-values', ticks: 6, make() {
+    const p = new Project('start-values');
+    const out = p.list('out');
+    const STARTS = ['', '0', '0.5', '007', '12', '1.50', '-0', '-0.5', '1e3', '0x10', ' ', 'abc', '5.', '.5', 0, 7, 1.5, '00', '0.0', '-', 'true'];
+    const globals = STARTS.map((v, i) => p.variable('g' + i, v));
+    const body = [];
+    for (const g of globals) body.push(b.push(out, b.getv(g)), b.push(out, b.join(b.getv(g), '|')), b.push(out, b.strlen(b.getv(g))), b.push(out, b.add(b.getv(g), 1)), b.push(out, b.and(b.getv(g), b.cmp(1, 'LESS', 2))));
+    p.object('main', [b.onStart(...body)]);
+    // an object whose variables are copied into a clone after being given other values
+    const cloneOut = p.list('cloneOut');
+    const WRITES = [['', () => b.s('')], ['12', () => b.join('1', '2')], ['-0', () => b.join('-', '0')], ['007', () => b.join('00', '7')], ['0', () => b.join('', '0')],
+        ['0.5', () => b.join('0.', '5')], ['1.50', () => b.join('1.5', '0')], ['abc', () => b.s('abc')], ['false', () => b.cmp(2, 'LESS', 1)], ['true', () => b.cmp(1, 'LESS', 2)],
+        ['1e3', () => b.join('1e', '3')], [' ', () => b.s(' ')], ['3', () => b.add(1, 2)]];
+    const oid = 'obj_cl';
+    const locals = WRITES.map((w, i) => p.variable('c' + i, 'start', oid));
+    const report = (l) => locals.flatMap((v) => [b.push(l, b.getv(v)), b.push(l, b.join(b.getv(v), '|')), b.push(l, b.strlen(b.getv(v))), b.push(l, b.and(b.getv(v), b.cmp(1, 'LESS', 2)))]);
+    const mainOut = p.list('mainOut');
+    p.object('cloner', [
+        b.onStart(...locals.map((v, i) => b.setv(v, WRITES[i][1]())), ...report(mainOut), b.createClone()),
+        b.onClone(...report(cloneOut)),
+    ], undefined, oid);
+    return { project: p.json(), labels: {} };
+} });
+
+/* The text "0" against the number 0 in the slots that read with Boolean(). */
+cases.push({ name: 'text-zero', ticks: 3, make() {
+    const p = new Project('text-zero');
+    const out = p.list('out');
+    const T = () => b.cmp(1, 'LESS', 2);
+    const zeroText = p.variable('zeroText', '0');
+    const zeroNum = p.variable('zeroNum', 0);
+    const copy = p.variable('copy', 5);
+    const calc = p.variable('calc', '0');
+    const zeros = p.list('zeros', ['0', 0, '0', '', 'x']);
+    const filled = p.list('filled', [1]);
+    const pass = p.func('pass', ['v'], ['loc'], (args, locals) => ({ body: [locals[0].set(args[0]())], result: locals[0].get() }));
+    const fromLiteral = p.func('lit', [], ['loc'], (args, locals) => ({ body: [locals[0].set(b.s('0'))], result: locals[0].get() }));
+    const and = (x) => b.and(x, T());
+    const body = [
+        b.push(out, and(b.s('0'))), b.push(out, and(b.n(0))), b.push(out, and(b.s(''))), b.push(out, and(b.s('abc'))), b.push(out, and(b.s('0.0'))),
+        b.push(out, and(b.getv(zeroText))), b.push(out, and(b.getv(zeroNum))),
+        b.setv(copy, b.getv(zeroText)), b.push(out, and(b.getv(copy))),
+        b.setv(copy, b.s('0')), b.push(out, and(b.getv(copy))),
+        b.setv(copy, b.add(0, 0)), b.push(out, and(b.getv(copy))),
+        b.setv(calc, b.mul(b.getv(calc), 1)), b.push(out, and(b.getv(calc))),
+        ...[1, 2, 3, 4, 5].map((i) => b.push(out, and(b.item(zeros, i)))),
+        b.push(filled, b.s('0')), b.push(filled, b.getv(zeroText)), b.push(filled, b.sub(3, 3)), b.put(filled, 1, b.s('0')),
+        ...[1, 2, 3, 4].map((i) => b.push(out, b.or(b.item(filled, i), b.item(filled, i)))),
+        b.push(out, and(pass(b.s('0')))), b.push(out, and(pass(b.n(0)))), b.push(out, and(pass(b.getv(zeroText)))), b.push(out, and(pass(b.sub(1, 1)))),
+        b.push(out, and(fromLiteral())),
+        b.push(out, b.B('get_boolean_value', [b.getv(zeroText)])), b.push(out, b.B('get_boolean_value', [b.s('0')])), b.push(out, b.B('get_boolean_value', [b.getv(zeroNum)])),
+        // the same values where it makes no difference
+        b.push(out, b.add(b.getv(zeroText), 1)), b.push(out, b.join(b.getv(zeroText), 'x')), b.push(out, b.cmp(b.getv(zeroText), 'EQUAL', 0)),
+        b.push(out, b.strlen(b.getv(copy))), b.ifelse(b.getv(zeroText), [b.push(out, 'yes')], [b.push(out, 'no')]), b.push(out, b.not(b.getv(zeroText))),
+        b.chgv(zeroText, 1), b.push(out, b.getv(zeroText)),
+    ];
+    p.object('main', [b.onStart(...body)]);
+    return { project: p.json(), labels: {} };
+} });
+
+cases.push({ name: 'if-values', ticks: 3, make() {
+    const p = new Project('if-values');
+    const out = p.list('out');
+    const labels = [];
+    const body = [];
+    for (const [la, a] of literals()) {
+        labels.push(`if ${la}`);
+        body.push(b.ifelse(a(), [b.push(out, 1)], [b.push(out, 0)]));
+    }
+    for (const [la, a] of literals()) {
+        labels.push(`repeat ${la}`);
+        const c = p.variable(`c${labels.length}`);
+        if (/^-|Infinity|e\+?\d\d|^\d{7,}/.test(la) || Number(JSON.parse(la.startsWith('"') ? la : '0')) < 0) { body.push(b.push(out, 'skip')); continue; }
+        body.push(b.setv(c, 0), b.repeat(a(), [b.chgv(c, 1), b.waitUntil(b.not(b.continueRepeat()))]), b.push(out, b.getv(c)));
+    }
+    p.object('main', [b.onStart(...body)]);
+    return { project: p.json(), labels: { out: labels } };
+} });
+// Minus zero (the result of -3 x 0) is a number of its own: 1 / -0 is -Infinity. Variables hold
+// the operands, so that nothing is worked out while compiling.
+cases.push({ name: 'neg-zero', ticks: 3, make() {
+    const p = new Project('neg-zero');
+    const out = p.list('out');
+    const keep = p.list('keep');
+    const zero = p.variable('zero', 0);
+    const m3 = p.variable('m3', -3);
+    const m2 = p.variable('m2', -2);
+    const five = p.variable('five', 5);
+    const half = p.variable('half', 0.5);
+    const z = p.variable('z', 0);
+    const w = p.variable('w', 0);
+    const g = (v) => b.getv(v);
+    const labels = [];
+    const body = [b.setv(z, b.mul(g(m3), g(zero)))];
+    const probe = (label, value) => {
+        labels.push(label, '1 / (' + label + ')');
+        body.push(b.setv(w, value), b.push(out, g(w)), b.push(out, b.div(1, g(w))));
+    };
+    probe('z = -3 x 0', g(z));
+    probe('0 x -3', b.mul(g(zero), g(m3)));
+    probe('z x 5', b.mul(g(z), g(five)));
+    probe('5 x z', b.mul(g(five), g(z)));
+    probe('z x -2', b.mul(g(z), g(m2)));
+    probe('z x z', b.mul(g(z), g(z)));
+    probe('z x 0.5', b.mul(g(z), g(half)));
+    probe('z + z', b.add(g(z), g(z)));
+    probe('z + 0', b.add(g(z), g(zero)));
+    probe('0 + z', b.add(g(zero), g(z)));
+    probe('z - 0', b.sub(g(z), g(zero)));
+    probe('0 - z', b.sub(g(zero), g(z)));
+    probe('z - z', b.sub(g(z), g(z)));
+    probe('0 - 0', b.sub(g(zero), g(zero)));
+    probe('z / 5', b.div(g(z), g(five)));
+    probe('z / -2', b.div(g(z), g(m2)));
+    probe('0 / -3', b.div(g(zero), g(m3)));
+    probe('5 / z', b.div(g(five), g(z)));
+    probe('-3 / 0', b.div(g(m3), g(zero)));
+    probe('z + 0.5', b.add(g(z), g(half)));
+    probe('0.5 x z', b.mul(g(half), g(z)));
+    probe('0.5 x 0 x -3', b.mul(b.mul(g(half), g(zero)), g(m3)));
+    probe('z mod 5', b.qm(g(z), g(five), 'MOD'));
+    probe('z quotient 5', b.qm(g(z), g(five), 'QUOTIENT'));
+    probe('abs z', b.math(g(z), 'abs'));
+    probe('round z', b.math(g(z), 'round'));
+    probe('floor z', b.math(g(z), 'floor'));
+    probe('root z', b.math(g(z), 'root'));
+    probe('square z', b.math(g(z), 'square'));
+    probe('join z', b.join(g(z), ''));
+    // changed by, and kept in a list
+    labels.push('w = z, += z', '1 / that');
+    body.push(b.setv(w, g(z)), b.chgv(w, g(z)), b.push(out, g(w)), b.push(out, b.div(1, g(w))));
+    labels.push('w = z, += 0', '1 / that');
+    body.push(b.setv(w, g(z)), b.chgv(w, g(zero)), b.push(out, g(w)), b.push(out, b.div(1, g(w))));
+    labels.push('w = 0, += z', '1 / that');
+    body.push(b.setv(w, g(zero)), b.chgv(w, g(z)), b.push(out, g(w)), b.push(out, b.div(1, g(w))));
+    labels.push('z from a list', '1 / that', 'x 5 from a list, 1 / that');
+    body.push(b.push(keep, g(z)), b.push(out, b.item(keep, 1)), b.push(out, b.div(1, b.item(keep, 1))), b.push(out, b.div(1, b.mul(b.item(keep, 1), g(five)))));
+    labels.push('z = 0 ?', 'z < 0 ?', '1 / z < 0 ?');
+    body.push(b.push(out, b.cmp(g(z), 'EQUAL', g(zero))), b.push(out, b.cmp(g(z), 'LESS', g(zero))), b.push(out, b.cmp(b.div(1, g(z)), 'LESS', g(zero))));
+    p.object('main', [b.onStart(...body)]);
+    return { project: p.json(), labels: { out: labels } };
+} });
+
+cases.push({ name: 'change-variable', ticks: 3, make() {
+    const p = new Project('change-variable');
+    const out = p.list('out');
+    const v = p.variable('v');
+    const labels = [];
+    const body = [];
+    const values = [0, 1, -1, 10, 0.1, 0.2, 0.5, 1.5, 0.01, 2.75, 1e21, 0.000001, 1e-7, 33.333, '', 'abc', '10', '010', '1.50', ' 5', '1e3', '3.0', '5.', '0.10', '-0.5', '007'];
+    for (const cur of values) for (const d of values) {
+        labels.push(`${JSON.stringify(cur)} += ${JSON.stringify(d)}`);
+        body.push(b.setv(v, cur), b.chgv(v, d), b.push(out, b.getv(v)));
+        labels.push(`${JSON.stringify(cur)} += ${JSON.stringify(d)} twice`);
+        body.push(b.chgv(v, d), b.push(out, b.getv(v)));
+        labels.push(`${JSON.stringify(cur)} += ${JSON.stringify(d)} then *2`);
+        body.push(b.push(out, b.mul(b.getv(v), 2)));
+    }
+    for (const step of [0.1, 0.01, 0.25, 1.1, 0.3, 1e-7]) {
+        labels.push(`accumulate ${step}`);
+        body.push(b.setv(v, 0), b.repeat(25, [b.chgv(v, step), b.waitUntil(b.not(b.continueRepeat()))]), b.push(out, b.getv(v)));
+        labels.push(`accumulate ${step} sum`);
+        body.push(b.push(out, b.add(b.getv(v), 1)));
+    }
+    p.object('main', [b.onStart(...body)]);
+    return { project: p.json(), labels: { out: labels } };
+} });
+cases.push({ name: 'lists', ticks: 3, make() {
+    const p = new Project('lists');
+    const out = p.list('out');
+    const L = p.list('L', [5, '7', 'abc', 1.5, '010', 0]);
+    const labels = [];
+    const body = [];
+    const put = (label, v) => { labels.push(label); body.push(b.push(out, v)); };
+    const dump = (label) => { put(`${label}: len`, b.len(L)); for (let i = 1; i <= 9; i++) put(`${label}: [${i}]`, b.ifelse ? b.join('', b.join('', '')) : 0); };
+    void dump;
+    const all = (label) => { put(`${label} len`, b.len(L)); };
+    for (const i of [1, 2, 6, '3', '1']) put(`item ${JSON.stringify(i)}`, b.item(L, i));
+    for (const x of [5, '5', 7, '7', 'abc', 1.5, '1.5', '1.50', 10, '010', 0, '0', '', 'ABC']) put(`has ${JSON.stringify(x)}`, b.has(L, x));
+    body.push(b.insert(L, 1, 'first')); all('insert 1');
+    body.push(b.insert(L, 8, 'last')); all('insert len+1');
+    body.push(b.insert(L, '3', 'third')); all('insert "3"');
+    body.push(b.remove(L, 2)); all('remove 2');
+    body.push(b.remove(L, '1')); all('remove "1"');
+    body.push(b.put(L, 2, 'changed')); all('put 2');
+    body.push(b.put(L, '3', 99)); all('put "3"');
+    body.push(b.push(L, b.add(1, 2)));
+    for (let i = 1; i <= 8; i++) put(`final [${i}]`, b.item(L, i));
+    put('item of sum', b.item(L, b.add(1, 1)));
+    put('item x 2', b.mul(b.item(L, 3), 2));
+    p.object('main', [b.onStart(...body)]);
+    return { project: p.json(), labels: { out: labels } };
+} });
+
+/* scheduler: object "clock" counts frames; the tests record the frame number at their milestones */
+function timing(name, ticks, build) {
+    cases.push({ name, ticks, make() {
+        const p = new Project(name);
+        const tick = p.variable('tick');
+        p.object('clock', [b.onStart(b.forever([b.chgv(tick, 1)]))]);
+        const stacks = [];
+        const api = {
+            p, tick,
+            list: (nm) => p.list(nm),
+            mark: (l) => b.push(l, b.getv(tick)),
+            script: (...body) => stacks.push(b.onStart(...body)),
+            stack: (st) => stacks.push(st),
+        };
+        const extra = build(api) ?? {};
+        p.object('main', stacks, extra.entity);
+        for (const o of extra.objects ?? []) p.object(o.name, o.stacks);
+        return { project: p.json(), labels: {} };
+    } });
+}
+const trick = () => b.waitUntil(b.not(b.continueRepeat()));
+
+timing('loops', 40, ({ list, mark, script, p }) => {
+    let r = list('repeat3');
+    script(mark(r), b.repeat(3, [mark(r)]), mark(r));
+    r = list('nested');
+    script(b.repeat(2, [b.repeat(2, [mark(r)]), mark(r)]), mark(r));
+    r = list('empty-if');
+    script(mark(r), b.iff(b.T(), []), mark(r), b.iff(b.F(), []), mark(r), b.ifelse(b.T(), [], [mark(r)]), mark(r),
+        b.ifelse(b.F(), [mark(r)], []), mark(r), b.ifelse(b.F(), [], [mark(r)]), mark(r));
+    r = list('waits');
+    script(mark(r), b.waitUntil(b.T()), mark(r), b.waitSec(0), mark(r), b.waitUntil(b.cmp(1, 'EQUAL', 1)), mark(r));
+    r = list('empty-loops');
+    script(mark(r), b.repeat(3, []), mark(r), b.repeat(0, [mark(r)]), mark(r), b.until(b.T(), [mark(r)]), mark(r), b.whileTrue(b.F(), []), mark(r));
+    r = list('while');
+    const c = p.variable('c');
+    script(b.until(b.cmp(b.getv(c), 'GREATER_OR_EQUAL', 3), [b.chgv(c, 1), mark(r)]), mark(r),
+        b.whileTrue(b.cmp(b.getv(c), 'LESS', 5), [b.chgv(c, 1), mark(r)]), mark(r));
+    r = list('fraction-count');
+    script(b.repeat(2.7, [mark(r)]), mark(r), b.repeat('2', [mark(r)]), mark(r), b.repeat(0.9, [mark(r)]), mark(r));
+    r = list('stop-continue');
+    script(b.repeat(3, [mark(r), b.continueRepeat(), mark(r)]), mark(r), b.repeat(3, [mark(r), b.stopRepeat(), mark(r)]), mark(r),
+        b.forever([mark(r), b.iff(b.cmp(b.len(r), 'GREATER', 8), [b.stopRepeat()])]), mark(r));
+    r = list('if-in-loop');
+    script(b.repeat(3, [b.iff(b.T(), [mark(r)])]), mark(r), b.repeat(2, [b.iff(b.F(), [mark(r)])]), mark(r),
+        b.repeat(2, [b.ifelse(b.T(), [mark(r)], [])]), mark(r), b.repeat(2, [b.ifelse(b.T(), [], [mark(r)])]), mark(r));
+});
+
+timing('tricks', 60, ({ list, mark, script, p }) => {
+    let r = list('not-continue');
+    script(b.repeat(3, [mark(r), trick()]), mark(r));
+    r = list('not-stop');
+    script(b.repeat(3, [mark(r), b.waitUntil(b.not(b.stopRepeat()))]), mark(r));
+    r = list('bare-continue');
+    script(b.repeat(3, [mark(r), b.waitUntil(b.continueRepeat())]), mark(r));
+    r = list('bare-stop');
+    script(b.repeat(3, [mark(r), b.waitUntil(b.stopRepeat())]), mark(r));
+    r = list('trick-then-more');
+    script(b.repeat(3, [mark(r), trick(), mark(r)]), mark(r));
+    r = list('trick-in-if');
+    script(b.repeat(3, [mark(r), b.iff(b.T(), [trick()]), mark(r)]), mark(r));
+    r = list('if-condition-continue');
+    script(b.repeat(3, [mark(r), b.iff(b.continueRepeat(), [mark(r)]), mark(r)]), mark(r));
+    r = list('if-condition-stop');
+    script(b.repeat(3, [mark(r), b.iff(b.stopRepeat(), [mark(r)]), mark(r)]), mark(r));
+    r = list('set-continue');
+    const x = p.variable('x', 'unset');
+    script(b.repeat(3, [mark(r), b.setv(x, b.continueRepeat()), mark(r)]), mark(r), b.push(r, b.getv(x)));
+    r = list('set-stop');
+    const y = p.variable('y', 'unset');
+    script(b.repeat(3, [mark(r), b.setv(y, b.stopRepeat()), mark(r)]), mark(r), b.push(r, b.getv(y)));
+    r = list('nested-trick');
+    script(b.repeat(2, [b.repeat(3, [mark(r), trick()]), mark(r)]), mark(r));
+    r = list('forever-trick');
+    const k = p.variable('k');
+    script(b.forever([b.chgv(k, 1), b.iff(b.cmp(b.getv(k), 'GREATER', 5), [b.stopRepeat()]), trick()]), mark(r), b.push(r, b.getv(k)));
+    r = list('trick-outside-loop');
+    script(mark(r), trick(), mark(r));
+    r = list('stop-trick-outside-loop');
+    script(mark(r), b.waitUntil(b.not(b.stopRepeat())), mark(r));
+    r = list('while-trick');
+    const w = p.variable('w');
+    script(b.whileTrue(b.cmp(b.getv(w), 'LESS', 4), [b.chgv(w, 1), trick()]), mark(r), b.until(b.cmp(b.getv(w), 'GREATER', 7), [b.chgv(w, 1), trick()]), mark(r));
+    r = list('wait-sec-trick');
+    script(b.repeat(3, [mark(r), b.waitSec(b.continueRepeat())]), mark(r));
+    r = list('math-trick');
+    const z = p.variable('z', 'unset');
+    script(b.repeat(3, [mark(r), b.setv(z, b.add(b.continueRepeat(), 10)), mark(r)]), mark(r), b.push(r, b.getv(z)));
+});
+
+timing('functions', 60, ({ list, mark, script, p, tick }) => {
+    let r = list('empty-fn');
+    const empty = p.func('empty', [], [], () => ({ body: [] }));
+    script(mark(r), empty(), mark(r), empty(), mark(r));
+    r = list('plain-fn');
+    const r1 = r;
+    const plain = p.func('plain', ['a'], [], (a) => ({ body: [b.push(r1, a[0]()), b.push(r1, b.getv(tick))] }));
+    script(mark(r), plain(7), mark(r), plain('x'), mark(r));
+    r = list('loop-fn');
+    const r2 = r;
+    const loop = p.func('loop', ['a'], [], (a) => ({ body: [b.repeat(a[0](), [b.push(r2, b.getv(tick))])] }));
+    script(mark(r), loop(2), mark(r), loop(0), mark(r));
+    r = list('fast-loop-fn');
+    const r3 = r;
+    const fast = p.func('fast', ['a'], ['i'], (a, l) => ({ body: [l[0].set(0), b.repeat(a[0](), [l[0].set(b.add(l[0].get(), 2)), trick()]), b.push(r3, l[0].get())] }));
+    script(mark(r), fast(5), mark(r), fast(100), mark(r));
+    r = list('value-fn');
+    const twice = p.func('twice', ['a'], [], (a) => ({ body: [], result: b.mul(a[0](), 2) }));
+    script(mark(r), b.push(r, twice(21)), b.push(r, twice(twice(1.5))), b.push(r, b.add(twice(1), twice('3'))));
+    r = list('value-fn-loop');
+    const r4 = r;
+    const slow = p.func('slow', ['a'], ['s'], (a, l) => ({ body: [l[0].set(0), b.repeat(a[0](), [l[0].set(b.add(l[0].get(), 1)), b.push(r4, 'round')])], result: l[0].get() }));
+    script(mark(r), b.push(r, slow(2)));
+    r = list('recursion');
+    const r5 = r;
+    const fact = p.func('fact', ['a'], [], (a, l, self) => ({ body: [], result: 0 }));
+    void fact;
+    const down = p.func('down', ['a'], [], (a, l, self) => ({ body: [b.push(r5, a[0]()), b.iff(b.cmp(a[0](), 'GREATER', 0), [self(b.sub(a[0](), 1))]), b.push(r5, b.getv(tick))] }));
+    script(mark(r), down(3), mark(r));
+    r = list('stop-in-fn');
+    const r6 = r;
+    const stopper = p.func('stopper', [], [], () => ({ body: [b.push(r6, 'in'), b.stopObject('thisThread'), b.push(r6, 'after stop')] }));
+    script(mark(r), stopper(), b.push(r, 'caller goes on'), mark(r));
+    r = list('stop-in-value-fn');
+    const r7 = r;
+    const vstop = p.func('vstop', [], [], () => ({ body: [b.push(r7, 'in'), b.stopObject('thisThread'), b.push(r7, 'after stop')], result: 'returned' }));
+    script(mark(r), b.push(r, vstop()), mark(r));
+    r = list('count-reread');
+    const r8 = r;
+    const three = p.func('three', [], [], () => ({ body: [b.push(r8, 'called')], result: 3 }));
+    script(b.repeat(three(), [mark(r)]), mark(r));
+    r = list('fn-trick');
+    const r9 = r;
+    const tr = p.func('tr', [], [], () => ({ body: [b.push(r9, 'f'), trick(), b.push(r9, 'after trick')] }));
+    script(b.repeat(3, [mark(r), tr(), mark(r)]), mark(r));
+    r = list('local-reset');
+    const r10 = r;
+    const loc = p.func('loc', [], ['q'], (a, l) => ({ body: [b.push(r10, l[0].get()), l[0].set(b.add(l[0].get(), 5)), b.push(r10, l[0].get())] }));
+    script(loc(), loc());
+});
+
+timing('tricks-outside-loops', 30, ({ list, mark, script, p }) => {
+    let r = list('trick-in-if');
+    script(mark(r), b.iff(b.T(), [mark(r), trick(), mark(r)]), mark(r), b.waitSec(0), mark(r));
+    r = list('stop-in-if');
+    script(mark(r), b.iff(b.T(), [mark(r), b.stopRepeat(), mark(r)]), mark(r), b.waitSec(0), mark(r));
+    r = list('continue-in-if');
+    script(mark(r), b.iff(b.T(), [mark(r), b.continueRepeat(), mark(r)]), mark(r), b.waitSec(0), mark(r));
+    r = list('trick-in-two-ifs');
+    script(mark(r), b.iff(b.T(), [b.iff(b.T(), [mark(r), trick(), mark(r)]), b.push(r, 'inner done')]), mark(r));
+    r = list('stop-in-two-ifs');
+    script(mark(r), b.iff(b.T(), [b.ifelse(b.F(), [], [mark(r), b.stopRepeat(), mark(r)]), b.push(r, 'inner done')]), mark(r));
+    r = list('stop-top-level');
+    script(mark(r), b.stopRepeat(), mark(r), b.waitSec(0), mark(r));
+    r = list('continue-top-level');
+    script(mark(r), b.continueRepeat(), mark(r), b.waitSec(0), mark(r));
+    r = list('set-top-level');
+    const x = p.variable('x1', 'unset');
+    script(mark(r), b.setv(x, b.continueRepeat()), mark(r), b.push(r, b.getv(x)));
+    r = list('set-in-if');
+    const y = p.variable('y1', 'unset');
+    script(mark(r), b.iff(b.T(), [mark(r), b.setv(y, b.continueRepeat()), mark(r)]), mark(r), b.push(r, b.getv(y)));
+    r = list('if-condition-top-level');
+    script(mark(r), b.iff(b.continueRepeat(), [mark(r)]), mark(r), b.iff(b.not(b.stopRepeat()), [mark(r)]), mark(r));
+    r = list('if-condition-in-if');
+    script(mark(r), b.iff(b.T(), [mark(r), b.iff(b.continueRepeat(), [mark(r), b.push(r, 'body')]), b.push(r, 'rest')]), mark(r), b.waitSec(0), mark(r));
+    r = list('wait-sec-in-if');
+    script(mark(r), b.iff(b.T(), [mark(r), b.waitSec(b.stopRepeat()), mark(r)]), mark(r));
+});
+
+timing('tricks-in-loops', 60, ({ list, mark, script, p }) => {
+    let r = list('ifelse-condition');
+    script(b.repeat(3, [mark(r), b.ifelse(b.continueRepeat(), [b.push(r, 'yes')], [b.push(r, 'no')]), mark(r)]), mark(r));
+    r = list('ifelse-condition-not');
+    script(b.repeat(3, [mark(r), b.ifelse(b.not(b.continueRepeat()), [b.push(r, 'yes')], [b.push(r, 'no')]), mark(r)]), mark(r));
+    r = list('if-condition-not');
+    script(b.repeat(3, [mark(r), b.iff(b.not(b.continueRepeat()), [b.push(r, 'yes')]), mark(r)]), mark(r));
+    r = list('if-condition-empty');
+    script(b.repeat(3, [mark(r), b.iff(b.continueRepeat(), []), mark(r)]), mark(r));
+    r = list('repeat-count');
+    script(b.repeat(3, [mark(r), b.repeat(b.continueRepeat(), [b.push(r, 'in')]), mark(r)]), mark(r));
+    r = list('while-condition');
+    script(b.repeat(3, [mark(r), b.whileTrue(b.stopRepeat(), [b.push(r, 'in')]), mark(r)]), mark(r));
+    r = list('until-condition');
+    script(b.repeat(3, [mark(r), b.until(b.stopRepeat(), [b.push(r, 'in')]), mark(r)]), mark(r));
+    r = list('trick-in-if-in-loop');
+    script(b.repeat(3, [mark(r), b.iff(b.T(), [b.iff(b.T(), [trick()]), b.push(r, 'x')]), mark(r)]), mark(r));
+    r = list('stop-in-if-in-loop');
+    script(b.repeat(3, [mark(r), b.iff(b.T(), [b.stopRepeat()]), mark(r)]), mark(r));
+    r = list('continue-in-if-in-loop');
+    script(b.repeat(3, [mark(r), b.iff(b.T(), [b.continueRepeat()]), mark(r)]), mark(r));
+    r = list('trick-in-child-of-loop');
+    script(b.repeat(3, [mark(r), b.iff(b.continueRepeat(), [b.push(r, 'a'), trick(), b.push(r, 'b')]), mark(r)]), mark(r));
+    r = list('stop-in-child-of-loop');
+    script(b.repeat(3, [mark(r), b.iff(b.continueRepeat(), [b.push(r, 'a'), b.stopRepeat(), b.push(r, 'b')]), mark(r)]), mark(r));
+    r = list('inner-loop-in-child');
+    script(b.repeat(2, [mark(r), b.iff(b.continueRepeat(), [b.repeat(2, [mark(r)]), b.push(r, 'after inner')]), mark(r)]), mark(r));
+    r = list('two-loops');
+    script(b.repeat(2, [b.repeat(2, [mark(r), b.iff(b.stopRepeat(), [b.push(r, 'in')]), mark(r)]), b.push(r, 'outer')]), mark(r));
+    r = list('count-reread-trick');
+    const c = p.variable('c1', 0);
+    const three = p.func('three2', [], [], () => ({ body: [b.chgv(c, 1)], result: 3 }));
+    script(b.repeat(three(), [mark(r), trick()]), mark(r), b.push(r, b.getv(c)));
+    r = list('math-in-loop');
+    const z = p.variable('z1', 'unset');
+    script(b.repeat(3, [mark(r), b.setv(z, b.join(b.stopRepeat(), b.continueRepeat())), mark(r)]), mark(r), b.push(r, b.getv(z)));
+});
+
+timing('tricks-in-functions', 60, ({ list, mark, script, p, tick }) => {
+    let r = list('fn-stop');
+    const r1 = r;
+    const f1 = p.func('f1', [], [], () => ({ body: [b.push(r1, 'f'), b.stopRepeat(), b.push(r1, 'after')] }));
+    script(b.repeat(2, [mark(r), f1(), mark(r)]), mark(r));
+    r = list('fn-continue');
+    const r2 = r;
+    const f2 = p.func('f2', [], [], () => ({ body: [b.push(r2, 'f'), b.continueRepeat(), b.push(r2, 'after')] }));
+    script(b.repeat(2, [mark(r), f2(), mark(r)]), mark(r));
+    r = list('fn-if-trick');
+    const r3 = r;
+    const f3 = p.func('f3', [], [], () => ({ body: [b.iff(b.T(), [b.push(r3, 'f'), trick(), b.push(r3, 'in if')]), b.push(r3, 'after')] }));
+    script(b.repeat(2, [mark(r), f3(), mark(r)]), mark(r));
+    r = list('fn-if-condition');
+    const r4 = r;
+    const f4 = p.func('f4', [], [], () => ({ body: [b.iff(b.continueRepeat(), [b.push(r4, 'body')]), b.push(r4, 'after')] }));
+    script(b.repeat(2, [mark(r), f4(), mark(r)]), mark(r));
+    r = list('fn-loop-trick-then-more');
+    const r5 = r;
+    const f5 = p.func('f5', [], [], () => ({ body: [b.repeat(3, [b.push(r5, 'i'), trick()]), b.push(r5, 'after'), trick(), b.push(r5, 'never')] }));
+    script(mark(r), f5(), mark(r));
+    r = list('call-with-flow-argument');
+    const r6 = r;
+    const f6 = p.func('f6', ['a'], [], (a) => ({ body: [b.push(r6, a[0]())] }));
+    script(b.repeat(3, [mark(r), f6(b.continueRepeat()), mark(r)]), mark(r));
+    r = list('waiting-call-with-flow-argument');
+    const r7 = r;
+    const f7 = p.func('f7', ['a'], [], (a) => ({ body: [b.push(r7, a[0]()), b.repeat(2, [b.push(r7, b.getv(tick))]), b.push(r7, 'end')] }));
+    script(b.repeat(3, [mark(r), f7(b.stopRepeat()), mark(r)]), mark(r));
+    r = list('fn-set-flow');
+    const r8 = r;
+    const q = p.variable('q1', 'unset');
+    const f8 = p.func('f8', [], [], () => ({ body: [b.push(r8, 'f'), b.setv(q, b.continueRepeat()), b.push(r8, 'after')] }));
+    script(mark(r), f8(), mark(r), b.push(r, b.getv(q)));
+    r = list('value-fn-trick');
+    const r9 = r;
+    const f9 = p.func('f9', [], ['i'], (a, l) => ({ body: [l[0].set(0), b.repeat(5, [l[0].set(b.add(l[0].get(), 1)), trick()]), b.push(r9, 'counted')], result: l[0].get() }));
+    script(mark(r), b.push(r, f9()), mark(r));
+});
+
+timing('other-threads', 30, ({ list, mark, script, p, tick }) => {
+    // "stop the other scripts of this object" takes them out of the list Entry is walking
+    const q = list('q');
+    const r = list('r');
+    const say = (name) => b.push(q, b.join(name, b.getv(tick)));
+    script(b.repeat(6, [say('a')]));
+    script(b.repeat(1, [say('b')]));
+    script(b.repeat(2, []), mark(r), b.stopObject('otherThread'), mark(r), b.repeat(3, [mark(r)]));
+    script(b.repeat(6, [say('c')]));
+    script(b.repeat(6, [say('d')]));
+    return { objects: [{ name: 'other', stacks: [
+        b.onStart(b.repeat(6, [say('o1-')])),
+        b.onStart(b.repeat(1, [])),
+        b.onStart(b.repeat(1, [])),
+        b.onStart(b.repeat(3, []), b.stopObject('otherThread'), b.repeat(2, [say('o-stopper')])),
+        b.onStart(b.repeat(6, [say('o2-')])),
+    ] }] };
+});
+
+timing('messages-clones', 60, ({ list, mark, script, stack, p, tick }) => {
+    const m1 = p.message('m1');
+    const m2 = p.message('m2');
+    const m3 = p.message('m3');
+    let r = list('cast');
+    const got = list('got');
+    script(mark(r), b.cast(m1), mark(r), b.waitSec(0), mark(r), b.cast(m1), b.cast(m1), mark(r));
+    stack(b.onMessage(m1, b.push(got, b.getv(tick)), b.repeat(2, [b.push(got, b.getv(tick))])));
+    r = list('cast-wait');
+    const got2 = list('got2');
+    script(mark(r), b.castWait(m2), mark(r), b.castWait(m3), mark(r));
+    stack(b.onMessage(m2, b.push(got2, b.getv(tick)), b.repeat(3, [b.push(got2, b.getv(tick))])));
+    stack(b.onMessage(m2, b.push(got2, 'second')));
+    stack(b.onMessage(m3, b.push(got2, 'instant')));
+    r = list('clone');
+    const born = list('born');
+    const cv = p.variable('cv');
+    script(b.waitSec(0), mark(r), b.createClone('self'), mark(r), b.createClone('self'), mark(r), b.repeat(4, []), mark(r));
+    stack(b.onClone(b.chgv(cv, 1), b.push(born, b.getv(tick)), b.repeat(2, [b.push(born, b.getv(cv))]), b.deleteClone(), b.push(born, 'after delete')));
+    r = list('other-thread');
+    const ot = list('ot');
+    script(b.repeat(6, [b.push(ot, 'a')]));
+    script(b.repeat(2, []), b.stopObject('otherThread'), mark(r), b.repeat(2, [mark(r)]));
+});
+
+timing('stop-this-object', 20, ({ list, mark, script }) => {
+    const r = list('r');
+    const q = list('q');
+    script(b.repeat(10, [b.push(q, 'a')]));
+    script(b.repeat(2, []), mark(r), b.stopObject('thisObject'), mark(r));
+    script(b.repeat(10, [b.push(q, 'b')]));
+    return { objects: [{ name: 'other', stacks: [b.onStart(b.repeat(5, [b.push(q, 'other')]))] }] };
+});
+timing('stop-all', 20, ({ list, mark, script }) => {
+    const r = list('r');
+    const q = list('q');
+    script(b.repeat(10, [b.push(q, 'a')]));
+    script(b.repeat(2, []), mark(r), b.stopObject('all'), mark(r));
+    return { objects: [{ name: 'other', stacks: [b.onStart(b.repeat(5, [b.push(q, 'other')]))] }] };
+});
+timing('stop-this-only', 20, ({ list, mark, script }) => {
+    const r = list('r');
+    const q = list('q');
+    script(b.repeat(10, [b.push(q, 'a')]));
+    script(b.repeat(2, []), mark(r), b.stopObject('thisOnly'), mark(r));
+    script(b.repeat(10, [b.push(q, 'b')]));
+});
+
+timing('motion', 30, ({ list, script, p }) => {
+    const r = list('pos');
+    const B = b.B;
+    const where = () => [b.push(r, B('coordinate_object', [null, 'self', null, 'x'])), b.push(r, B('coordinate_object', [null, 'self', null, 'y'])),
+        b.push(r, B('coordinate_object', [null, 'self', null, 'rotation'])), b.push(r, B('coordinate_object', [null, 'self', null, 'direction']))];
+    script(
+        B('locate_xy', [n(10), n(20), null]), ...where(),
+        B('move_x', [n(0.1), null]), B('move_x', [n(0.2), null]), B('move_y', [n(-33.3), null]), ...where(),
+        B('rotate_relative', [n(30), null]), B('move_direction', [n(10), null]), ...where(),
+        B('direction_relative', [n(45), null]), B('move_direction', [n(7.5), null]), ...where(),
+        B('rotate_absolute', [n(-90), null]), B('direction_absolute', [n(400), null]), ...where(),
+        B('locate_x', [n(-240), null]), B('locate_y', [n(135), null]), B('move_direction', [n(3), null]), ...where(),
+        B('move_xy_time', [n(0.05), n(30), n(-30), null]), ...where(),
+        B('locate_xy_time', [n(0.05), n(1), n(2), null]), ...where(),
+        B('rotate_by_time', [n(0.05), n(90), null]), ...where(),
+        B('direction_relative_duration', [n(0.05), n(90), null]), ...where(),
+        B('move_xy_time', [n(0), n(5), n(5), null]), ...where(),
+    );
+    void p;
+});
+
+/* ---------------------------------------------------------------------------- running --- */
+
+const str = (v) => (v && typeof v === 'object' ? ('n' in v ? v.n : 's' in v ? v.s : v.o) : String(v));
+
+const real = await openRealEntry({ headed: args.includes('--headed') });
+const mineBrowser = args.includes('--node') ? null : await openMine(real.context);
+let failed = 0;
+let total = 0;
+for (const c of cases) {
+    if (only && !only.includes(c.name) && !only.includes(c.group)) continue;
+    if (from && cases.findIndex((x) => x.name === from) > cases.indexOf(c)) continue;
+    const { project, labels } = c.make();
+    let want;
+    try { want = await real.run(JSON.parse(JSON.stringify(project)), c.ticks, { raf: /functions/.test(c.name) }); } catch (err) { console.log(`ERROR ${c.name} (entry): ${String(err).slice(0, 300)}`); failed++; continue; }
+    const got = mineBrowser ? await mineBrowser.run(project, c.ticks) : runInNode(project, c.ticks);
+    const diffs = [];
+    let checked = 0;
+    for (const [name, value] of Object.entries(want.vars)) {
+        checked++;
+        if (String(got.vars[name]) !== str(value)) diffs.push(`var ${name}: mine ${JSON.stringify(got.vars[name])}  entry ${JSON.stringify(str(value))}`);
+    }
+    for (const [name, items] of Object.entries(want.lists)) {
+        const mine = got.lists[name] ?? [];
+        const count = Math.max(items.length, mine.length);
+        if (items.length < mine.length && labels[name]) {
+            // Entry left some out (a block that failed is skipped): say which, lining the two up as far as they agree
+            const skipped = [];
+            let k = 0;
+            for (let i = 0; i < mine.length; i++) {
+                if (k < items.length && String(mine[i]) === str(items[k])) k++;
+                else skipped.push(`${labels[name][i]} (mine ${JSON.stringify(mine[i])})`);
+            }
+            diffs.push(`list ${name}: entry has ${items.length} of ${mine.length}; not in entry: ${skipped.slice(0, 60).join(' ; ')}`);
+        } else if (items.length !== mine.length) diffs.push(`list ${name}: length mine ${mine.length}  entry ${items.length}  | mine [${mine.slice(0, 40).join(',')}] entry [${items.slice(0, 40).map(str).join(',')}]`);
+        else for (let i = 0; i < count; i++) {
+            checked++;
+            if (values) console.log(`   ${name} ${labels[name]?.[i] ?? '#' + (i + 1)}: ${JSON.stringify(mine[i])}  entry ${JSON.stringify(str(items[i]))}`);
+            if (String(mine[i]) !== str(items[i])) {
+                const label = labels[name]?.[i] ?? `#${i + 1}`;
+                diffs.push(`${name} ${label}: mine ${JSON.stringify(mine[i])}  entry ${JSON.stringify(str(items[i]))}${labels[name] ? '' : ` | mine [${mine.join(',')}] entry [${items.map(str).join(',')}]`}`);
+            }
+        }
+    }
+    want.objects.forEach((o, i) => {
+        const m = got.objects[i];
+        for (const k of ['x', 'y', 'rotation', 'direction', 'scaleX', 'scaleY', 'visible', 'clones']) {
+            checked++;
+            if (String(m[k]) !== String(o[k])) diffs.push(`object ${o.name}.${k}: mine ${m[k]}  entry ${o[k]}`);
+        }
+    });
+    total += checked;
+    const notes = [];
+    if (want.errors.length) notes.push(`entry errors: ${want.errors.slice(0, 2).join(' / ')}`);
+    if (got.errors.length) notes.push(`mine errors: ${got.errors[0]}`);
+    if (want.state !== 'run') notes.push(`entry state ${want.state} after ${want.ticks} ticks`);
+    if (diffs.length) failed++;
+    console.log(`${diffs.length ? 'DIFF' : 'same'} ${c.name}: ${checked} values, ${diffs.length} differ${notes.length ? ' | ' + notes.join(' | ') : ''}`);
+    for (const d of diffs.slice(0, show ? 400 : 12)) console.log('   ' + d.slice(0, show ? 3000 : 400));
+}
+await real.close();
+console.log(`${total} values compared, ${failed} case(s) differ`);
+process.exit(failed ? 1 : 0);
