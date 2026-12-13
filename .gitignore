@@ -94,3 +94,6 @@ _work/fluid/test/shots/
 _work/fluid/test/*.png
 _work/fluid/test/*.ent
 _work/fluid/test/bench_src.js
+
+# 변수·리스트 정렬 확장 시험의 스크린샷
+_work/varsort/shots/
