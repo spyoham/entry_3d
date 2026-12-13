@@ -1,0 +1,5 @@
+[ { "wait": 3000 }, { "vars": ["scene", "res3", "clkN", "clkSeen", "clkX", "clkY", "mLX", "mLY", "tab", "running"] },
+  { "click": [-65, 123] }, { "wait": 1500 }, { "vars": ["scene", "res3", "clkN", "clkSeen", "clkX", "clkY", "mLX", "mLY", "tab", "running"] },
+  { "click": [-65, 123], "hold": 400 }, { "wait": 1500 }, { "vars": ["scene", "res3", "clkN", "clkSeen", "clkX", "clkY", "mLX", "mLY", "tab", "running"] },
+  { "key": "Space" }, { "wait": 1000 }, { "vars": ["running", "kEv", "kEvN", "kEvSeen", "stepN"] },
+  { "key": "Space", "hold": 300 }, { "wait": 1000 }, { "vars": ["running", "kEv", "kEvN", "kEvSeen", "stepN"] }, { "shot": "shots/c5.png" } ]

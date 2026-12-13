@@ -15,7 +15,7 @@ let $TESSVM = 0;
 let dim = 2, res2 = 3, res3 = 2;
 let gW = 0, gH = 0, gD = 0, gS = 0, gR = 0, gT = 0, gN = 0, gKZ = 0;
 let RW2 = [64, 96, 128, 160], RH2 = [40, 60, 80, 100];
-let RW3 = [18, 24, 30, 36], RH3 = [12, 16, 20, 24];
+let RW3 = [18, 24, 30, 36], RH3 = [12, 16, 20, 24], RD3 = [12, 16, 20, 24];
 // speeds: now, the half step of the advection, the next
 let U = [], V = [], W = [], UH = [], VH = [], WH = [], UN = [], VN = [], WN = [];
 // smoke in three colours, likewise; DS their sum
@@ -38,6 +38,14 @@ let wind = 0, buoy = 0, visc = 0, fade = 0, iters = 30, advMode = 2, bnd = 0, li
 // (the tank is 960 wide), turn, heading, strength, colour, speed while it is dragged
 let OT = [], OX = [], OY = [], OZ = [], OA = [], OB = [], OC = [], ORO = [], OQ = [], OP = [], OK = [], OVX = [], OVY = [], OVZ = [];
 let sel = 0, dirty = 1;
+// The wind-tunnel test build (CAR = 1) has a car made at build time (car.mjs): carOn is
+// which one stands in the tunnel (0 none, 1 facing the wind, 2 turned in it). CARG are the
+// build's grids (cells along, up, across, for each resolution), CARC the solid cells of
+// every car on every grid, each a cell's item * 256 + its shade, and CARO[v] where those of
+// variant v = (carOn - 1) * 4 + res3 begin. build.mjs puts the lists in place of the next
+// line; without CAR they stay empty.
+let carOn = 0;
+let CARG = [], CARO = [], CARC = [];
 // by setting: how much smoke fades a step (of 4096); passes of stickiness and how much each
 // moves a speed toward its neighbours' mean (of 4096; more than a quarter in 2D or a sixth
 // in 3D a pass would not hold)
@@ -57,7 +65,7 @@ function allocAll() {
 // the sizes of the grid for the dimension and resolution chosen
 function setGrid() {
   if (dim == 2) { gW = RW2[res2]; gH = RH2[res2]; gD = 1; }
-  else { gW = RW3[res3]; gH = RH3[res3]; gD = RH3[res3]; }
+  else { gW = RW3[res3]; gH = RH3[res3]; gD = RD3[res3]; }
   gS = gW + 2; gR = gH + 2;
   if (dim == 2) { gT = 0; gKZ = 0; gN = gS * gR; }
   else { gT = gS * gR; gKZ = gD + 1; gN = gT * (gD + 2); }
@@ -170,6 +178,16 @@ function voxObj(o) {
       }
       j = j + 1;
     }
+    k = k + 1;
+  }
+}
+
+// the car of the test build into the cells
+function voxCar() {
+  let v = (carOn - 1) * 4 + res3, k = CARO[v], n = CARO[v + 1], e = 0, c = 0;
+  while (k < n) {
+    e = CARC[k]; c = idiv(e, 256);
+    T[c] = 1; SH[c] = e - c * 256;
     k = k + 1;
   }
 }
@@ -411,6 +429,7 @@ function dyeSolid() {
 function rebuild() {
   let o = 1;
   setTypes();
+  if (dim == 3 && carOn > 0) { voxCar(); }
   while (o <= OT.length) {
     if (OT[o] < 3) { voxObj(o); }
     o = o + 1;

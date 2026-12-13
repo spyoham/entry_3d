@@ -23,6 +23,22 @@ let BGR = [180, 482, 353, 273], BGG = [230, 610, 466, 369], BGB = [360, 900, 707
 let SHR = [], SHG = [], SHB = [], KD = [500, 900, 1500, 2400, 3600], HV = [480, 320, 320], EV = [0, 0, 0], VA = [0, 0, 0];
 let EDGC = '#56627c', EDGB = '#333c50';
 
+// sixteen shades of a material: from its colour in shadow to its colour in the light, the
+// last four on toward the glint on it
+function ramp(r0, g0, b0, r1, g1, b1, r2, g2, b2) {
+  let k = 0, f = 0;
+  while (k < 16) {
+    if (k <= 11) {
+      f = k / 11;
+      SHR.push(Math.round(r0 + (r1 - r0) * f)); SHG.push(Math.round(g0 + (g1 - g0) * f)); SHB.push(Math.round(b0 + (b1 - b0) * f));
+    } else {
+      f = (k - 11) / 4;
+      SHR.push(Math.round(r1 + (r2 - r1) * f)); SHG.push(Math.round(g1 + (g2 - g1) * f)); SHB.push(Math.round(b1 + (b2 - b1) * f));
+    }
+    k = k + 1;
+  }
+}
+
 function init3() {
   let k = 1, l = 0;
   while (k <= 16) {
@@ -36,12 +52,22 @@ function init3() {
     SHR.push(Math.round(4090 * l)); SHG.push(Math.round(3300 * l)); SHB.push(Math.round(1250 * l));
     k = k + 1;
   }
+  if (CAR == 1) {
+    // the car's materials (car.mjs): paint, glass, tyre, wheel, dark trim, head lamp, tail lamp
+    ramp(1150, 1230, 1460, 3620, 3680, 3760, 4096, 4096, 4096);
+    ramp(110, 150, 230, 430, 580, 830, 2700, 3100, 3700);
+    ramp(80, 80, 90, 400, 400, 430, 800, 800, 860);
+    ramp(700, 720, 790, 2900, 2960, 3060, 4096, 4096, 4096);
+    ramp(150, 160, 185, 760, 790, 870, 1700, 1760, 1880);
+    ramp(2500, 2700, 2900, 3900, 4000, 4096, 4096, 4096, 4096);
+    ramp(1500, 110, 80, 4000, 380, 260, 4096, 1500, 1200);
+  }
   k = 0;
   while (k < IMAX) { IR.push(0); IG.push(0); IB.push(0); IT.push(4096); IF.push(0); PXT.push(0); PYT.push(0); k = k + 1; }
   k = 0;
   while (k < XMAX) { XB.push(0); XC.push(0); k = k + 1; }
   k = 0;
-  while (k < 130) { TLB.push(0); THB.push(0); TLC.push(0); THC.push(0); k = k + 1; }
+  while (k < TMAX) { TLB.push(0); THB.push(0); TLC.push(0); THC.push(0); k = k + 1; }
 }
 
 // a point of the tank (from its middle, world units) on the stage
@@ -135,6 +161,8 @@ function camBuild() {
 // how much light reaches each cell of smoke from above (256 = all of it)
 function light3() {
   let s = gS, t = gT, w = gW, h = gH, dd = gD, k = 1, i = 1, c = 0, j = 0, l = 0, v = 0, kl = castK;
+  // (the tunnel's streaks stand one above the other: they would put each other in the dark)
+  if (CAR == 1) { kl = idiv(castK, 3); }
   while (k <= dd) {
     i = 1;
     while (i <= w) {

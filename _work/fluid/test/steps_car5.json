@@ -1,0 +1,5 @@
+[ { "wait": 8000 }, { "mark": 1 }, { "wait": 20000 }, { "fps": "car 84x28x32 (delivered file)" }, { "shot": "shots/e1.png" },
+  { "click": [217, 126] }, { "wait": 500 }, { "click": [163, 108] }, { "wait": 6000 }, { "vars": ["OT", "OX", "OY", "OZ", "OA", "sel", "nAll", "stepN"] }, { "shot": "shots/e2.png" },
+  { "click": [192, 108] }, { "wait": 5000 }, { "vars": ["OT", "OX", "OY", "OZ", "nAll"] },
+  { "key": "Delete" }, { "wait": 3000 }, { "vars": ["OT", "nAll"] },
+  { "click": [-65, 123] }, { "wait": 9000 }, { "vars": ["scene", "carOn", "stepN"] }, { "shot": "shots/e3.png" } ]

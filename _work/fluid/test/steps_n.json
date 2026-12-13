@@ -1,0 +1,3 @@
+[ { "wait": 2000 }, { "click": [-200, 123] }, { "wait": 2000 },
+  { "click": [232, 52] }, { "wait": 600 }, { "click": [232, 52] }, { "wait": 3000 }, { "vars": ["gW", "gH", "gD", "res3", "camAz", "camEl"] },
+  { "mark": 1 }, { "wait": 8000 }, { "fps": "3D finest, the camera as it starts" } ]

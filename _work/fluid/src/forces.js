@@ -8,12 +8,14 @@ let CKG = [4096, 900, 2200, 3700, 3900, 3700, 1700, 900];
 let CKB = [4096, 700, 300, 500, 1000, 4096, 4096, 4096];
 // cells of the inlet that carry a streak, and the colour of each
 let LNC = [], LNK = [];
+// the test build's tunnel: how high its streaks come in (world units; a car is 115 high)
+let CARLY = [29, 63, 98, 132, 178];
 // the pointer stirring: on, place (world units), speed (4096 = a cell a step), colour
 let stirOn = 0, stirX = 0, stirY = 0, stirVX = 0, stirVY = 0, stirK = 2, stirR = 30;
 
 // which inlet cells carry smoke: seven streaks
 function buildLines() {
-  let j = 0, p = 0, th = 0, jc = 0, kc = 0, c = 0, col = 0;
+  let j = 0, p = 0, th = 0, jc = 0, kc = 0, c = 0, col = 0, k = 0;
   LNC = []; LNK = [];
   if (wind > 0 && lines == 1) {
     if (dim == 2) {
@@ -30,6 +32,27 @@ function buildLines() {
         }
         p = p + 1;
       }
+    } else { if (CAR == 1) {
+      // the tunnel: a rake of streaks up the middle plane, two cells thick on the finer
+      // grids (a cell is a thin thread there)
+      th = 1;
+      if (gW >= 54) { th = 2; }
+      kc = idiv(gD + 3 - th, 2);
+      p = 1;
+      while (p <= CARLY.length) {
+        jc = idiv(CARLY[p] * gW, 960) + 1;
+        j = jc;
+        while (j < jc + th) {
+          k = kc;
+          while (k < kc + th) {
+            c = 2 + j * gS + k * gT;
+            if (T[c] == 0) { LNC.push(c); LNK.push(1 + p); }
+            k = k + 1;
+          }
+          j = j + 1;
+        }
+        p = p + 1;
+      }
     } else {
       // thin streaks one above the other, in the upright plane through the middle of the
       // tank (not the middle one: it would wrap whatever stands there in smoke)
@@ -41,7 +64,7 @@ function buildLines() {
         if (T[c] == 0 && p != 4) { LNC.push(c); LNK.push(1 + p); }
         p = p + 1;
       }
-    }
+    } }
   }
 }
 

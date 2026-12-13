@@ -1,0 +1,6 @@
+[ { "wait": 6000 }, { "mark": 1 }, { "wait": 12000 }, { "fps": "car 84x28x32" }, { "shot": "shots/c1.png" },
+  { "click": [-65, 123] }, { "wait": 4000 }, { "mark": 1 }, { "wait": 12000 }, { "fps": "car turned 84" }, { "shot": "shots/c2.png" },
+  { "click": [196, 52] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 8000 }, { "fps": "car turned 66x22x25" }, { "shot": "shots/c3.png" },
+  { "click": [196, 52] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 6000 }, { "fps": "car turned 54x18x20" },
+  { "click": [196, 52] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 6000 }, { "fps": "car turned 42x14x16" }, { "shot": "shots/c4.png" },
+  { "vars": ["stepN", "gW", "gH", "gD", "nAll", "iters", "scene", "carOn", "res3"] } ]

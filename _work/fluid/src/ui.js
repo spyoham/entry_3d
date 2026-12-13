@@ -18,6 +18,9 @@ let eAdd1 = 0, eAdd2 = 0, eAdd3 = 0, eDel = 0, eDelAll = 0, tAdd1 = 0;
 let INF = [], fps = 0, fpsN = 0, fpsSec = -1;
 let ITL = [4, 6, 8, 12, 16, 20, 30, 40, 60, 80], itI = 4;
 let mWas = 0, mLX = 0, mLY = 0, drag = 0, dragEl = 0, holdN = 0, kLatch = 0, grabDX = 0, grabDY = 0, moved = 0;
+// what the click and key events saw (main.js): a press shorter than a frame is missed by
+// looking once a frame, and a frame of the test build is a tenth of a second
+let clkN = 0, clkSeen = 0, clkX = 0, clkY = 0, kEv = 0, kEvN = 0, kEvSeen = 0;
 let VWN = ['연기', '속도', '압력', '와도'], CKN = ['흰색', '빨강', '주황', '노랑', '초록', '하늘', '파랑', '보라'];
 
 // a piece of text: kind 1 centred, 2 from the left
@@ -214,7 +217,7 @@ function setDim(d) {
   if (dim != d) {
     dim = d;
     itI = 4;
-    if (d == 3) { itI = 3; }
+    if (d == 3) { itI = IT3; }
     iters = ITL[itI];
     loadScene(1);
   }
@@ -304,17 +307,36 @@ function uiPress(mx, my) {
   }
 }
 
+// what a key does
+function keyAct(kn) {
+  if (kn == 32) { doAct(5); }
+  if (kn == 83) { doAct(6); }
+  if (kn == 82) { doAct(17); }
+  if (kn == 67) { doAct(7); }
+  if (kn == 72) { doAct(9); }
+  if (kn == 46) { doAct(15); }
+}
+
 function uiStep() {
-  let mx = mouseX(), my = mouseY(), md = 0, dx = 0, dy = 0, wx = 0, wy = 0, kn = 0, k = 0;
+  let mx = mouseX(), my = mouseY(), md = 0, dx = 0, dy = 0, wx = 0, wy = 0, kn = 0, k = 0, fk = 1;
   if (mouseDown()) { md = 1; }
+  // how many sixtieths of a second a frame takes now: what goes by the frame keeps its pace
+  if (fps > 0 && fps < 55) { fk = 60 / fps; }
+  if (fk > 8) { fk = 8; }
   stirOn = 0;
   if (md == 1 && mWas == 0) { uiPress(mx, my); }
+  else {
+    // (a press that began and ended between two frames)
+    if (clkN != clkSeen && md == 0 && mWas == 0) { uiPress(clkX, clkY); drag = 0; dragEl = 0; }
+  }
+  clkSeen = clkN;
   if (md == 1 && mWas == 1) {
     dx = mx - mLX; dy = my - mLY;
     if (dragEl > 0) {
       // a [-] or [+] held goes on by itself
-      holdN = holdN + 1;
-      if (holdN > 24 && mod(holdN, 4) == 0 && EAC[dragEl] >= 100) {
+      holdN = holdN + fk;
+      if (holdN > 24 && EAC[dragEl] >= 100) {
+        holdN = holdN - 4;
         if (hitEl(mx, my) == dragEl) { doAct(EAC[dragEl]); }
       }
     }
@@ -355,23 +377,20 @@ function uiStep() {
   if (key(72)) { kn = 72; }
   if (key(46)) { kn = 46; }
   if (key(8)) { kn = 46; }
-  if (kn != kLatch) {
-    kLatch = kn;
-    if (kn == 32) { doAct(5); }
-    if (kn == 83) { doAct(6); }
-    if (kn == 82) { doAct(17); }
-    if (kn == 67) { doAct(7); }
-    if (kn == 72) { doAct(9); }
-    if (kn == 46) { doAct(15); }
+  if (kn != kLatch) { kLatch = kn; keyAct(kn); }
+  else {
+    // (a key pressed and let go between two frames)
+    if (kEvN != kEvSeen && kn == 0) { keyAct(kEv); }
   }
+  kEvSeen = kEvN;
   // the 3D camera
   if (dim == 3) {
-    if (key(37)) { camAz = camAz + 1.5; camGen = camGen + 1; }
-    if (key(39)) { camAz = camAz - 1.5; camGen = camGen + 1; }
-    if (key(38)) { camEl = clampV(camEl + 1.2, -89, 89); camGen = camGen + 1; }
-    if (key(40)) { camEl = clampV(camEl - 1.2, -89, 89); camGen = camGen + 1; }
-    if (key(88)) { camZoom = clampV(camZoom * 1.02, 0.12, 0.6); camGen = camGen + 1; }
-    if (key(90)) { camZoom = clampV(camZoom / 1.02, 0.12, 0.6); camGen = camGen + 1; }
+    if (key(37)) { camAz = camAz + 1.5 * fk; camGen = camGen + 1; }
+    if (key(39)) { camAz = camAz - 1.5 * fk; camGen = camGen + 1; }
+    if (key(38)) { camEl = clampV(camEl + 1.2 * fk, -89, 89); camGen = camGen + 1; }
+    if (key(40)) { camEl = clampV(camEl - 1.2 * fk, -89, 89); camGen = camGen + 1; }
+    if (key(88)) { camZoom = clampV(camZoom * (1 + 0.02 * fk), 0.12, 0.6); camGen = camGen + 1; }
+    if (key(90)) { camZoom = clampV(camZoom / (1 + 0.02 * fk), 0.12, 0.6); camGen = camGen + 1; }
   }
 }
 

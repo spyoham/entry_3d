@@ -1,0 +1,9 @@
+[ { "wait": 9000 }, { "shot": "shots/d1.png" },
+  { "click": [217, 126] }, { "wait": 400 }, { "click": [221, 108] }, { "wait": 9000 }, { "shot": "shots/d2.png" }, { "vars": ["OT", "OX", "OY", "OZ", "OA", "OP", "sel", "tab"] },
+  { "click": [128, 123] }, { "wait": 1200 }, { "shot": "shots/d3.png" }, { "click": [0, 0] }, { "wait": 600 }, { "vars": ["helpOn"] },
+  { "vars": ["camAz", "camEl", "fps"] }, { "key": "Left", "hold": 600 }, { "wait": 300 }, { "vars": ["camAz", "camEl"] },
+  { "drag": [-150, -100, -90, -70], "steps": 12, "pause": 60 }, { "wait": 500 }, { "vars": ["camAz", "camEl"] }, { "shot": "shots/d4.png" },
+  { "click": [-65, 123] }, { "wait": 1500 }, { "click": [-65, 123] }, { "wait": 5000 }, { "vars": ["scene", "carOn", "stepN"] }, { "shot": "shots/d5.png" },
+  { "click": [-226, 123] }, { "wait": 3000 }, { "mark": 1 }, { "wait": 3000 }, { "fps": "2D in the car build" }, { "shot": "shots/d6.png" },
+  { "click": [-200, 123] }, { "wait": 4000 }, { "vars": ["dim", "scene", "carOn", "gW", "iters"] },
+  { "mark": 1 }, { "wait": 45000 }, { "fps": "car 84, 45 s" }, { "shot": "shots/d7.png" } ]

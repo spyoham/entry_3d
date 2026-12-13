@@ -1,0 +1,11 @@
+[ { "wait": 2500 }, { "vars": ["dim", "scene", "running", "clkN", "kEvN"] },
+  { "mark": 1 }, { "wait": 4000 }, { "fps": "2D first scene" },
+  { "click": [-65, 123] }, { "wait": 700 }, { "vars": ["scene", "clkN"] },
+  { "click": [-65, 123], "hold": 300 }, { "wait": 700 }, { "vars": ["scene", "clkN"] },
+  { "key": "Space" }, { "wait": 500 }, { "vars": ["running", "kEvN"] },
+  { "key": "Space", "hold": 250 }, { "wait": 500 }, { "vars": ["running", "kEvN"] },
+  { "click": [-200, 123] }, { "wait": 2500 }, { "vars": ["dim", "scene", "gW", "gH", "gD", "iters"] },
+  { "mark": 1 }, { "wait": 5000 }, { "fps": "3D 24x16x16" }, { "shot": "shots/m1.png" },
+  { "click": [232, 52] }, { "wait": 600 }, { "click": [232, 52] }, { "wait": 3000 }, { "vars": ["gW", "gH", "gD", "res3"] },
+  { "drag": [-150, -100, -60, -40], "steps": 12, "pause": 40 }, { "wait": 400 }, { "vars": ["camAz", "camEl"] },
+  { "mark": 1 }, { "wait": 6000 }, { "fps": "3D finest" }, { "shot": "shots/m2.png" } ]

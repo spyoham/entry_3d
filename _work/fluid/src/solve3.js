@@ -57,6 +57,10 @@ function M_LOOP3_HEAD() {
 }
 
 // ---- x speed -------------------------------------------------
+// (The backward half of the precise mode puts right what the forward half got wrong. Where
+// the forward half changed a speed by no more than ADVEPS - smooth flow far from anything -
+// there is next to nothing to put right, and the node is left as the forward half made it:
+// most of the tunnel of the test build. Without the test build ADVEPS is -1: every node.)
 function adv3U() {
   let s = 0, t = 0, w = 0, h = 0, dd = 0, xm = 0, ym = 0, zm = 0, k = 1, j = 1, c = 0, e = 0, x = 0, y = 0, z = 0;
   M_LOOP3_HEAD();
@@ -78,13 +82,15 @@ function adv3U() {
   }
 }
 function back3U() {
-  let s = 0, t = 0, w = 0, h = 0, dd = 0, xm = 0, ym = 0, zm = 0, k = 1, j = 1, c = 0, e = 0, x = 0, y = 0, z = 0;
+  let eps = ADVEPS, s = 0, t = 0, w = 0, h = 0, dd = 0, xm = 0, ym = 0, zm = 0, k = 1, j = 1, c = 0, e = 0, x = 0, y = 0, z = 0;
   M_LOOP3_HEAD();
   while (k <= dd) {
     z = k * 4096; j = 1;
     while (j <= h) {
       c = j * s + k * t + 2; e = c + w; x = 4096; y = j * 4096;
       while (c <= e) {
+        r = UH[c];
+        if (Math.abs(r - U[c]) > eps) {
         M_VEL3U();
         gx = x - uu; gy = y - vv; gz = z - ww;
         M_SPLIT3(gx, gy, gz);
@@ -96,6 +102,7 @@ function back3U() {
         r = UH[c] + idiv(uu - r + 1, 2);
         if (r < mn) { r = mn; }
         if (r > mx) { r = mx; }
+        }
         UN[c] = r;
         c = c + 1; x = x + 4096;
       }
@@ -126,13 +133,15 @@ function adv3V() {
   }
 }
 function back3V() {
-  let s = 0, t = 0, w = 0, h = 0, dd = 0, xm = 0, ym = 0, zm = 0, k = 1, j = 1, c = 0, e = 0, x = 0, y = 0, z = 0;
+  let eps = ADVEPS, s = 0, t = 0, w = 0, h = 0, dd = 0, xm = 0, ym = 0, zm = 0, k = 1, j = 1, c = 0, e = 0, x = 0, y = 0, z = 0;
   M_LOOP3_HEAD();
   while (k <= dd) {
     z = k * 4096; j = 1;
     while (j <= h + 1) {
       c = j * s + k * t + 2; e = c + w - 1; x = 4096; y = j * 4096;
       while (c <= e) {
+        r = VH[c];
+        if (Math.abs(r - V[c]) > eps) {
         M_VEL3V();
         gx = x - uu; gy = y - vv; gz = z - ww;
         M_SPLIT3(gx, gy, gz);
@@ -144,6 +153,7 @@ function back3V() {
         r = VH[c] + idiv(vv - r + 1, 2);
         if (r < mn) { r = mn; }
         if (r > mx) { r = mx; }
+        }
         VN[c] = r;
         c = c + 1; x = x + 4096;
       }
@@ -174,13 +184,15 @@ function adv3W() {
   }
 }
 function back3W() {
-  let s = 0, t = 0, w = 0, h = 0, dd = 0, xm = 0, ym = 0, zm = 0, k = 1, j = 1, c = 0, e = 0, x = 0, y = 0, z = 0;
+  let eps = ADVEPS, s = 0, t = 0, w = 0, h = 0, dd = 0, xm = 0, ym = 0, zm = 0, k = 1, j = 1, c = 0, e = 0, x = 0, y = 0, z = 0;
   M_LOOP3_HEAD();
   while (k <= dd + 1) {
     z = k * 4096; j = 1;
     while (j <= h) {
       c = j * s + k * t + 2; e = c + w - 1; x = 4096; y = j * 4096;
       while (c <= e) {
+        r = WH[c];
+        if (Math.abs(r - W[c]) > eps) {
         M_VEL3W();
         gx = x - uu; gy = y - vv; gz = z - ww;
         M_SPLIT3(gx, gy, gz);
@@ -192,6 +204,7 @@ function back3W() {
         r = WH[c] + idiv(ww - r + 1, 2);
         if (r < mn) { r = mn; }
         if (r > mx) { r = mx; }
+        }
         WN[c] = r;
         c = c + 1; x = x + 4096;
       }
@@ -226,6 +239,9 @@ function adv3D() {
         gx = x - idiv(U[c] + U[c + 1] + 1, 2); gy = y - idiv(V[c] + V[c + s] + 1, 2); gz = z - idiv(W[c] + W[c + t] + 1, 2);
         M_SPLIT3(gx, gy, gz);
         M_DSUM8();
+        // (kept for the backward half, which follows the same path: DV is free until the
+        // pressure is worked out)
+        DV[c] = ds;
         if (ds == 0) { DRH[c] = 0; DGH[c] = 0; DBH[c] = 0; }
         else {
           M_TRILIN(DR, r); DRH[c] = r;
@@ -259,7 +275,8 @@ function M_BACKD3(F, FH, FN) {
   }
 }
 // the backward half of the precise mode, one colour a call (F: 1 red, 2 green, 3 blue):
-// a function of all three would be too long for the engine to make fast
+// a function of all three would be too long for the engine to make fast. A cell the
+// forward half found no smoke coming to (DV) is not followed again: most cells are such.
 function M_BACK3D_BODY(F, FH, FN) {
   M_LOOP3_HEAD();
   while (k <= dd) {
@@ -267,12 +284,11 @@ function M_BACK3D_BODY(F, FH, FN) {
     while (j <= h) {
       c = j * s + k * t + 2; e = c + w - 1; x = 4096; y = j * 4096;
       while (c <= e) {
-        uu = idiv(U[c] + U[c + 1] + 1, 2); vv = idiv(V[c] + V[c + s] + 1, 2); ww = idiv(W[c] + W[c + t] + 1, 2);
-        gx = x - uu; gy = y - vv; gz = z - ww;
-        M_SPLIT3(gx, gy, gz);
-        M_DSUM8();
-        if (ds == 0) { FN[c] = 0; }
+        if (DV[c] == 0) { FN[c] = 0; }
         else {
+          uu = idiv(U[c] + U[c + 1] + 1, 2); vv = idiv(V[c] + V[c + s] + 1, 2); ww = idiv(W[c] + W[c + t] + 1, 2);
+          gx = x - uu; gy = y - vv; gz = z - ww;
+          M_SPLIT3(gx, gy, gz);
           d = b; d2 = b2; d3 = b3; d4 = b4;
           gx = x + uu; gy = y + vv; gz = z + ww;
           M_SPLIT3(gx, gy, gz);

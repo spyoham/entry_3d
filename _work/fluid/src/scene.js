@@ -1,7 +1,8 @@
 // ============================================================
 // scene.js - the objects the user puts in the tank, and the ready-made scenes
 //
-// World units: the tank is 960 wide; 600 high in 2D, 640 high and 640 deep in 3D.
+// World units: the tank is 960 wide; 600 high in 2D, 640 high and 640 deep in 3D (the
+// wind tunnel of the test build is lower and narrower: 960 * gH / gW, 960 * gD / gW).
 // An object: OT 1 round (circle, ellipse, ball), 2 box, 3 nozzle. OA OB OC are half sizes
 // (a nozzle: OA its radius), ORO the turn about the z axis (a nozzle: the angle its jet
 // rises by), OQ the nozzle's heading round the y axis (3D), OP its strength, OK its colour.
@@ -45,7 +46,7 @@ function clearSmoke() {
 function loadScene(n) {
   scene = n;
   clearObjs();
-  wind = 0; buoy = 0; visc = 0; fade = 1; bnd = 0; lines = 1;
+  wind = 0; buoy = 0; visc = 0; fade = 1; bnd = 0; lines = 1; carOn = 0;
   if (dim == 2) {
     if (n == 1) { wind = 5; addObj(1, 250, 306, 0, 50, 50, 50, 0, 0, 0, 1); }
     if (n == 2) { wind = 5; addObj(1, 330, 300, 0, 150, 24, 24, -14, 0, 0, 1); }
@@ -66,6 +67,10 @@ function loadScene(n) {
       addObj(3, 820, 312, 0, 30, 30, 30, 180, 0, 5, 7);
     }
     if (n == 6) { fade = 2; }
+  } else { if (CAR == 1) {
+    // the test build's tunnel: the car facing the wind, the car turned in it, the tunnel alone
+    wind = 5;
+    if (n < 3) { carOn = n; }
   } else {
     if (n == 1) { wind = 5; addObj(1, 300, 320, 330, 120, 120, 120, 0, 0, 0, 1); }
     if (n == 2) {
@@ -79,24 +84,30 @@ function loadScene(n) {
       addObj(3, 810, 340, 320, 70, 70, 70, 0, 180, 5, 7);
     }
     if (n == 4) { fade = 3; }
-  }
+  } }
   resetSim();
 }
 
 // a new object in the middle of the tank
 function newObj(t) {
-  let z = 0;
+  let z = 0, hy = 480 * gH / gW;
   if (OT.length < OBJMAX) {
-    if (dim == 3) { z = 320; }
+    if (dim == 3) { z = 480 * gD / gW; }
     if (dim == 2) {
       if (t == 1) { addObj(1, 480, 300, 0, 45, 45, 45, 0, 0, 0, 1); }
       if (t == 2) { addObj(2, 480, 300, 0, 60, 30, 30, 0, 0, 0, 1); }
       if (t == 3) { addObj(3, 480, 300, 0, 30, 30, 30, 90, 0, 4, 2 + mod(OT.length, 7)); }
+    } else { if (CAR == 1) {
+      // (in the tunnel: small things behind the car, and a nozzle that only gives smoke
+      // ahead of it, to be moved about as a smoke wand)
+      if (t == 1) { addObj(1, 800, hy, z, 40, 40, 40, 0, 0, 0, 1); }
+      if (t == 2) { addObj(2, 800, hy, z, 40, 40, 60, 0, 0, 0, 1); }
+      if (t == 3) { addObj(3, 110, 70, z, 14, 14, 14, 0, 0, 0, 2 + mod(OT.length, 7)); }
     } else {
-      if (t == 1) { addObj(1, 480, 320, z, 100, 100, 100, 0, 0, 0, 1); }
-      if (t == 2) { addObj(2, 480, 320, z, 110, 70, 110, 0, 0, 0, 1); }
-      if (t == 3) { addObj(3, 480, 320, z, 70, 70, 70, 90, 0, 4, 2 + mod(OT.length, 7)); }
-    }
+      if (t == 1) { addObj(1, 480, hy, z, 100, 100, 100, 0, 0, 0, 1); }
+      if (t == 2) { addObj(2, 480, hy, z, 110, 70, 110, 0, 0, 0, 1); }
+      if (t == 3) { addObj(3, 480, hy, z, 70, 70, 70, 90, 0, 4, 2 + mod(OT.length, 7)); }
+    } }
     sel = OT.length;
     dirty = 1;
   }
@@ -104,15 +115,14 @@ function newObj(t) {
 
 // an object kept inside the tank
 function clampObj(o) {
-  let hy = 600;
-  if (dim == 3) { hy = 640; }
+  let hy = 960 * gH / gW, hz = 960 * gD / gW;
   if (OX[o] < 10) { OX[o] = 10; }
   if (OX[o] > 950) { OX[o] = 950; }
   if (OY[o] < 10) { OY[o] = 10; }
   if (OY[o] > hy - 10) { OY[o] = hy - 10; }
   if (dim == 3) {
     if (OZ[o] < 10) { OZ[o] = 10; }
-    if (OZ[o] > 630) { OZ[o] = 630; }
+    if (OZ[o] > hz - 10) { OZ[o] = hz - 10; }
   }
 }
 

@@ -44,12 +44,24 @@ await page.evaluate(() => { window.__handle.start(); window.__t0 = performance.n
 const canvas = await page.$('canvas');
 const box = await canvas.boundingBox();
 // where a stage point is on the page: asked of the work itself (it keeps the pointer's place in mLX, mLY)
-const seen = async (px, py) => { await page.mouse.move(px, py); await page.waitForTimeout(120); return page.evaluate(() => ['mLX', 'mLY'].map(n => Number(window.__vm.variables.find(q => q.name === n).value))); };
+// (the work must have looked at the pointer since it moved: a slow work makes a frame in a tenth of a second)
+const seen = async (px, py) => { await page.mouse.move(px, py); await page.waitForTimeout(450); return page.evaluate(() => ['mLX', 'mLY'].map(n => Number(window.__vm.variables.find(q => q.name === n).value))); };
+// (and it must be past its first frames, which on a large grid take seconds)
+const tS = Date.now();
+for (let i = 0; i < 300; i++) { if (await page.evaluate(() => { const v = window.__vm.variables.find(q => q.name === 'stepN'); return v && Number(v.value) >= 6; })) break; await page.waitForTimeout(200); }
+console.log('first six steps after', ((Date.now() - tS) / 1000).toFixed(1), 's');
+// (the page grows the stage to its size over its first ticks: a slow work takes seconds over them)
+for (let i = 0, w0 = -1; i < 100; i++) {
+    const w = await page.evaluate(() => Math.round(document.querySelector('canvas').getBoundingClientRect().width));
+    if (w === w0) break;
+    w0 = w; await page.waitForTimeout(500);
+}
 await page.waitForTimeout(600);
 const pA = [box.x + 100, box.y + 100], pB = [box.x + 400, box.y + 300];
 const sA = await seen(...pA), sB = await seen(...pB);
 const kx = (pB[0] - pA[0]) / (sB[0] - sA[0]), ky = (pB[1] - pA[1]) / (sB[1] - sA[1]);
 const at = (x, y) => [pA[0] + (x - sA[0]) * kx, pA[1] + (y - sA[1]) * ky];
+if (process.env.PTR) console.log('pointer samples', JSON.stringify({ pA, pB, sA, sB, box }));
 console.log('pointer: a stage unit is', kx.toFixed(3), 'by', ky.toFixed(3), 'page pixels; canvas', Math.round(box.width), 'x', Math.round(box.height));
 const KEYS = { Space: { code: 'Space', key: ' ', keyCode: 32 }, S: { code: 'KeyS', key: 's', keyCode: 83 }, R: { code: 'KeyR', key: 'r', keyCode: 82 }, C: { code: 'KeyC', key: 'c', keyCode: 67 }, H: { code: 'KeyH', key: 'h', keyCode: 72 },
     Z: { code: 'KeyZ', key: 'z', keyCode: 90 }, X: { code: 'KeyX', key: 'x', keyCode: 88 }, Left: { code: 'ArrowLeft', key: 'ArrowLeft', keyCode: 37 }, Right: { code: 'ArrowRight', key: 'ArrowRight', keyCode: 39 },
@@ -58,6 +70,7 @@ const key = (type, k) => page.evaluate(([type, k]) => document.body.dispatchEven
 let last = { t: 0, f: 0 };
 for (const st of steps) {
     if (st.wait) await page.waitForTimeout(st.wait);
+    if (st.rects) console.log(JSON.stringify(await page.evaluate(() => ({ win: [innerWidth, innerHeight, devicePixelRatio], els: [...document.querySelectorAll('canvas, #stage')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName + (e.id ? '#' + e.id : ''), Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), e.width || 0, e.height || 0, e.style.cssText.slice(0, 80)]; }) }))));
     if (st.key) { const k = typeof st.key === 'string' ? KEYS[st.key] : st.key; await key('keydown', k); await page.waitForTimeout(st.hold || 60); await key('keyup', k); await page.waitForTimeout(40); }
     if (st.click) { const [x, y] = at(...st.click); await page.mouse.move(x, y); await page.waitForTimeout(40); await page.mouse.down(); await page.waitForTimeout(st.hold || 70); await page.mouse.up(); await page.waitForTimeout(60); }
     if (st.drag) {

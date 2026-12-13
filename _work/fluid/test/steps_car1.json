@@ -1,0 +1,2 @@
+[ { "wait": 6000 }, { "mark": 1 }, { "wait": 10000 }, { "fps": "car 84x28x32" }, { "shot": "shots/c1.png" },
+  { "mark": 1 }, { "wait": 10000 }, { "fps": "car 84x28x32 later" }, { "shot": "shots/c2.png" }, { "vars": ["stepN", "gW", "nAll", "iters", "MB", "MC"] } ]
