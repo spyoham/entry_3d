@@ -1,0 +1,40 @@
+(module
+  (memory (export "mem") 1)
+  (func (export "mac") (param $a i32) (param $b i32) (param $n i32) (param $rounds i32) (result f64)
+    (local $acc f64) (local $i i32) (local $r i32) (local $end i32)
+    (local.set $end (i32.shl (local.get $n) (i32.const 3)))
+    (block $done (loop $outer
+      (br_if $done (i32.ge_u (local.get $r) (local.get $rounds)))
+      (local.set $i (i32.const 0))
+      (block $idone (loop $inner
+        (br_if $idone (i32.ge_u (local.get $i) (local.get $end)))
+        (local.set $acc (f64.add (local.get $acc) (f64.mul
+          (f64.load (i32.add (local.get $a) (local.get $i)))
+          (f64.load (i32.add (local.get $b) (local.get $i))))))
+        (local.set $i (i32.add (local.get $i) (i32.const 8)))
+        (br $inner)))
+      (local.set $r (i32.add (local.get $r) (i32.const 1)))
+      (br $outer)))
+    (local.get $acc))
+  ;; the same sum taken in another order: 8 partial sums (4 registers of 2), so the additions do not wait for each other
+  (func (export "macSimd") (param $a i32) (param $b i32) (param $n i32) (param $rounds i32) (result f64)
+    (local $s0 v128) (local $s1 v128) (local $s2 v128) (local $s3 v128) (local $i i32) (local $r i32) (local $end i32) (local $pa i32) (local $pb i32)
+    (local.set $end (i32.shl (local.get $n) (i32.const 3)))
+    (block $done (loop $outer
+      (br_if $done (i32.ge_u (local.get $r) (local.get $rounds)))
+      (local.set $i (i32.const 0))
+      (block $idone (loop $inner
+        (br_if $idone (i32.ge_u (local.get $i) (local.get $end)))
+        (local.set $pa (i32.add (local.get $a) (local.get $i)))
+        (local.set $pb (i32.add (local.get $b) (local.get $i)))
+        (local.set $s0 (f64x2.add (local.get $s0) (f64x2.mul (v128.load (local.get $pa)) (v128.load (local.get $pb)))))
+        (local.set $s1 (f64x2.add (local.get $s1) (f64x2.mul (v128.load offset=16 (local.get $pa)) (v128.load offset=16 (local.get $pb)))))
+        (local.set $s2 (f64x2.add (local.get $s2) (f64x2.mul (v128.load offset=32 (local.get $pa)) (v128.load offset=32 (local.get $pb)))))
+        (local.set $s3 (f64x2.add (local.get $s3) (f64x2.mul (v128.load offset=48 (local.get $pa)) (v128.load offset=48 (local.get $pb)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 64)))
+        (br $inner)))
+      (local.set $r (i32.add (local.get $r) (i32.const 1)))
+      (br $outer)))
+    (local.set $s0 (f64x2.add (f64x2.add (local.get $s0) (local.get $s1)) (f64x2.add (local.get $s2) (local.get $s3))))
+    (f64.add (f64x2.extract_lane 0 (local.get $s0)) (f64x2.extract_lane 1 (local.get $s0))))
+)
