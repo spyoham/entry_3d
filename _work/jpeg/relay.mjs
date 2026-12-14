@@ -31,13 +31,14 @@ export function startRelay({ port = 8787, host = '127.0.0.1', log = () => {} } =
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
         res.end('JPEG 로더 중계 서버입니다. WebSocket으로 연결하세요.\n');
     });
-    server.on('upgrade', (req, socket) => {
+    server.on('upgrade', (req, socket, head) => {
         const key = req.headers['sec-websocket-key'];
         if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
         const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
         socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
         socket.setNoDelay(true);
-        const name = new URL(req.url, 'http://x').pathname;
+        let name = '/';
+        try { name = new URL(req.url, 'http://x').pathname; } catch { /* an address that is none: the room '/' */ }
         if (!rooms.has(name)) rooms.set(name, { clients: new Set(), text: null, bytes: null });
         const room = rooms.get(name);
         const client = { socket, open: true };
@@ -97,6 +98,7 @@ export function startRelay({ port = 8787, host = '127.0.0.1', log = () => {} } =
         });
         socket.on('close', leave);
         socket.on('error', leave);
+        if (head && head.length) socket.emit('data', head); // (what came in the same packet as the request)
     });
     return new Promise((resolve, reject) => {
         server.once('error', reject);

@@ -395,9 +395,40 @@ export class Extras {
         this.view.appendChild(box);
     }
 
+    /**
+     * Chrome asks the viewer before a page of a public site reaches a server on this computer or in
+     * this house ("local network access"), and refuses when they said no: -> 'granted', 'prompt',
+     * 'denied', or '' where the browser has no such rule (or the address is not a local one).
+     */
+    async localAccess(href) {
+        let name = '';
+        try { name = new URL(href).hostname.replace(/^\[|\]$/g, ''); } catch { return ''; }
+        const loop = name === 'localhost' || name.endsWith('.localhost') || /^127\./.test(name) || name === '::1';
+        const near = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(name) || name.endsWith('.local');
+        if (!loop && !near) return '';
+        if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return '';
+        for (const permission of [loop ? 'loopback-network' : 'local-network', 'local-network-access']) {
+            try { return (await navigator.permissions.query({ name: permission })).state; } catch { /* not a name this browser knows */ }
+        }
+        return '';
+    }
+
     openSocket(href) {
         let ws;
-        try { ws = /^http/.test(href) ? new SocketIo(href) : new WebSocket(href); } catch { this.setSocketState(0); this.notify('소켓을 열지 못했습니다'); return; }
+        try { ws = /^http/.test(href) ? new SocketIo(href) : new WebSocket(href); } catch {
+            this.setSocketState(0);
+            // (an https page may only use ws:// for this computer itself)
+            this.notify(location.protocol === 'https:' && /^(ws|http):/.test(href)
+                ? 'https 페이지에서는 다른 컴퓨터에 ws:// · http:// 로 연결할 수 없습니다. wss:// 나 https:// 주소가 필요합니다'
+                : '소켓을 열지 못했습니다');
+            return;
+        }
+        const LOCAL_HOW = '주소 표시줄 왼쪽의 사이트 설정에서 "로컬 네트워크 액세스"(이 기기의 앱)를 허용한 뒤 다시 연결해 주세요';
+        this.localAccess(href).then((state) => {
+            if (this.socket !== ws || ws.readyState !== 0) return;
+            if (state === 'prompt') this.notify('크롬이 이 컴퓨터의 서버에 연결해도 되는지 물으면 [허용]을 눌러 주세요');
+            else if (state === 'denied') this.notify('크롬이 이 컴퓨터의 서버로 가는 연결을 막고 있습니다. ' + LOCAL_HOW);
+        });
         ws.binaryType = 'arraybuffer';
         this.socket = ws;
         ws.onopen = () => { if (this.socket === ws) this.setSocketState(2); };
@@ -408,7 +439,14 @@ export class Extras {
             } else if (event.data.byteLength <= SOCKET_LIMIT) this.socketBytes = new Uint8Array(event.data);
         };
         ws.onclose = () => { if (this.socket === ws) { this.socket = null; this.setSocketState(0); } };
-        ws.onerror = () => { if (this.socket === ws) this.notify('소켓 연결에 문제가 생겼습니다'); };
+        ws.onerror = () => {
+            if (this.socket !== ws) return;
+            const opened = ws.readyState === 1;
+            this.localAccess(href).then((state) => {
+                if (state === 'denied') this.notify('크롬이 이 컴퓨터의 서버로 가는 연결을 막았습니다. ' + LOCAL_HOW);
+                else this.notify(opened ? '소켓 연결에 문제가 생겼습니다' : '서버에 연결하지 못했습니다. 서버가 켜져 있는지, 주소가 맞는지 확인해 주세요');
+            });
+        };
     }
 
     /* ---------------------------------------------------------------- the screen --- */
