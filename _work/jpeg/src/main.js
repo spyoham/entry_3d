@@ -25,8 +25,9 @@ let uFps = 0, uMs = 0, uN = 0, uT0 = 0;
 let uShow = 1;              // the lines of text
 let uInfo = ' ', uInfoV = 0, uTip = ' ', uTipV = 0, uTipOn = 0;
 // the keys: p.. a press that has not been acted on, h.. the key is still held
-let p32 = 0, p37 = 0, p39 = 0, p38 = 0, p40 = 0, p79 = 0, p81 = 0, p72 = 0, p82 = 0, p83 = 0, p78 = 0, p71 = 0;
-let h32 = 0, h37 = 0, h39 = 0, h38 = 0, h40 = 0, h79 = 0, h81 = 0, h72 = 0, h82 = 0, h83 = 0, h78 = 0, h71 = 0;
+let p32 = 0, p37 = 0, p39 = 0, p38 = 0, p40 = 0, p79 = 0, p81 = 0, p72 = 0, p82 = 0, p83 = 0, p78 = 0, p71 = 0, p67 = 0, p66 = 0, p89 = 0, p86 = 0, p49 = 0, p50 = 0, p51 = 0, p52 = 0;
+let h32 = 0, h37 = 0, h39 = 0, h38 = 0, h40 = 0, h79 = 0, h81 = 0, h72 = 0, h82 = 0, h83 = 0, h78 = 0, h71 = 0, h67 = 0, h66 = 0, h89 = 0, h86 = 0, h49 = 0, h50 = 0, h51 = 0, h52 = 0;
+let uAsked = 0;
 let uNetV = 0, uNetT = 0;   // what of the sending and receiving the text shows
 
 // A press is noted when the key goes down (see the key scripts at the end), so that a tap
@@ -89,7 +90,8 @@ function info() {
     else if (jMode == 4) t = str(t, ' 4:2:2');
     if (jProg == 1) t = str(t, ' 프로그레시브');
     if (jSmooth == 0 && (jMode == 3 || jMode == 4)) t = str(t, ' (빠른 색)');
-    t = str(t, ' · 한 장 ', uMs, ' ms');
+    // (a runner whose clock stands still within a frame has no time to show)
+    if (uMs > 0) t = str(t, ' · 한 장 ', uMs, ' ms');
     if (uStill == 0) {
         if (uCount > 0) t = str(t, ' · ', uIdx, '/', uCount);
         else t = str(t, ' · ', uIdx);
@@ -99,12 +101,25 @@ function info() {
         if (uPlay == 0) t = str(t, ' · 멈춤');
     }
     if (uWarn != 0) t = str(t, ' · ', errText(uWarn));
-    if (uStill == 0) t = str(t, '\n스페이스 멈춤 · ← → 한 장씩 · ↑ ↓ 목표 속도 · O 파일 열기(끌어다 놓아도 됨) · Q 색 확대 방식 · R 예제 · H 글 숨김');
+    if (uPen == 1) {
+        if (uStill == 0) t = str(t, '\n스페이스 멈춤 · ← → 한 장씩 · ↑ ↓ 목표 속도 · Q 색 확대 방식 · R 예제 · H 글 숨김');
+        else t = str(t, '\nQ 색 확대 방식 · R 예제 · H 글 숨김');
+    } else if (uStill == 0) t = str(t, '\n스페이스 멈춤 · ← → 한 장씩 · ↑ ↓ 목표 속도 · O 파일 열기(끌어다 놓아도 됨) · Q 색 확대 방식 · R 예제 · H 글 숨김');
     else t = str(t, '\nO 파일 열기(끌어다 놓아도 됨) · Q 색 확대 방식 · R 예제 · H 글 숨김');
     t = str(t, '\n실시간: 보내는 사람 ', SENDER, ' · S 보내기 · N 보내는 사람 바꾸기 · G 받은 것 보기');
     if (nTx != 0 && nTx != 5) t = str(t, ' · 보내는 중 ', idiv(nTxAck * 100, nTxChunks), '%');
     else if (nRxChunks > 0 && nRxGot < nRxChunks) t = str(t, ' · 받는 중 ', idiv(nRxGot * 100, nRxChunks), '%');
     else if (nNote != ' ') t = str(t, ' · ', nNote);
+    if (uPen == 1) t = str(t, '\n붓으로 그리는 작은 화면입니다. 큰 화면 · 파일 열기 · 소켓 송출은 엔트리 가속기에서 됩니다');
+    else t = str(t, '\n소켓: C 연결 · B 화면 송출 · Y 유튜브(탭) 송출 · 1~4 크기 · V 송출 보기');
+    if ($SOCKET_STATE == 1) t = str(t, ' · 연결 중');
+    else if ($SOCKET_STATE == 2) {
+        if (sCast != 0 && $CAPTURE_STATE == 2) t = str(t, ' · 송출 중 (가로 ', WIDTHS[sWI + 1], '까지)');
+        else if (sCast != 0) t = str(t, ' · 화면을 고르는 중');
+        else if (sFrom != ' ') t = str(t, ' · 연결됨, ', sFrom, ' 송출 중');
+        else t = str(t, ' · 연결됨');
+        if (sWatch == 0) t = str(t, ' · 보기 꺼짐');
+    }
     uInfo = t;
     uInfoV++;
 }
@@ -165,6 +180,11 @@ function showAt(idx) {
 // what is in D from its start
 function openData() {
     netCancel();
+    if (uLive == 1) {
+        // something else was asked for: the live pictures stay away until V
+        uLive = 0;
+        sWatch = 0;
+    }
     FR = [];
     uPos = 1; uIdx = 0; uCount = 0; uStill = 0; uErr = 0; uWarn = 0; uPlay = 1;
     uFps = 0; uN = 0; uT0 = timer(); uNext = timer();
@@ -176,11 +196,37 @@ function openData() {
 
 function keys() {
     M_EDGE(key('79'), p79, h79);
-    if (hit == 1) $FILE_OPEN = '.jpg,.jpeg,.jfif,.mjpeg,.mjpg,.avi';
+    if (hit == 1) {
+        if (uPen == 1) netNote('파일 열기는 엔트리 가속기에서만 됩니다');
+        else $FILE_OPEN = '.jpg,.jpeg,.jfif,.mjpeg,.mjpg,.avi';
+    }
     M_EDGE(key('72'), p72, h72);
     if (hit == 1) uShow = 1 - uShow;
+    M_EDGE(key('67'), p67, h67);
+    if (hit == 1 && nAsk == 0) {
+        if (uPen == 1) netNote('소켓 송출은 엔트리 가속기에서만 됩니다');
+        else connectKey();
+    }
+    M_EDGE(key('66'), p66, h66);
+    if (hit == 1 && uPen == 0) castKey(1);
+    M_EDGE(key('89'), p89, h89);
+    if (hit == 1 && uPen == 0) castKey(2);
+    M_EDGE(key('86'), p86, h86);
+    if (hit == 1) {
+        sWatch = 1 - sWatch;
+        if (sWatch == 1) netNote('송출 보기를 켰습니다');
+        else netNote('송출 보기를 껐습니다');
+    }
+    M_EDGE(key('49'), p49, h49);
+    if (hit == 1) sizeKey(0);
+    M_EDGE(key('50'), p50, h50);
+    if (hit == 1) sizeKey(1);
+    M_EDGE(key('51'), p51, h51);
+    if (hit == 1) sizeKey(2);
+    M_EDGE(key('52'), p52, h52);
+    if (hit == 1) sizeKey(3);
     M_EDGE(key('83'), p83, h83);
-    if (hit == 1 && uPhase == 1) netSend(uName);
+    if (hit == 1 && uPhase == 1 && uLive == 0) netSend(uName);
     M_EDGE(key('78'), p78, h78);
     if (hit == 1 && nAsk == 0) nAsk = 1;
     M_EDGE(key('71'), p71, h71);
@@ -200,10 +246,16 @@ function keys() {
         M_EDGE(key('81'), p81, h81);
         if (hit == 1) {
             jFancy = 1 - jFancy;
-            if (uStill == 1 || uPlay == 0) showAt(uIdx);
+            if (uLive == 0 && (uStill == 1 || uPlay == 0)) showAt(uIdx);
             else info();
         }
         if (uStill == 0) {
+            M_EDGE(key('38'), p38, h38);
+            if (hit == 1 && uCapI < 9) { uCapI++; uNext = timer(); info(); }
+            M_EDGE(key('40'), p40, h40);
+            if (hit == 1 && uCapI > 0) { uCapI--; uNext = timer(); info(); }
+        }
+        if (uStill == 0 && uLive == 0) {
             M_EDGE(key('32'), p32, h32);
             if (hit == 1) {
                 uPlay = 1 - uPlay;
@@ -217,21 +269,27 @@ function keys() {
                 if (uIdx > 1) showAt(uIdx - 1);
                 else if (uCount > 1) showAt(uCount);
             }
-            M_EDGE(key('38'), p38, h38);
-            if (hit == 1 && uCapI < 9) { uCapI++; uNext = timer(); info(); }
-            M_EDGE(key('40'), p40, h40);
-            if (hit == 1 && uCapI > 0) { uCapI--; uNext = timer(); info(); }
         }
     }
 }
 
+function forgetKeys() {
+    p32 = 0; p37 = 0; p39 = 0; p38 = 0; p40 = 0; p79 = 0; p81 = 0; p72 = 0; p82 = 0; p83 = 0; p78 = 0; p71 = 0;
+    p67 = 0; p66 = 0; p89 = 0; p86 = 0; p49 = 0; p50 = 0; p51 = 0; p52 = 0;
+}
+
 function step() {
     let now = timer(), cap = CAPS[uCapI + 1], i = 0;
-    // (while the sender's name is typed the keys are letters)
-    if (nAsk == 0) keys();
+    // (while a name or an address is typed the keys are letters: what was pressed then is forgotten)
+    if (nAsk != 0) uAsked = 1;
+    else if (uAsked == 1) {
+        uAsked = 0;
+        forgetKeys();
+    } else keys();
     netScan();
-    if (uPhase == 1 && (uNetV != nNoteV + nTxAck + nRxGot + nTx) && now - uNetT > 0.25) {
-        uNetV = nNoteV + nTxAck + nRxGot + nTx;
+    if (uPhase == 1) streamStep();
+    if (uPhase == 1 && (uNetV != nNoteV + nTxAck + nRxGot + nTx + $SOCKET_STATE * 1000 + $CAPTURE_STATE * 10000) && now - uNetT > 0.25) {
+        uNetV = nNoteV + nTxAck + nRxGot + nTx + $SOCKET_STATE * 1000 + $CAPTURE_STATE * 10000;
         uNetT = now;
         if (uErr == 0 && uIdx > 0) info();
         else tip(nNote);
@@ -286,7 +344,7 @@ function step() {
             uSeen = $FILE_N;
             uPhase = 2;
             tip(str($FILE_NAME, ' 읽는 중…'));
-        } else if (uStill == 0 && uPlay == 1 && now >= uNext) {
+        } else if (uLive == 0 && uStill == 0 && uPlay == 1 && now >= uNext) {
             showNext();
             if (cap == 0) uNext = now;
             else {
@@ -308,9 +366,15 @@ on('start', 'main', function () {
     timerStart();
     timerHide();
     if ($ACCEL != 1) {
-        uPhase = 9;
-        tip('이 작품은 크롬 확장 프로그램 "엔트리 가속기"에서만 돕니다');
-    } else {
+        // not the accelerator: the brush draws the pictures, if the runner is quick enough for them at all
+        uPen = 1;
+        nK = 1;
+        if (probe() > 0.2) {
+            uPhase = 9;
+            tip('이 작품은 크롬 확장 프로그램 "엔트리 가속기"(또는 tessvm)에서 돕니다');
+        }
+    }
+    if (uPhase != 9) {
         for (;;) {
             step();
         }
@@ -356,3 +420,11 @@ on('key:82', 'main', function () { M_PRESS(p82, h82); });
 on('key:71', 'main', function () { M_PRESS(p71, h71); });
 on('key:78', 'main', function () { M_PRESS(p78, h78); });
 on('key:83', 'main', function () { M_PRESS(p83, h83); });
+on('key:67', 'main', function () { M_PRESS(p67, h67); });
+on('key:66', 'main', function () { M_PRESS(p66, h66); });
+on('key:89', 'main', function () { M_PRESS(p89, h89); });
+on('key:86', 'main', function () { M_PRESS(p86, h86); });
+on('key:49', 'main', function () { M_PRESS(p49, h49); });
+on('key:50', 'main', function () { M_PRESS(p50, h50); });
+on('key:51', 'main', function () { M_PRESS(p51, h51); });
+on('key:52', 'main', function () { M_PRESS(p52, h52); });

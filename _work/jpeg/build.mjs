@@ -18,12 +18,14 @@ const CHUNK = 8000, WINDOW = 24, SEND_MAX = 8 * 1048576;
 // A script gets one item a frame into a real-time list (the block gives the frame away), so the
 // pieces are sent by this many scripts, each taking the next piece that nobody has taken.
 const WORKERS = 4;
+// the brush's screen, for runners without a screen of pixels: squares across and down
+const PEN_W = 160, PEN_H = 90;
 const worker = `
 on('start', 'net', function () {
     let k = 0;
     for (;;) {
         k = 0;
-        while (k < 30 && nTx == 3 && nTxSent < nTxChunks && nTxSent - nTxAck < NWIN) {
+        while (k < nK && nTx == 3 && nTxSent < nTxChunks && nTxSent - nTxAck < NWIN) {
             k++;
             nTxSent++;
             NET.push(str('J', nTxId, 10000 + nTxSent, txChunk(nTxSent)));
@@ -46,12 +48,13 @@ export function buildWork(out, { sample = true, name } = {}) {
     // front to back
     const objects = [
         textBox('tip', 0, 0, 440, 40, 13, { visible: false, bgColor: '#141a26', textAlign: 1 }),
-        textBox('info', 0, -115, 480, 40, 8, { visible: false, bgColor: '#000000', colour: '#ffffff' }),
+        textBox('info', 0, -109, 480, 52, 8, { visible: false, bgColor: '#000000', colour: '#ffffff' }),
         sprite('main'),
         sprite('net'),
+        sprite('pen'),
     ];
-    return pack(out, { files: ['net.js', 'main.js'], objects, name: name ?? `${NAME} v${VERSION}`, lists: { SMP: items }, realTime: ['NET'], extra: worker.repeat(WORKERS),
-        more: { B64, SMPCAP: SAMPLE_CAP, NCH: CHUNK, NWIN: WINDOW, NTXMAX: SEND_MAX } });
+    return pack(out, { files: ['net.js', 'stream.js', 'pen.js', 'main.js'], objects, name: name ?? `${NAME} v${VERSION}`, lists: { SMP: items }, realTime: ['NET'], extra: worker.repeat(WORKERS),
+        more: { B64, SMPCAP: SAMPLE_CAP, NCH: CHUNK, NWIN: WINDOW, NTXMAX: SEND_MAX, PGW: PEN_W, PGH: PEN_H } });
 }
 
 if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -25,6 +25,30 @@
  *   $FILE_N              read   how many files have come since the start; the signal $FILE is raised too
  *   $FILE_OPEN           write  1, or the endings to offer such as ".jpg,.png": opens the window to pick a file
  *
+ * A socket (a WebSocket to an address the work names; the viewer is asked before the first
+ * connection to an address, and the answer is kept):
+ *   $SOCKET_URL          write  "ws://..." or "wss://..." connects, anything else closes
+ *   $SOCKET_STATE        read   0 closed, 1 connecting (or the viewer is being asked), 2 open
+ *   $SOCKET_IN  (a list) read   the bytes of the newest message of bytes (one that the work did not
+ *                               get to see before the next came is dropped: the newest counts)
+ *   $SOCKET_N            read   how many messages of bytes have come
+ *   $SOCKET_TEXT         read   the newest message of text;  $SOCKET_TEXT_N  how many have come
+ *   $SOCKET_OUT (a list) write  bytes to send;  $SOCKET_SEND  write 1: sends them now
+ *   $SOCKET_SAY          write  a text: sends it (and is emptied)
+ *   $SOCKET_BUSY         read   bytes that were sent and have not left yet
+ *
+ * The viewer's screen, as JPEG pictures (the browser asks the viewer what to show: the screen, a
+ * window or a tab):
+ *   $CAPTURE_ON          write  1 starts (2: a tab is offered first), 0 stops
+ *   $CAPTURE_STATE       read   0 no, 1 the viewer is being asked, 2 running
+ *   $CAPTURE_W           write  the widest picture in pixels (1280 when 0)
+ *   $CAPTURE_Q           write  the JPEG quality, 1 to 100 (60 when 0)
+ *   $CAPTURE_FPS         write  pictures a second (10 when 0)
+ *   $CAPTURE    (a list) read   the bytes of the newest picture;  $CAPTURE_N  how many have come
+ *   $CAPTURE_SEND        write  1: every picture also goes out through the socket at once. A work
+ *                               could send them itself, but a page that is not seen stands still,
+ *                               and the page is not seen while the viewer looks at what is shown.
+ *
  * Only global variables count. The runtime's variables are plain closure variables, so what a
  * work wrote is found by looking at them after every frame.
  */
@@ -45,7 +69,65 @@ const NAMES = {
     fileName: ['$FILE_NAME'],
     fileCount: ['$FILE_N'],
     fileOpen: ['$FILE_OPEN'],
+    socketUrl: ['$SOCKET_URL'],
+    socketState: ['$SOCKET_STATE'],
+    socketCount: ['$SOCKET_N'],
+    socketText: ['$SOCKET_TEXT'],
+    socketTextCount: ['$SOCKET_TEXT_N'],
+    socketSend: ['$SOCKET_SEND'],
+    socketSay: ['$SOCKET_SAY'],
+    socketBusy: ['$SOCKET_BUSY'],
+    captureOn: ['$CAPTURE_ON'],
+    captureState: ['$CAPTURE_STATE'],
+    captureCount: ['$CAPTURE_N'],
+    captureW: ['$CAPTURE_W'],
+    captureQ: ['$CAPTURE_Q'],
+    captureFps: ['$CAPTURE_FPS'],
+    captureSend: ['$CAPTURE_SEND'],
 };
+const SOCKET_IN_LIST = '$SOCKET_IN';
+const SOCKET_OUT_LIST = '$SOCKET_OUT';
+const CAPTURE_LIST = '$CAPTURE';
+/** Where the viewer's answers about sockets are kept (localStorage): this + the address's host. */
+const SOCKET_ALLOWED = 'entry-accel-socket:';
+/**
+ * Makes the JPEG pictures of the screen, away from the page's own thread (which the work keeps
+ * busy): it reads the frames as the browser has them and makes a picture of those that are due.
+ * Nothing hangs on a timer or on the page being drawn, so it goes on while the page is not seen.
+ */
+const CAPTURE_WORKER = `
+let fps = 10, limit = 1280, quality = 0.6, next = 0, canvas = null;
+onmessage = async (event) => {
+    const d = event.data;
+    if (d.fps) { fps = d.fps; limit = d.limit; quality = d.quality; }
+    if (!d.readable) return;
+    const reader = d.readable.getReader();
+    for (;;) {
+        let got;
+        try { got = await reader.read(); } catch (err) { break; }
+        if (got.done) break;
+        const frame = got.value;
+        // (the frames come a little early or late: one is taken when it is nearer to its time than the next would be)
+        const now = performance.now(), every = 1000 / fps;
+        if (now < next - every / 2) { frame.close(); continue; }
+        next = Math.max(next + every, now + every / 2);
+        const fw = frame.displayWidth, fh = frame.displayHeight;
+        const scale = Math.min(1, limit / fw);
+        const w = Math.max(2, Math.round(fw * scale)), h = Math.max(2, Math.round(fh * scale));
+        if (!canvas || canvas.width !== w || canvas.height !== h) canvas = new OffscreenCanvas(w, h);
+        // (a canvas kept in memory: one on the graphics card has to be read back for every picture)
+        canvas.getContext('2d', { willReadFrequently: true, alpha: false }).drawImage(frame, 0, 0, w, h);
+        frame.close();
+        try {
+            const buffer = await (await canvas.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer();
+            postMessage({ jpeg: buffer }, [buffer]);
+        } catch (err) { /* this one is left out */ }
+    }
+    postMessage({ end: true });
+};
+`;
+/** The longest message a work is given. */
+export const SOCKET_LIMIT = 64 * 1024 * 1024;
 const SCREEN_LIST = '$SCREEN';
 const FILE_LIST = '$FILE';
 const FILE_MESSAGE = '$FILE';
@@ -82,6 +164,9 @@ export function findExtras(model) {
     slots.fileMessage = fileMessage ? fileMessage.id : null;
     slots.screenList = model.lists.findIndex((v) => v.name === SCREEN_LIST);
     slots.fileList = model.lists.findIndex((v) => v.name === FILE_LIST);
+    slots.socketIn = model.lists.findIndex((v) => v.name === SOCKET_IN_LIST);
+    slots.socketOut = model.lists.findIndex((v) => v.name === SOCKET_OUT_LIST);
+    slots.captureList = model.lists.findIndex((v) => v.name === CAPTURE_LIST);
     slots.any = any || Boolean(message) || slots.screenList >= 0 || slots.fileList >= 0;
     return slots;
 }
@@ -110,7 +195,7 @@ export class Extras {
         this.wheeled = false;
         this.locked = false;
         this.wantLock = false;
-        this.last = { clipboard: undefined, cursor: undefined, lock: undefined, screenFrame: undefined };
+        this.last = { clipboard: undefined, cursor: undefined, lock: undefined, screenFrame: undefined, socketUrl: undefined, captureOn: undefined };
         this.cleanups = [];
         /** What the renderer draws behind the objects: { w, h, pixels (Uint32Array, 0xFFRRGGBB), version }. */
         this.screen = vm.screen = { w: 0, h: 0, pixels: null, version: 0 };
@@ -183,6 +268,22 @@ export class Extras {
             on(view, 'pointerdown', () => { if (this.wantFile) this.openPicker(); });
             on(window, 'keydown', () => { if (this.wantFile) this.openPicker(); });
         }
+        // the socket and the screen
+        this.socket = null;
+        this.socketAsk = null; // the box that asks the viewer
+        this.socketBytes = null; // the newest message of bytes that the work has not been given
+        this.socketTexts = [];
+        this.socketCount = 0;
+        this.socketTextCount = 0;
+        this.capture = null; // { stream, worker, key }
+        this.captureWant = 0;
+        this.captureBytes = null;
+        this.captureCount = 0;
+        if (s.captureOn.length) {
+            // the browser only asks what to show while the viewer is doing something
+            on(view, 'pointerdown', () => { if (this.captureWant) this.startCapture(); });
+            on(window, 'keydown', () => { if (this.captureWant) this.startCapture(); });
+        }
         if (s.clipboard.length) {
             on(document, 'paste', (event) => {
                 if (!vm.running) return;
@@ -231,6 +332,147 @@ export class Extras {
             this.write('fileCount', this.fileCount);
             if (this.slots.fileMessage) vm.castQueue.push(this.slots.fileMessage);
         }, () => this.notify('파일을 읽지 못했습니다'));
+    }
+
+    /* ---------------------------------------------------------------- the socket --- */
+
+    setSocketState(n) { this.write('socketState', n); }
+
+    closeSocket() {
+        this.socketAsk?.remove();
+        this.socketAsk = null;
+        const ws = this.socket;
+        this.socket = null;
+        if (ws) { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch { /* gone */ } }
+        this.socketBytes = null;
+        this.socketTexts = [];
+        if (this.slots.socketState.length) this.setSocketState(0);
+    }
+
+    /** The work named an address: the viewer is asked once for each host. */
+    wantSocket(value) {
+        this.closeSocket();
+        const text = typeof value === 'string' ? value.trim() : '';
+        let url = null;
+        try { url = new URL(text); } catch { /* not an address */ }
+        if (!url || (url.protocol !== 'ws:' && url.protocol !== 'wss:')) {
+            if (text !== '' && text !== '0') this.notify('소켓 주소는 ws:// 또는 wss:// 로 시작해야 합니다');
+            return;
+        }
+        this.setSocketState(1);
+        let allowed = false;
+        try { allowed = localStorage.getItem(SOCKET_ALLOWED + url.host) === '1'; } catch { /* no storage */ }
+        if (allowed) { this.openSocket(url.href); return; }
+        const box = (this.socketAsk = document.createElement('div'));
+        box.className = 'ea-socket-ask';
+        box.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;max-width:80%;padding:14px 16px;border-radius:10px;' +
+            'background:#1c2333;color:#fff;font:13px/1.5 "Nanum Gothic","Malgun Gothic",sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:auto;';
+        const line = document.createElement('div');
+        line.textContent = '이 작품이 아래 주소에 연결하려고 합니다. 작품이 보내는 것이 그 서버로 갑니다.';
+        const where = document.createElement('div');
+        where.textContent = url.href;
+        where.style.cssText = 'margin:6px 0 10px;font-weight:bold;word-break:break-all;';
+        box.append(line, where);
+        const button = (label, color, fn) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = label;
+            b.style.cssText = `margin:0 4px;padding:5px 16px;border:0;border-radius:14px;background:${color};color:#fff;font:inherit;cursor:pointer;`;
+            b.addEventListener('click', (event) => { event.stopPropagation(); box.remove(); this.socketAsk = null; fn(); });
+            b.addEventListener('pointerdown', (event) => event.stopPropagation());
+            box.appendChild(b);
+            return b;
+        };
+        button('연결', '#4f80ff', () => {
+            try { localStorage.setItem(SOCKET_ALLOWED + url.host, '1'); } catch { /* no storage */ }
+            this.openSocket(url.href);
+        }).className = 'ea-socket-yes';
+        button('거절', '#5b6478', () => { this.setSocketState(0); this.notify('연결하지 않았습니다'); }).className = 'ea-socket-no';
+        this.view.appendChild(box);
+    }
+
+    openSocket(href) {
+        let ws;
+        try { ws = new WebSocket(href); } catch { this.setSocketState(0); this.notify('소켓을 열지 못했습니다'); return; }
+        ws.binaryType = 'arraybuffer';
+        this.socket = ws;
+        ws.onopen = () => { if (this.socket === ws) this.setSocketState(2); };
+        ws.onmessage = (event) => {
+            if (this.socket !== ws) return;
+            if (typeof event.data === 'string') {
+                if (this.socketTexts.length < 1000) this.socketTexts.push(event.data);
+            } else if (event.data.byteLength <= SOCKET_LIMIT) this.socketBytes = new Uint8Array(event.data);
+        };
+        ws.onclose = () => { if (this.socket === ws) { this.socket = null; this.setSocketState(0); } };
+        ws.onerror = () => { if (this.socket === ws) this.notify('소켓 연결에 문제가 생겼습니다'); };
+    }
+
+    /* ---------------------------------------------------------------- the screen --- */
+
+    stopCapture() {
+        this.captureWant = 0;
+        const c = this.capture;
+        this.capture = null;
+        this.captureBytes = null;
+        if (c) {
+            c.worker.terminate();
+            for (const track of c.stream.getTracks()) { track.onended = null; track.stop(); }
+        }
+        if (this.slots.captureState.length) this.write('captureState', 0);
+    }
+
+    startCapture() {
+        const kind = this.captureWant;
+        this.captureWant = 0;
+        const ask = navigator.mediaDevices?.getDisplayMedia;
+        if (!ask || typeof MediaStreamTrackProcessor !== 'function') { this.notify('이 브라우저에서는 화면을 보낼 수 없습니다'); this.captureGone(); return; }
+        const fps = Math.min(60, Math.max(1, Number(this.read('captureFps')) || 10));
+        const ticket = (this.captureTicket = (this.captureTicket ?? 0) + 1);
+        ask.call(navigator.mediaDevices, { video: { displaySurface: kind === 2 ? 'browser' : 'monitor', frameRate: { ideal: fps, max: 60 } }, audio: false }).then((stream) => {
+            if (ticket !== this.captureTicket || !this.vm.running) { for (const t of stream.getTracks()) t.stop(); return; }
+            const track = stream.getVideoTracks()[0];
+            const readable = new MediaStreamTrackProcessor({ track }).readable;
+            const worker = new Worker(URL.createObjectURL(new Blob([CAPTURE_WORKER], { type: 'text/javascript' })));
+            const c = (this.capture = { stream, worker, key: '' });
+            worker.onmessage = (event) => {
+                if (event.data.jpeg) this.captured(c, event.data.jpeg);
+                else if (event.data.end && this.capture === c) { this.notify('화면 보내기가 끝났습니다'); this.captureGone(); }
+            };
+            track.onended = () => { if (this.capture === c) { this.notify('화면 보내기가 끝났습니다'); this.captureGone(); } };
+            this.captureSettings();
+            worker.postMessage({ readable }, [readable]);
+            this.write('captureState', 2);
+        }, () => { if (ticket === this.captureTicket) { this.notify('화면을 고르지 않았습니다'); this.captureGone(); } });
+    }
+
+    /** The capture ended by itself: the work sees 0 in $CAPTURE_ON as well. */
+    captureGone() {
+        this.stopCapture();
+        this.write('captureOn', 0);
+        this.last.captureOn = 0;
+    }
+
+    /** The worker made a picture: for the work at its next frame, and out through the socket now. */
+    captured(c, buffer) {
+        if (this.capture !== c) return;
+        this.captureBytes = new Uint8Array(buffer);
+        const ws = this.socket;
+        // (a socket that does not keep up gets the next picture, not this one too)
+        if (truthy(this.read('captureSend')) && ws && ws.readyState === 1 && ws.bufferedAmount < 4 * 1048576) ws.send(buffer);
+    }
+
+    /** What the work wants of the pictures, to the worker when it changed. */
+    captureSettings() {
+        const c = this.capture;
+        if (!c) return;
+        const fps = Math.min(60, Math.max(1, Number(this.read('captureFps')) || 10));
+        const limit = Math.min(4096, Math.max(16, Math.floor(Number(this.read('captureW')) || 1280)));
+        const quality = Math.min(100, Math.max(1, Number(this.read('captureQ')) || 60)) / 100;
+        const key = fps + '/' + limit + '/' + quality;
+        if (key === c.key) return;
+        c.key = key;
+        c.worker.postMessage({ fps, limit, quality });
+        c.stream.getVideoTracks()[0]?.applyConstraints({ frameRate: { ideal: fps, max: 60 } }).catch(() => {});
     }
 
     /** Copies the list $SCREEN, as it is now, to where the renderer takes the picture from. */
@@ -287,6 +529,16 @@ export class Extras {
         this.fileTicket++;
         this.wantFile = false;
         this.write('fileCount', 0);
+        this.closeSocket();
+        this.stopCapture();
+        this.socketCount = this.socketTextCount = this.captureCount = 0;
+        this.write('socketCount', 0);
+        this.write('socketTextCount', 0);
+        this.write('captureCount', 0);
+        this.last.socketUrl = this.read('socketUrl');
+        this.last.captureOn = this.read('captureOn');
+        // (an address the work starts with is as good as one it writes)
+        if (this.slots.socketUrl.length && typeof this.last.socketUrl === 'string' && /^wss?:/.test(this.last.socketUrl.trim())) this.wantSocket(this.last.socketUrl);
     }
 
     stopped() {
@@ -297,6 +549,8 @@ export class Extras {
         this.wantFile = false;
         this.fileTicket++;
         if (this.screen.w) { this.screen.w = 0; this.screen.h = 0; this.screen.version++; }
+        this.closeSocket?.();
+        this.stopCapture?.();
     }
 
     /** After a frame: what came in from the page goes in, what the work wrote goes out. */
@@ -332,6 +586,62 @@ export class Extras {
                 this.wantFile = true;
                 if (navigator.userActivation?.isActive) this.openPicker();
                 else this.notify('화면을 누르면 파일을 고르는 창이 열립니다');
+            }
+        }
+        if (s.socketUrl.length) {
+            const value = this.read('socketUrl');
+            if (value !== this.last.socketUrl) {
+                this.last.socketUrl = value;
+                this.wantSocket(value);
+            }
+            const ws = this.socket;
+            const open = ws && ws.readyState === 1;
+            if (s.socketSend.length && truthy(this.read('socketSend'))) {
+                this.write('socketSend', 0);
+                if (open && s.socketOut >= 0) ws.send(Uint8Array.from(this.vm.lists[s.socketOut], (x) => Number(x) & 255));
+            }
+            if (s.socketSay.length) {
+                const say = this.read('socketSay');
+                if (say !== '' && say !== 0) {
+                    this.write('socketSay', '');
+                    if (open) ws.send(String(say));
+                }
+            }
+            if (s.socketBusy.length) this.write('socketBusy', ws ? ws.bufferedAmount : 0);
+            if (this.socketTexts.length) {
+                // (one a frame, so that the work sees every one of them)
+                this.write('socketText', this.socketTexts.shift());
+                this.write('socketTextCount', ++this.socketTextCount);
+            }
+            if (this.socketBytes && s.socketIn >= 0) {
+                const bytes = this.socketBytes;
+                this.socketBytes = null;
+                const L = this.vm.lists[s.socketIn];
+                L.length = 0;
+                for (let i = 0; i < bytes.length; i++) L.push(bytes[i]);
+                this.write('socketCount', ++this.socketCount);
+            }
+        }
+        if (s.captureOn.length) {
+            const value = this.read('captureOn');
+            if (value !== this.last.captureOn) {
+                this.last.captureOn = value;
+                this.stopCapture();
+                if (truthy(value)) {
+                    this.captureWant = Number(value) === 2 ? 2 : 1;
+                    this.write('captureState', 1);
+                    if (navigator.userActivation?.isActive) this.startCapture();
+                    else this.notify('화면을 누르면 보낼 화면을 고르는 창이 열립니다');
+                }
+            }
+            this.captureSettings();
+            if (this.captureBytes && s.captureList >= 0) {
+                const bytes = this.captureBytes;
+                this.captureBytes = null;
+                const L = this.vm.lists[s.captureList];
+                L.length = 0;
+                for (let i = 0; i < bytes.length; i++) L.push(bytes[i]);
+                this.write('captureCount', ++this.captureCount);
             }
         }
         if (s.cursor.length) {

@@ -27,7 +27,8 @@ let nScan = 0, nMark = ' ';     // the items looked at, and how the last of them
 let nRxId = 0, nRxChunks = 0, nRxGot = 0, nRxBytes = 0, nRxName = ' ';
 let nRxDone = 0;            // the transmission that is all there
 let nRxReady = 0;           // 1: RXT is to be shown
-let nAsk = 0;               // 1: the sender's name is to be asked, 2: it is being asked
+let nAsk = 0;               // 1: the sender's name is to be asked, 3: the relay's address (stream.js), 2: one of them is being asked
+let nK = 30;                // pieces a script sends before it gives the frame away (1 where a write does not wait: tessvm)
 let nNote = ' ', nNoteV = 0;    // what happened last, for the screen
 
 function netNote(text) {
@@ -146,12 +147,22 @@ function netSender(name) {
 // The writes to the list are here, in a script of their own: a write to a real-time list waits
 // for the server's answer, and the pictures go on meanwhile.
 on('start', 'net', function () {
+    let k = 0;
     for (;;) {
         if (nAsk == 1) {
             nAsk = 2;
             ask(str('보내는 사람의 닉네임 (지금: ', SENDER, ')'));
             netSender(answer());
             hideAnswer();
+            nAsk = 0;
+        }
+        if (nAsk == 3) {
+            nAsk = 2;
+            ask(str('중계 서버 주소 (비워 두면 ', SOCKADDR, ')'));
+            if (strlen(answer()) > 0) SOCKADDR = answer();
+            hideAnswer();
+            $SOCKET_URL = SOCKADDR;
+            netNote(str(SOCKADDR, '에 연결합니다'));
             nAsk = 0;
         }
         if (nTx == 2) {
@@ -185,11 +196,13 @@ on('start', 'net', function () {
             }
         } else if (nTx == 5) {
             // (the first item again and again: each of these waits for the server's answer)
-            while (nTx == 5 && nTxOld > 0 && NET.length > nTxChunks + 1) {
+            k = 0;
+            while (nTx == 5 && nTxOld > 0 && NET.length > nTxChunks + 1 && k < 20) {
                 NET.removeAt(1);
                 nTxOld--;
+                k++;
             }
-            if (nTx == 5) nTx = 0;
+            if (nTx == 5 && k < 20) nTx = 0;
         }
     }
 });
