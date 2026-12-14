@@ -24,6 +24,7 @@ node _work/accel/build.mjs        # src/ 와 player.html 을 엔트리 가속기
 | `audio.js`, `assets.js`, `ent.js` | 소리, 그림·소리 불러오기, `.ent`(tar) 읽기 |
 | `player.js` | 실행 화면: 막대, 입력, 프레임 박자, 터보 |
 | `extras.js` | `$M_LOCK` 같은 특별한 변수, 화소 화면(`$SCREEN`), 파일 받기(`$FILE`), 소켓(`$SOCKET_…`), 화면을 JPEG으로(`$CAPTURE_…`) |
+| `sio.js` | 작품의 소켓이 socket.io 서버에 붙을 때의 클라이언트(Engine.IO 4를 WebSocket 하나로) |
 | `bridge.js` | `window.tessvm` 모양으로 내놓기(Entry Sync용) |
 | `cloud.js` | 실시간 변수·리스트: 엔트리 실시간 서버의 클라이언트(socket.io 2를 WebSocket 하나로), 서버 상태의 사본, 쓰기의 박자 |
 | `site.js`, `embed.js` | 사이트에서 작품 받기(공유 변수의 저장된 값 합치기), 실시간 서버 주소 묻기, 공유 변수 저장, 실행 화면 바꿔 끼우기(페이지 쪽) |

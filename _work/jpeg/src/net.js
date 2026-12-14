@@ -158,7 +158,7 @@ on('start', 'net', function () {
         }
         if (nAsk == 3) {
             nAsk = 2;
-            ask(str('중계 서버 주소 (비워 두면 ', SOCKADDR, ')'));
+            ask(str('중계 서버 주소: https://… (socket.io) 또는 ws://… (비워 두면 ', SOCKADDR, ')'));
             if (strlen(answer()) > 0) SOCKADDR = answer();
             hideAnswer();
             $SOCKET_URL = SOCKADDR;

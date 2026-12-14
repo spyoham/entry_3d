@@ -2,13 +2,14 @@
 // the whole work, and relay.mjs between them. What the sender "shows" is a drawing that moves
 // (the browser's own window for choosing a screen cannot be worked from a test), handed to the
 // runner in place of the screen.
-//   node test/streamweb.mjs [work.ent] [--mode js|entry] [--headed] [--width 3]
+//   node test/streamweb.mjs [work.ent] [--mode js|entry] [--headed] [--width 3] [--sio]
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { HERE } from './lib.mjs';
 import { serveSources } from '../../accel/test/real/mine.mjs';
 import { startRelay } from '../relay.mjs';
+import { startServer } from '../server/server.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i < 0 ? def : args.splice(i, 2)[1]; };
@@ -16,14 +17,19 @@ const flag = (name) => { const i = args.indexOf('--' + name); if (i < 0) return 
 const mode = opt('mode', 'js');
 const widthKey = opt('width', '3');
 const headed = flag('headed');
-const work = args[0] ?? path.join(HERE, '..', 'jpeg.ent');
+const work = args.find((a) => !a.startsWith('--')) ?? path.join(HERE, '..', 'jpeg.ent');
 const shots = path.join(HERE, 'shots');
 fs.mkdirSync(shots, { recursive: true });
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
 
-const relay = await startRelay({ port: 0 });
-const address = `ws://127.0.0.1:${relay.port}/test`;
+// --sio: the socket.io server (server/) in place of the plain WebSocket relay
+const sio = args.includes('--sio');
+if (sio) args.splice(args.indexOf('--sio'), 1);
+const relay = sio ? await startServer({ port: 0, host: '127.0.0.1' }) : await startRelay({ port: 0 });
+const address = `${sio ? 'http' : 'ws'}://127.0.0.1:${relay.port}/test`;
+const room = () => relay.rooms.get(sio ? 'test' : '/test');
+const people = () => (sio ? room()?.count : room()?.clients.size) ?? 0;
 const require = createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'));
 const { chromium } = require('playwright');
 const served = await serveSources();
@@ -104,7 +110,7 @@ try {
     await A.connect('known');
     await A.until(`g('$SOCKET_STATE') === 2`);
     check(await A.page.locator('.ea-socket-ask').count() === 0, 'an address that was allowed is not asked about again');
-    check(relay.rooms.get('/test')?.clients.size === 2, 'both are connected to the relay');
+    check(people() === 2, 'both are connected to the relay');
     await A.page.locator('.ea-stage').click({ position: { x: 20, y: 20 } });
 
     // ---- sending a tab
@@ -121,7 +127,7 @@ try {
     check(hint === 'browser' && near(quarters[0], 0xc0, 0x20, 0x20) && near(quarters[1], 0x20, 0xa0, 0x40) && near(quarters[2], 0x20, 0x40, 0xc0) && near(quarters[3], 0xe0, 0xe0, 0x20) && b.uWarn === 0 && b.errors.length === 0,
         `the viewer sees the sender's pictures: ${quarters[0][3]}x${quarters[0][4]}, ${Number(b.uFps).toFixed(1)} a second, ${b.uMs} ms a picture, "${b.uName}"`);
     check(a.uLive === 1 && a.errors.length === 0, `the sender sees them too: ${Number(a.uFps).toFixed(1)} a second, ${a.uMs} ms a picture`);
-    const size = relay.rooms.get('/test').bytes.length;
+    const size = room().bytes.length;
     console.log(`     a picture is ${(size / 1024).toFixed(0)} KB`);
     await B.page.bringToFront();
     await B.page.waitForTimeout(600);
@@ -157,7 +163,7 @@ try {
     await A.key('KeyC');
     await A.until(`g('$SOCKET_STATE') === 0`);
     await A.page.waitForTimeout(300);
-    check(relay.rooms.get('/test')?.clients.size === 1, 'C again disconnects');
+    check(people() === 1, 'C again disconnects');
     check(problems.length === 0, `no errors on the pages${problems.length ? ': ' + problems.slice(0, 3).join(' | ') : ''}`);
 } catch (err) {
     console.log('FAIL', err.message.split('\n')[0], problems.slice(0, 3).join(' | '));

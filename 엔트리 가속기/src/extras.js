@@ -27,7 +27,9 @@
  *
  * A socket (a WebSocket to an address the work names; the viewer is asked before the first
  * connection to an address, and the answer is kept):
- *   $SOCKET_URL          write  "ws://..." or "wss://..." connects, anything else closes
+ *   $SOCKET_URL          write  "ws://..." or "wss://..." connects, anything else closes.
+ *                               "http://..." or "https://..." connects to a socket.io server (sio.js):
+ *                               there a text is the event 'say' and bytes are the event 'pic'
  *   $SOCKET_STATE        read   0 closed, 1 connecting (or the viewer is being asked), 2 open
  *   $SOCKET_IN  (a list) read   the bytes of the newest message of bytes (one that the work did not
  *                               get to see before the next came is dropped: the newest counts)
@@ -52,6 +54,8 @@
  * Only global variables count. The runtime's variables are plain closure variables, so what a
  * work wrote is found by looking at them after every frame.
  */
+import { SocketIo } from './sio.js';
+
 const NAMES = {
     tessvm: ['$TESSVM'],
     accel: ['$ACCEL'],
@@ -355,8 +359,8 @@ export class Extras {
         const text = typeof value === 'string' ? value.trim() : '';
         let url = null;
         try { url = new URL(text); } catch { /* not an address */ }
-        if (!url || (url.protocol !== 'ws:' && url.protocol !== 'wss:')) {
-            if (text !== '' && text !== '0') this.notify('소켓 주소는 ws:// 또는 wss:// 로 시작해야 합니다');
+        if (!url || !['ws:', 'wss:', 'http:', 'https:'].includes(url.protocol)) {
+            if (text !== '' && text !== '0') this.notify('소켓 주소는 ws:// · wss:// (웹소켓) 또는 http:// · https:// (socket.io) 로 시작해야 합니다');
             return;
         }
         this.setSocketState(1);
@@ -393,7 +397,7 @@ export class Extras {
 
     openSocket(href) {
         let ws;
-        try { ws = new WebSocket(href); } catch { this.setSocketState(0); this.notify('소켓을 열지 못했습니다'); return; }
+        try { ws = /^http/.test(href) ? new SocketIo(href) : new WebSocket(href); } catch { this.setSocketState(0); this.notify('소켓을 열지 못했습니다'); return; }
         ws.binaryType = 'arraybuffer';
         this.socket = ws;
         ws.onopen = () => { if (this.socket === ws) this.setSocketState(2); };
@@ -538,7 +542,7 @@ export class Extras {
         this.last.socketUrl = this.read('socketUrl');
         this.last.captureOn = this.read('captureOn');
         // (an address the work starts with is as good as one it writes)
-        if (this.slots.socketUrl.length && typeof this.last.socketUrl === 'string' && /^wss?:/.test(this.last.socketUrl.trim())) this.wantSocket(this.last.socketUrl);
+        if (this.slots.socketUrl.length && typeof this.last.socketUrl === 'string' && /^(wss?|https?):/.test(this.last.socketUrl.trim())) this.wantSocket(this.last.socketUrl);
     }
 
     stopped() {

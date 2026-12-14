@@ -2,7 +2,7 @@
 // work captures another tab with the browser's own screen capture (the tab is chosen by its
 // title, by a switch of Chromium's, in place of the viewer's click), that tab comes to the front,
 // so the sender's page is hidden, and a viewer in a second window watches.
-//   node test/capture.mjs [work.ent] [--mode js|entry] [--width 3] [--seconds 6]
+//   node test/capture.mjs [work.ent] [--mode js|entry] [--width 3] [--seconds 6] [--sio]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -10,13 +10,14 @@ import { createRequire } from 'node:module';
 import { HERE } from './lib.mjs';
 import { serveSources } from '../../accel/test/real/mine.mjs';
 import { startRelay } from '../relay.mjs';
+import { startServer } from '../server/server.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i < 0 ? def : args.splice(i, 2)[1]; };
 const mode = opt('mode', 'js');
 const widthKey = opt('width', '3');
 const seconds = Number(opt('seconds', 6));
-const work = args[0] ?? path.join(HERE, '..', 'jpeg.ent');
+const work = args.find((a) => !a.startsWith('--')) ?? path.join(HERE, '..', 'jpeg.ent');
 const shots = path.join(HERE, 'shots');
 fs.mkdirSync(shots, { recursive: true });
 let bad = 0;
@@ -37,8 +38,13 @@ requestAnimationFrame(draw);
 const source = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(SOURCE); });
 await new Promise((r) => source.listen(0, '127.0.0.1', r));
 
-const relay = await startRelay({ port: 0 });
-const address = `ws://127.0.0.1:${relay.port}/test`;
+// --sio: the socket.io server (server/) in place of the plain WebSocket relay
+const sio = args.includes('--sio');
+if (sio) args.splice(args.indexOf('--sio'), 1);
+const relay = sio ? await startServer({ port: 0, host: '127.0.0.1' }) : await startRelay({ port: 0 });
+const address = `${sio ? 'http' : 'ws'}://127.0.0.1:${relay.port}/test`;
+const room = () => relay.rooms.get(sio ? 'test' : '/test');
+const people = () => (sio ? room()?.count : room()?.clients.size) ?? 0;
 const require = createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'));
 const { chromium } = require('playwright');
 const served = await serveSources();
@@ -102,7 +108,7 @@ try {
     const b1 = await B.get(['uIdx', 'uFps', 'uMs', 'uWarn', 'uW0']);
     const s = (Date.now() - t0) / 1000;
     const size = await B.page.evaluate(() => [window.player.vm.screen.w, window.player.vm.screen.h]);
-    const kb = relay.rooms.get('/test').bytes.length / 1024;
+    const kb = room().bytes.length / 1024;
     console.log(`     the sender's page: ${a1.visible}, its work ran ${((a1.frame - a0.frame) / s).toFixed(0)} frames a second meanwhile`);
     check(b1.uIdx - b0.uIdx >= seconds * 5 && b1.errors.length === 0 && b1.uWarn === 0,
         `the viewer watches the tab: ${size.join('x')}, ${((b1.uIdx - b0.uIdx) / s).toFixed(1)} pictures a second, ${b1.uMs} ms to decode one, ${kb.toFixed(0)} KB a picture [${mode}]`);
