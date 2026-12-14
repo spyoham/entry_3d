@@ -8,6 +8,12 @@
  * list until the next visit; "stop the other scripts of this object" takes threads out of the list
  * at once, which makes the visit skip as many of the threads that follow (Entry does, and works
  * may lean on it). Broadcasts are raised after the frame.
+ *
+ * A thread gives up the frame by yielding. What it yields says when it goes on: nothing, in its
+ * turn of the next frame; a job ({ done, raf }, a write to a real-time variable: a promise in
+ * Entry), in its turn of the first frame after the job is done, or, when raf is set (the write was
+ * inside a function), after the frame in which it is done: Entry runs the rest of such a function
+ * from an animation frame, not from its frame loop. While a thread runs there, `raf` is true.
  */
 import * as X from './exact.js';
 import { makeHelpers, canonical } from './helpers.js';
@@ -15,6 +21,7 @@ import { compileProject } from './compiler.js';
 import { loadModel, parseFont } from './project.js';
 import { asksForTessvm, markRunner } from './extras.js';
 import { makeOps } from './ops.js';
+import { CloudVars } from './cloud.js';
 
 /** Thrown by a block that ends the running thread from inside a function. */
 export const STOP = { name: 'stop' };
@@ -217,8 +224,13 @@ class Thread {
         this.e = e;
         this.done = false;
         this.detached = false;
+        this.job = null; // what it waits for (see the top of this file)
     }
 }
+
+/** What a thread yields to go on after this frame, out of the frame loop (see the top of this file). */
+const RAF = Object.freeze({ done: true, raf: true });
+const ENDED = Object.freeze({ done: true, value: undefined });
 
 export class Vm {
     /**
@@ -275,6 +287,13 @@ export class Vm {
         this.timer = { init: false, paused: false, start: 0, pausedTime: 0, pauseStart: 0, value: 0 };
         this.tables = model.tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.slice(), rows: t.rows.map((r) => r.slice()) }));
         this.monitorVersion = 0;
+        // shared and real-time variables keep their values when the work is stopped
+        this.keptGlobals = model.globals.map((v, i) => (v.isCloud || v.isRealTime ? i : -1)).filter((i) => i >= 0);
+        this.fresh = true;
+        this.RAF = RAF;
+        this.raf = false;
+        this.rafQueue = [];
+        this.cloud = new CloudVars(this);
         this.O = makeOps(this);
 
         const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote });
@@ -302,13 +321,21 @@ export class Vm {
 
     /** Everything back to what the project file says. */
     reset() {
+        // Entry puts back what the work started with, except its shared and real-time variables and lists
+        const fresh = this.fresh;
+        this.fresh = false;
+        const kept = fresh ? null : this.keptGlobals.map((i) => this.globalGet[i]());
         this.resetGlobals();
+        if (kept) this.keptGlobals.forEach((i, k) => this.globalSet[i](kept[k]));
         markRunner(this);
         this.model.lists.forEach((l, i) => {
+            if (!fresh && (l.isCloud || l.isRealTime)) return;
             const L = this.lists[i];
             L.length = 0;
             for (let k = 0; k < l.array.length; k++) L.push(l.array[k]);
         });
+        this.rafQueue = [];
+        this.raf = false;
         this.display = new Map(this.scenes.map((s) => [s.id, []]));
         for (const target of this.targets) {
             target.threads = [];
@@ -366,7 +393,7 @@ export class Vm {
                 initialVisible: v.visible, visible: v.visible, get, set,
             });
         };
-        m.globals.forEach((v, i) => add(v, () => this.globalGet[i](), (x) => this.globalSet[i](x), null));
+        m.globals.forEach((v, i) => add(v, () => this.globalGet[i](), v.isRealTime ? (x) => this.cloud.poke(i, x) : (x) => this.globalSet[i](x), null));
         m.lists.forEach((v, i) => add(v, () => this.lists[i], null, null));
         this.targets.forEach((t) => t.model.locals.forEach((v, k) => {
             add(v, () => this.mains[t.index].v[k], (x) => { this.mains[t.index].v[k] = x; }, t);
@@ -452,30 +479,73 @@ export class Vm {
                     list.splice(i--, 1);
                     continue;
                 }
+                const job = thread.job;
+                if (job !== null) {
+                    if (job.raf || !job.done) continue;
+                    thread.job = null;
+                }
                 this.current = thread;
-                let done;
+                let r;
                 try {
-                    done = thread.gen.next().done;
+                    r = thread.gen.next();
                 } catch (err) {
-                    done = true;
+                    r = ENDED;
                     if (err !== STOP) this.fail(err, thread);
                 }
-                if (done || thread.detached) thread.done = true;
+                if (r.done || thread.detached) thread.done = true;
+                else if (r.value !== undefined) this.park(thread, r.value);
             }
         }
         this.current = null;
+        const cloud = this.cloud;
+        if (cloud.busy) cloud.land();
         if (this.castQueue.length) {
             const queue = this.castQueue;
             this.castQueue = [];
             for (let i = 0; i < queue.length; i++) this.raise('message', queue[i]);
         }
+        if (this.rafQueue.length) this.afterFrame();
+        cloud.flush();
         if (this.pending) this.settle();
+    }
+
+    park(thread, job) {
+        thread.job = job;
+        if (job.raf) this.rafQueue.push(thread);
+    }
+
+    /** The threads that go on out of the frame loop (Entry: from an animation frame), each once. */
+    afterFrame() {
+        const queue = this.rafQueue;
+        this.rafQueue = [];
+        this.raf = true;
+        for (let i = 0; i < queue.length; i++) {
+            const thread = queue[i];
+            if (thread.done || thread.job === null) continue;
+            if (!thread.job.done) { this.rafQueue.push(thread); continue; }
+            thread.job = null;
+            this.current = thread;
+            let r;
+            try {
+                r = thread.gen.next();
+            } catch (err) {
+                r = ENDED;
+                if (err !== STOP) this.fail(err, thread);
+            }
+            if (r.done || thread.detached) thread.done = true;
+            else if (r.value !== undefined) this.park(thread, r.value);
+        }
+        this.raf = false;
+        this.current = null;
+        if (this.cloud.busy) this.cloud.land();
     }
 
     settle() {
         const what = this.pending;
         this.pending = null;
         if (what === 'stop') this.host.beforeStop?.(); // the variables still hold what the work left
+        if (this.cloud.busy) this.cloud.land();
+        this.cloud.flush();
         this.running = false;
         this.host.stopSounds?.();
         this.reset();

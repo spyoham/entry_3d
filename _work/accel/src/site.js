@@ -14,8 +14,78 @@ const QUERY = `query SELECT_PROJECT($id: ID!, $groupId: ID) {
     functions
     tables
     scenes
+    cloudVariable
+    hasRealTimeVariable
   }
 }`;
+
+const CLOUD_QUERY = `
+    query GET_CLOUD_SERVER_INFO($id: ID!) {
+        cloudServerInfo(id: $id) {
+            url
+            query
+        }
+    }
+`;
+
+const SAVE_QUERY = `
+    mutation UPDATE_VARIABLE($id: ID!, $variables: JSON) {
+        updateVariable(id: $id, variables: $variables) {
+            status
+            result
+        }
+    }
+`;
+
+/** One request to the site's API, as the site's own scripts make it. */
+async function ask(name, query, variables, { doc = document, origin = location.origin } = {}) {
+    const token = doc.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    const response = await fetch(`${origin}/graphql/${name}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json', 'csrf-token': token },
+        body: JSON.stringify({ query, variables }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    const failure = body.errors?.[0]?.message;
+    if (failure) throw new Error(String(failure));
+    return body.data ?? {};
+}
+
+/**
+ * The values a work's shared variables were last stored with come beside the variables; Entry
+ * puts them in when it loads the work (only when they came as text: a list it leaves alone).
+ */
+export function withStoredShared(work) {
+    let stored = null;
+    if (typeof work.cloudVariable === 'string') {
+        try { stored = JSON.parse(work.cloudVariable); } catch { /* not JSON: none */ }
+    }
+    if (Array.isArray(stored) && Array.isArray(work.variables)) {
+        work.variables = work.variables.map((v) => {
+            const s = stored.find((x) => x && x.id === v.id);
+            return s ? { ...v, ...s } : v;
+        });
+    }
+    return work;
+}
+
+/**
+ * Where a work's real-time variables are kept: { url, query } for CloudLink.connect, or null.
+ * The site gives one to a viewer who is not signed in as well; the server then turns the
+ * connection away, and the work runs with what it was saved with.
+ */
+export async function cloudServerInfo(id, opts) {
+    const data = await ask('GET_CLOUD_SERVER_INFO', CLOUD_QUERY, { id }, opts);
+    const info = data.cloudServerInfo;
+    return info && typeof info.url === 'string' && info.url ? { url: info.url, query: info.query } : null;
+}
+
+/** Stores a work's shared variables, the request the site's player makes when a work is stopped. */
+export async function saveSharedVariables(id, variables, opts) {
+    return ask('UPDATE_VARIABLE', SAVE_QUERY, { variables, id }, opts);
+}
 
 /** The id of the work a player frame address (/iframe/<id>) or a work page (/project/<id>) names. */
 export function workIdOf(address) {
@@ -38,7 +108,7 @@ export async function fetchWork(id, { doc = document, origin = location.origin, 
     if (failure) throw new Error(String(failure));
     const work = body.data?.project;
     if (!work) throw new Error('작품을 찾을 수 없습니다 (비공개이거나 지워진 작품일 수 있습니다)');
-    return work;
+    return withStoredShared(work);
 }
 
 /**

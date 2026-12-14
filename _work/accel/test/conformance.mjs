@@ -745,6 +745,188 @@ timing('motion', 30, ({ list, script, p }) => {
     void p;
 });
 
+/* Real-time and shared variables and lists, with no server (as in a work file, or for a viewer who
+   is not signed in): a write to a real-time variable is a promise in Entry, so the thread goes on
+   a frame later and the value lands after the frame. */
+const markAs = (p, id, what) => { p.variables.find((v) => v.id === id)[what] = true; return id; };
+timing('realtime', 60, ({ list, mark, script, p, tick }) => {
+    const rt = (id) => markAs(p, id, 'isRealTime');
+    const at = (n) => b.waitUntil(b.cmp(b.getv(tick), 'GREATER', n - 1));
+    let r = list('rt-set');
+    const a = rt(p.variable('rta', 1));
+    script(mark(r), b.setv(a, 5), mark(r), b.push(r, b.getv(a)), b.chgv(a, 2), mark(r), b.push(r, b.getv(a)),
+        b.setv(a, 'x'), b.chgv(a, 1), b.push(r, b.getv(a)), mark(r), b.setv(a, b.add(b.getv(a), 'y')), b.push(r, b.getv(a)), mark(r));
+    // what threads before and after the writer read in the frame of the write and in the next ones
+    const c = rt(p.variable('rtc', 0));
+    const before = list('rt-seen-before');
+    const after = list('rt-seen-after');
+    script(at(5), b.repeat(6, [b.push(before, b.getv(c))]));
+    script(at(6), b.setv(c, 7), b.setv(c, 8), b.chgv(c, 1));
+    script(at(5), b.repeat(6, [b.push(after, b.getv(c))]));
+    // two threads change the same variable in one frame
+    const d = rt(p.variable('rtd', 10));
+    r = list('rt-race');
+    script(at(12), b.chgv(d, 1), mark(r));
+    script(at(12), b.chgv(d, 1), mark(r), b.push(r, b.getv(d)));
+    // loops: the write as the last block of the round, not the last, inside an if
+    const e = rt(p.variable('rte', 0));
+    r = list('rt-loop-last');
+    script(at(15), mark(r), b.repeat(3, [b.chgv(e, 1)]), mark(r), b.push(r, b.getv(e)));
+    r = list('rt-loop-first');
+    const r1 = r;
+    script(at(15), mark(r), b.repeat(3, [b.chgv(e, 1), b.push(r1, b.getv(tick))]), mark(r));
+    r = list('rt-loop-if');
+    script(at(15), mark(r), b.repeat(3, [b.iff(b.T(), [b.chgv(e, 1)])]), mark(r));
+    r = list('rt-loop-ifelse');
+    script(at(15), mark(r), b.repeat(2, [b.ifelse(b.F(), [], [b.chgv(e, 1)])]), mark(r), b.forever([b.setv(e, 0), b.stopRepeat()]), mark(r));
+    r = list('rt-loop-nested');
+    script(at(15), mark(r), b.repeat(2, [b.repeat(2, [b.setv(e, 1)])]), mark(r));
+});
+timing('realtime-lists', 60, ({ list, mark, script, p, tick }) => {
+    const rt = (id) => markAs(p, id, 'isRealTime');
+    const shared = (id) => markAs(p, id, 'isCloud');
+    const at = (n) => b.waitUntil(b.cmp(b.getv(tick), 'GREATER', n - 1));
+    const L = rt(p.list('rtl', ['a', 'b']));
+    let r = list('rt-append');
+    script(mark(r), b.push(L, 'c'), mark(r), b.push(r, b.len(L)), b.push(L, 'd'), b.push(r, b.len(L)), at(4), mark(r), b.push(r, b.len(L)), b.push(r, b.item(L, 4)));
+    const M = rt(p.list('rtm', [1, 2, 3, 4]));
+    r = list('rt-list-ops');
+    script(mark(r), b.remove(M, 1), mark(r), b.push(r, b.len(M)), b.push(r, b.item(M, 1)), b.insert(M, 1, 'x'), mark(r), b.push(r, b.item(M, 1)),
+        b.put(M, 2, 'y'), mark(r), b.push(r, b.item(M, 2)), b.push(r, b.len(M)), b.insert(M, 5, 'end'), mark(r), b.push(r, b.item(M, 5)));
+    const seen = list('rt-list-seen');
+    const N = rt(p.list('rtn', [1]));
+    script(at(8), b.repeat(4, [b.push(seen, b.len(N))]));
+    script(at(9), b.push(N, 2), b.remove(N, 1), b.push(N, 3));
+    script(at(8), b.repeat(4, [b.push(seen, b.len(N)), b.push(seen, b.item(N, 1))]));
+    r = list('rt-list-loop');
+    const O = rt(p.list('rto', []));
+    script(at(14), mark(r), b.repeat(3, [b.push(O, 1)]), mark(r), b.repeat(3, [b.remove(O, 1)]), mark(r), b.push(r, b.len(O)));
+    // a shared (not real-time) list: adding to it takes a frame, nothing else does
+    const S = shared(p.list('shared', ['a']));
+    const sv = shared(p.variable('sharedv', 1));
+    r = list('shared');
+    script(mark(r), b.push(S, 'b'), mark(r), b.push(r, b.len(S)), b.remove(S, 1), b.insert(S, 1, 'c'), b.put(S, 1, 'd'), mark(r), b.setv(sv, 2), b.chgv(sv, 3), mark(r), b.push(r, b.getv(sv)),
+        b.repeat(2, [b.push(S, 'e')]), mark(r), b.repeat(2, [b.push(S, 'f'), b.push(r, b.len(S))]), mark(r));
+    // shared and real-time at once: adding to such a list is waited for
+    const both = shared(rt(p.list('both', ['a'])));
+    const bv = shared(rt(p.variable('bothv', 1)));
+    r = list('both-flags');
+    script(at(30), mark(r), b.push(both, 'b'), mark(r), b.push(r, b.len(both)), b.setv(bv, 2), mark(r), b.push(r, b.getv(bv)), b.repeat(2, [b.push(both, 'c')]), mark(r), b.push(r, b.len(both)));
+});
+timing('realtime-functions', 80, ({ list, mark, script, p, tick }) => {
+    const rt = (id) => markAs(p, id, 'isRealTime');
+    const at = (n) => b.waitUntil(b.cmp(b.getv(tick), 'GREATER', n - 1));
+    const a = rt(p.variable('rta', 0));
+    const L = rt(p.list('rtl', []));
+    const T = () => b.getv(tick);
+    let r = list('fn-write-last');
+    const r1 = r;
+    const last = p.func('last', [], [], () => ({ body: [b.push(r1, T()), b.setv(a, 1)] }));
+    script(mark(r), last(), mark(r), last(), mark(r));
+    r = list('fn-write-first');
+    const r2 = r;
+    const first = p.func('first', [], [], () => ({ body: [b.setv(a, 2), b.push(r2, T()), b.push(r2, b.getv(a))] }));
+    script(at(8), mark(r), first(), mark(r));
+    r = list('fn-two-writes');
+    const r3 = r;
+    const two = p.func('two', [], [], () => ({ body: [b.setv(a, 3), b.push(r3, T()), b.chgv(a, 1), b.push(r3, T()), b.push(r3, b.getv(a))] }));
+    script(at(14), mark(r), two(), mark(r));
+    // what the other threads see of the blocks after a write inside a function
+    const seenB = list('fn-seen-before');
+    const seenA = list('fn-seen-after');
+    const flag = p.variable('flag', 0);
+    const setter = p.func('setter', [], [], () => ({ body: [b.setv(a, 9), b.setv(flag, 1), b.setv(a, 10), b.setv(flag, 2)] }));
+    script(at(20), b.repeat(6, [b.push(seenB, b.getv(flag))]));
+    script(at(21), setter(), b.setv(flag, 3));
+    script(at(20), b.repeat(6, [b.push(seenA, b.getv(flag))]));
+    r = list('fn-nested');
+    const r4 = r;
+    const inner = p.func('inner', [], [], () => ({ body: [b.setv(a, 4), b.push(r4, T())] }));
+    const outer = p.func('outer', [], [], () => ({ body: [b.push(r4, T()), inner(), b.push(r4, T()), inner(), b.push(r4, T())] }));
+    script(at(30), mark(r), outer(), mark(r));
+    r = list('fn-loop');
+    const r5 = r;
+    const looped = p.func('looped', [], [], () => ({ body: [b.repeat(3, [b.chgv(a, 1)]), b.push(r5, T()), b.repeat(2, [b.chgv(a, 1), b.push(r5, T())]), b.push(r5, T())] }));
+    script(at(40), mark(r), looped(), mark(r));
+    r = list('fn-then-wait');
+    const r6 = r;
+    const waits = p.func('waits', [], [], () => ({ body: [b.setv(a, 5), b.push(r6, T()), b.waitUntil(b.cmp(T(), 'GREATER', 0)), b.push(r6, T()), b.repeat(2, [b.push(r6, T())]), b.push(r6, T())] }));
+    script(at(52), mark(r), waits(), mark(r));
+    r = list('fn-call-last-in-loop');
+    const r7 = r;
+    script(at(60), mark(r), b.repeat(2, [last()]), mark(r), b.repeat(2, [first()]), mark(r));
+    r = list('fn-append');
+    const r8 = r;
+    const adds = p.func('adds', [], [], () => ({ body: [b.push(L, 1), b.push(r8, b.len(L)), b.remove(L, 1), b.push(r8, T()), b.push(r8, b.len(L))] }));
+    script(at(70), b.push(L, 0), at(72), mark(r), adds(), mark(r));
+});
+timing('realtime-functions-2', 110, ({ list, mark, script, stack, p, tick }) => {
+    const rt = (id) => markAs(p, id, 'isRealTime');
+    const shared = (id) => markAs(p, id, 'isCloud');
+    const at = (n) => b.waitUntil(b.cmp(b.getv(tick), 'GREATER', n - 1));
+    const T = () => b.getv(tick);
+    const a = rt(p.variable('rta', 0));
+    // a slide variable: Entry puts the value into it before it asks the server
+    const s = rt(p.variable('rts', 1));
+    Object.assign(p.variables.find((v) => v.id === s), { variableType: 'slide', minValue: 0, maxValue: 10 });
+    const sb = list('slide-before');
+    const sa = list('slide-after');
+    let r = list('slide');
+    script(at(4), b.repeat(5, [b.push(sb, b.getv(s))]));
+    script(at(5), mark(r), b.setv(s, 3), mark(r), b.push(r, b.getv(s)), b.chgv(s, 20), mark(r), b.push(r, b.getv(s)));
+    script(at(4), b.repeat(5, [b.push(sa, b.getv(s))]));
+    // functions that give a value (one call in a block: Entry runs two calls of one block side by side, which is not done here)
+    r = list('fn-value');
+    const r1 = r;
+    const q = p.variable('q', 0);
+    const vf = p.func('vf', [], [], () => ({ body: [b.push(r1, T()), b.setv(a, 6), b.push(r1, T())], result: 7 }));
+    script(at(12), mark(r), b.setv(q, vf()), mark(r), b.push(r, b.getv(q)), b.setv(q, b.add(vf(), 1)), mark(r), b.push(r, b.getv(q)));
+    // a write inside an if, in a function
+    r = list('fn-if');
+    const r2 = r;
+    const fi = p.func('fi', [], [], () => ({ body: [b.iff(b.T(), [b.setv(a, 1)]), b.push(r2, T()), b.iff(b.T(), [b.setv(a, 2), b.push(r2, T())]), b.push(r2, T())] }));
+    script(at(24), mark(r), fi(), mark(r));
+    // a handler with writes, waited for
+    const m = p.message('rtmsg');
+    r = list('cast-wait');
+    const r3 = r;
+    script(at(34), mark(r), b.castWait(m), mark(r));
+    stack(b.onMessage(m, b.setv(a, 3), b.push(r3, T()), b.chgv(a, 1), b.push(r3, T())));
+    // adding to a shared list inside a function
+    const S = shared(p.list('sharedl', []));
+    r = list('fn-shared');
+    const r4 = r;
+    const fsh = p.func('fsh', [], [], () => ({ body: [b.push(S, 1), b.push(r4, T()), b.push(S, 2), b.push(r4, T())] }));
+    script(at(44), mark(r), fsh(), mark(r));
+    // places Entry takes although they are none (it hands them to Array.splice as they are);
+    // the others stop the work with an error in Entry, for an ordinary list as well
+    const W = rt(p.list('rtw', [1, 2, 3]));
+    r = list('odd-places');
+    script(at(52), mark(r), b.insert(W, 4, 'end'), mark(r), b.remove(W, 0), mark(r), b.push(r, b.len(W)), b.remove(W, 1.5), mark(r), b.push(r, b.len(W)),
+        b.insert(W, 1.5, 'half'), mark(r), b.push(r, b.len(W)), b.remove(W, -1), mark(r), b.push(r, b.len(W)));
+    // a function that stops its thread after a write
+    r = list('fn-stop');
+    const r5 = r;
+    const st = p.func('st', [], [], () => ({ body: [b.setv(a, 8), b.push(r5, T()), b.stopObject('thisThread'), b.push(r5, 'no')] }));
+    script(at(76), mark(r), st(), mark(r));
+    // a function that gives a value, in a loop's condition and in an if
+    r = list('fn-cond');
+    const r6 = r;
+    const cnt = p.variable('cnt', 0);
+    const vc = p.func('vc', [], [], () => ({ body: [b.chgv(cnt, 1), b.setv(a, b.getv(cnt))], result: b.getv(cnt) }));
+    script(at(80), mark(r), b.until(b.cmp(vc(), 'GREATER', 2), [b.push(r6, T())]), mark(r), b.iff(b.cmp(vc(), 'GREATER', 0), [mark(r)]), mark(r));
+    // a write, then a loop without one, in a function; and a function that calls one as its last block
+    r = list('fn-tail');
+    const r7 = r;
+    const lp = p.func('lp', [], [], () => ({ body: [b.setv(a, 1), b.repeat(2, [b.push(r7, T())]), b.push(r7, T())] }));
+    const callsLast = p.func('callsLast', [], [], () => ({ body: [b.push(r7, T()), lp()] }));
+    script(at(92), mark(r), lp(), mark(r), callsLast(), mark(r));
+    // a function with a write that is not reached
+    r = list('fn-unreached');
+    const un = p.func('un', ['x'], [], (x) => ({ body: [b.iff(b.cmp(x[0](), 'GREATER', 0), [b.setv(a, 1)])] }));
+    script(at(102), mark(r), un(0), mark(r), b.repeat(2, [un(0)]), mark(r), un(1), mark(r), b.repeat(2, [un(1)]), mark(r));
+});
+
 /* ---------------------------------------------------------------------------- running --- */
 
 const str = (v) => (v && typeof v === 'object' ? ('n' in v ? v.n : 's' in v ? v.s : v.o) : String(v));

@@ -160,6 +160,9 @@ export class Compiler {
         this.fns = [];
         this.fnById = new Map();
         this.carriedCache = new WeakMap();
+        this.fa = new Map(); // fn id -> can hold a promise block (a write to a real-time variable), itself or through a call
+        this.promised = new WeakSet(); // the blocks that are such promises
+        this.pausing = false; // the statement being written is one
         this.labels = 0;
         for (const raw of model.functions) {
             const content = parseScript(raw.content);
@@ -413,7 +416,8 @@ export class Compiler {
     context(fn, target) {
         // frames: the blocks with statements around the code being written, outermost first
         // (Entry's call stack). A function's definition block is the outermost one of its body.
-        return { fn, target, frames: fn ? [{ fn: true }] : [], ctlValues: null, temp: 0, maxTemp: 0, yielded: false };
+        return { fn, target, frames: fn ? [{ fn: true }] : [], ctlValues: null, temp: 0, maxTemp: 0, yielded: false,
+            promised: false, tail: null, tailDone: false };
     }
     temps(cx) {
         if (!cx.maxTemp) return '';
@@ -448,6 +452,7 @@ export class Compiler {
         if (cx.yielded !== this.fy.get(fn.id)) {
             if (cx.yielded) { this.fy.set(fn.id, true); this.changed = true; }
         }
+        if (cx.promised && !this.fa.get(fn.id)) { this.fa.set(fn.id, true); this.changed = true; }
         if (!this.final) return '';
         const gen = this.fy.get(fn.id);
         const params = ['e', ...fn.params.map((p, i) => `p${i}`)];
@@ -465,9 +470,44 @@ export class Compiler {
         for (const block of blocks) {
             if (!isBlock(block)) continue;
             cx.temp = 0;
+            this.pausing = false;
             out += this.stmt(block, cx, ind);
+            if (this.pausing) { this.promised.add(block); this.pausing = false; }
         }
         return out;
+    }
+
+    /**
+     * The blocks of a loop's round and the frame break that ends it. Entry leaves the frame after
+     * a round, but not when the last block of the round was a promise (a write to a real-time
+     * variable, or a function that came back from one): its thread goes on with the next round.
+     */
+    round(body, cx, ind, wanted) {
+        let last = null;
+        for (let i = body.length - 1; i >= 0 && last === null; i--) if (isBlock(body[i]) && body[i].type !== 'comment') last = body[i];
+        const outer = cx.tail;
+        const outerDone = cx.tailDone;
+        cx.tail = wanted ? last : null;
+        cx.tailDone = false;
+        const inner = this.stmts(body, cx, ind);
+        const settled = cx.tailDone || (last !== null && this.promised.has(last));
+        cx.tail = outer;
+        cx.tailDone = outerDone;
+        return { inner, tail: wanted && !settled ? this.yieldLine(cx, ind) : '' };
+    }
+
+    /** A write to a real-time variable: `code` is the value. */
+    rtWrite(ref, code, cx, ind) {
+        const index = ref.s.index;
+        // tessvm: in the variable at once, and the thread does not wait
+        if (this.tess) return `${ind}${this.op('rtPut')}(${index}, ${code});\n`;
+        this.promise(cx);
+        return `${ind}yield ${this.op('rtSet')}(${index}, ${code}, ${cx.fn ? 'true' : 'false'}, ${ref.s.v.type === 'slide'});\n`;
+    }
+    promise(cx) {
+        cx.yielded = true;
+        cx.promised = true;
+        this.pausing = true;
     }
 
     /** Whether control can run off the end of these blocks (as opposed to always leaving the loop body another way). */
@@ -567,11 +607,8 @@ export class Compiler {
     loop(header, body, cx, ind, opts = {}) {
         const info = { loop: true, noYield: false };
         cx.frames.push(info);
-        let inner = this.stmts(body, cx, ind + '  ');
+        const { inner, tail } = this.round(body, cx, ind + '  ', this.fallsThrough(body) && !opts.frameless);
         cx.frames.pop();
-        const falls = this.fallsThrough(body);
-        let tail = '';
-        if (falls && !opts.frameless) tail = this.yieldLine(cx, ind + '  ');
         const guard = info.noYield || opts.frameless ? this.spinGuard(ind + '  ') : '';
         return `${LOOP_OPEN}${ind}${header} {\n${guard}${inner}${tail}${ind}}\n${LOOP_CLOSE}`;
     }
@@ -692,10 +729,8 @@ export class Compiler {
                 const again = count.imp ? `${count.c}, ` : '';
                 const info = { loop: true, noYield: false };
                 cx.frames.push(info);
-                const inner = this.stmts(block.statements?.[0] ?? [], cx, ind + '    ');
+                const { inner, tail } = this.round(block.statements?.[0] ?? [], cx, ind + '    ', this.fallsThrough(block.statements?.[0] ?? []));
                 cx.frames.pop();
-                const falls = this.fallsThrough(block.statements?.[0] ?? []);
-                const tail = falls ? this.yieldLine(cx, ind + '    ') : '';
                 const guard = info.noYield ? this.spinGuard(ind + '    ') : '';
                 cx.loopVars--;
                 // Entry stops the work on a negative count; tessvm goes on without a round.
@@ -790,12 +825,25 @@ export class Compiler {
                 const ls = this.listRef(text(p[1]), cx);
                 if (!ls) return line(`${v.c};`);
                 this.widen(ls.id, v.t);
-                return line(`${ls.c}.push(${this.coerce(v, this.typeOf(ls.id))});`);
+                const value = this.coerce(v, this.typeOf(ls.id));
+                if (this.live(ls)) {
+                    if (this.tess) return line(`${this.op('rtAddNow')}(${ls.s.index}, ${value});`);
+                    if (!ls.s.v.isCloud) return line(`${this.op('rtAdd')}(${ls.s.index}, ${value});`);
+                    this.promise(cx);
+                    return line(`yield ${this.op('rtAddWait')}(${ls.s.index}, ${value}, ${cx.fn ? 'true' : 'false'});`);
+                }
+                if (ls.s.kind === 'g' && ls.s.v.isCloud && !this.tess) {
+                    // adding to a shared list is a promise in Entry (one that is kept at once)
+                    this.promise(cx);
+                    return line(`${ls.c}.push(${value});`) + line(cx.fn ? 'yield R.RAF;' : 'yield;');
+                }
+                return line(`${ls.c}.push(${value});`);
             }
             case 'remove_value_from_list': {
                 const v = this.val(p[0], cx);
                 const ls = this.listRef(text(p[1]), cx);
                 if (!ls) return line(`${v.c};`);
+                if (this.live(ls)) return this.rtList(ls, 'Del', v.c, cx, ind);
                 return line(`${this.hp('lrem')}(${ls.c}, ${v.c});`);
             }
             case 'insert_value_to_list': {
@@ -804,6 +852,7 @@ export class Compiler {
                 const at = this.val(p[2], cx);
                 if (!ls) return line(`${v.c}; ${at.c};`);
                 this.widen(ls.id, v.t);
+                if (this.live(ls)) return this.rtList(ls, 'Ins', `${at.c}, ${this.coerce(v, this.typeOf(ls.id))}`, cx, ind);
                 return line(`${this.hp('lins')}(${ls.c}, ${at.c}, ${this.coerce(v, this.typeOf(ls.id))});`);
             }
             case 'change_value_list_index': {
@@ -813,6 +862,7 @@ export class Compiler {
                 if (!ls) return line(`${at.c}; ${v.c};`);
                 this.widen(ls.id, v.t);
                 const value = this.coerce(v, this.typeOf(ls.id));
+                if (this.live(ls)) return this.rtList(ls, 'PutAt', `${at.c}, ${value}`, cx, ind);
                 if (isNum(at.t) && at.k === undefined) {
                     const i = this.atom(at.c, cx, v.imp);
                     const w = v.imp ? this.atom(value, cx, false) : value;
@@ -949,6 +999,11 @@ export class Compiler {
             default:
                 if (type.startsWith('func_')) {
                     const call = this.call(block, cx, false);
+                    if (call.back && cx.tail === block) {
+                        // the last block of a loop's round: the round's frame break is due only if the function did not come back from a promise
+                        cx.tailDone = true;
+                        return line(`if (!(yield* ${this.op(cx.fn ? 'backLF' : 'backL')}(${call.back}))) yield;`);
+                    }
                     return line(`${call.c};`);
                 }
                 if (HATS[type]) return '';
@@ -1096,13 +1151,23 @@ export class Compiler {
         const ref = this.varRef(id, cx);
         if (!ref) { this.note('variable:' + id); return `${ind}${v.c};\n`; }
         const sv = ref.s.v;
+        const live = sv.isRealTime && ref.s.kind === 'g';
         if (sv.type === 'slide') {
             this.widen(id, N);
-            return `${ind}${ref.c} = ${this.hp('slide')}(${v.c}, ${numLit(Number(sv.minValue) || 0)}, ${numLit(Number(sv.maxValue) || 0)});\n`;
+            const value = `${this.hp('slide')}(${v.c}, ${numLit(Number(sv.minValue) || 0)}, ${numLit(Number(sv.maxValue) || 0)})`;
+            return live ? this.rtWrite(ref, value, cx, ind) : `${ind}${ref.c} = ${value};\n`;
         }
         this.widen(id, v.t);
-        const store = sv.isCloud ? ` ${this.op('cloud')}(${lit(id)});` : '';
-        return `${ind}${ref.c} = ${v.c};${store}\n`;
+        return live ? this.rtWrite(ref, v.c, cx, ind) : `${ind}${ref.c} = ${v.c};\n`;
+    }
+
+    /** A real-time list of the project (only those are kept on Entry's server). */
+    live(ls) { return ls.s.kind === 'g' && ls.s.v.isRealTime; }
+    /** Removing from, inserting into or changing an item of a real-time list. */
+    rtList(ls, what, args, cx, ind) {
+        if (this.tess) return `${ind}${this.op('rt' + what + 'Now')}(${ls.s.index}, ${args});\n`;
+        this.promise(cx);
+        return `${ind}yield* ${this.op('rt' + what)}(${ls.s.index}, ${args}, ${cx.fn ? 'true' : 'false'});\n`;
     }
 
     changeVariable(id, v, cx, ind) {
@@ -1110,7 +1175,13 @@ export class Compiler {
         if (!ref) { this.note('variable:' + id); return `${ind}${v.c};\n`; }
         const sv = ref.s.v;
         const cur = this.typeOf(id);
-        const store = sv.isCloud ? ` ${this.op('cloud')}(${lit(id)});` : '';
+        if (sv.isRealTime && ref.s.kind === 'g') {
+            // the sum is made of what the variable holds now; where it lands is the write's matter
+            this.widen(id, ANY);
+            let sum = `${this.hp(this.exact ? 'chgA' : 'chgB')}(${ref.c}, ${v.c})`;
+            if (sv.type === 'slide') sum = `${this.hp('slide')}(${sum}, ${numLit(Number(sv.minValue) || 0)}, ${numLit(Number(sv.maxValue) || 0)})`;
+            return this.rtWrite(ref, sum, cx, ind);
+        }
         if (sv.type === 'slide') {
             this.widen(id, N);
             return `${ind}${ref.c} = ${this.hp('slide')}(${this.hp(this.exact ? 'chgA' : 'chgB')}(${ref.c}, ${v.c}), ${numLit(Number(sv.minValue) || 0)}, ${numLit(Number(sv.maxValue) || 0)});\n`;
@@ -1141,7 +1212,7 @@ export class Compiler {
                 code = `${ref.c} = (${pre}(${ref.c} | 0) === ${ref.c}${checkV} ? ${quick} : ${this.hp('chgA')}(${ref.c}, ${a.c}));`;
             }
         }
-        return `${ind}${code}${store}\n`;
+        return `${ind}${code}\n`;
     }
 
     /* -------------------------------------------------------------------------- values --- */
@@ -1413,6 +1484,13 @@ export class Compiler {
         const gen = this.fy.get(fn.id);
         if (gen) cx.yielded = true;
         const code = `${fn.name}(${args.join(', ')})`;
+        if (gen && !bare && this.fa.get(fn.id)) {
+            // A function that ran on after a promise comes back out of the frame loop; the caller
+            // goes on a step later (see the runtime's afterFrame).
+            cx.promised = true;
+            const wrap = this.op(`back${cx.fn ? 'F' : 'S'}${asValue ? 'V' : ''}`);
+            return { c: `(yield* ${wrap}(${code}))`, t: asValue ? this.rt.get(fn.id) : U, imp: true, back: asValue ? null : code };
+        }
         return { c: gen && !bare ? `(yield* ${code})` : code, t: asValue ? this.rt.get(fn.id) : U, imp: true };
     }
 

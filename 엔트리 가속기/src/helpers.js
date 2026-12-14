@@ -217,7 +217,7 @@ export function makeHelpers({ exact = true, random = Math.random, X = EXACT, tod
     return {
         num, bool, bval, land: (a, b) => a && b, lor: (a, b) => a || b, cv, plusA, plusB, chgA: X.chg, chgB, slide,
         subA: X.sub, mulA: X.mul, divA: X.div, addA: X.add,
-        lget, lset, lins, lrem, lhas,
+        lget, lset, lins, lrem, lhas, lidx: realIndex,
         randInt, rand: randomOf(true), randB: randomOf(false),
         sin: trig(SIN, Math.sin), cos: trig(COS, Math.cos), tan: trig(TAN, Math.tan),
         fracA: X.frac,

@@ -25,7 +25,8 @@ node _work/accel/build.mjs        # src/ 와 player.html 을 엔트리 가속기
 | `player.js` | 실행 화면: 막대, 입력, 프레임 박자, 터보 |
 | `extras.js` | `$M_LOCK` 같은 특별한 변수, 화소 화면(`$SCREEN`)과 파일 받기(`$FILE`) |
 | `bridge.js` | `window.tessvm` 모양으로 내놓기(Entry Sync용) |
-| `site.js`, `embed.js` | 사이트에서 작품 받기, 실행 화면 바꿔 끼우기(페이지 쪽) |
+| `cloud.js` | 실시간 변수·리스트: 엔트리 실시간 서버의 클라이언트(socket.io 2를 WebSocket 하나로), 서버 상태의 사본, 쓰기의 박자 |
+| `site.js`, `embed.js` | 사이트에서 작품 받기(공유 변수의 저장된 값 합치기), 실시간 서버 주소 묻기, 공유 변수 저장, 실행 화면 바꿔 끼우기(페이지 쪽) |
 
 ## 빠른 까닭
 
@@ -47,6 +48,31 @@ node _work/accel/build.mjs        # src/ 와 player.html 을 엔트리 가속기
 - 사이트의 확장 격리 공간은 `new Function`을 막으므로(CSP) 실행기는 페이지 공간에서 돌고, 설정만
   `entry-accel:*` 이벤트로 오갑니다.
 
+## 실시간 변수 (`cloud.js`)
+
+엔트리의 클라이언트(`CloudVariable`, `dmet`: 사이트가 주는 `entry.min.js`의 것)를 읽고 같은 일을 하게 썼습니다.
+
+- **`CloudCopy`** 서버가 가진 값의 사본. 연산(`set`/`append`/`insert`/`delete`/`replace`)을 엔트리의 `dmet.exec`처럼 적용.
+- **`CloudLink`** 소켓과 연산의 순서. `welcome`(통째 또는 조각), `action`, `check`→`imAlive`, `blocked`, `changeMode`.
+  연산에 `seq`가 있으면 번호 순서대로 적용하고 빈 번호는 1.5초 뒤 포기. 실행기를 다시 만들어도(계산 방식 바꾸기) 남습니다.
+- **`CloudVars`**(`vm.cloud`) 블록의 쓰기가 무엇을 하고 스레드가 언제 이어 가는지:
+
+  | 변수의 처지 | 값이 들어가는 때 | 스레드 |
+  |---|---|---|
+  | 서버가 알고 이어져 있음 | 답이 와서 순서가 됐을 때 | 그 뒤의 프레임 |
+  | 서버가 알지만 끊겨 있음 | 바로 | 다음 프레임 |
+  | 아무도 알려 주지 않음(작품 파일, 로그인 안 함) | 그 프레임의 스레드가 다 돈 뒤 | 다음 프레임 |
+
+- 스레드는 `yield`로 프레임을 넘기는데, **무엇을 `yield`하느냐가 언제 이어 갈지**입니다: 아무것도 아니면 다음 프레임의
+  제 차례, 일(`{ done, raf }`: 엔트리의 Promise)이면 그것이 끝난 뒤의 첫 프레임, `raf`가 켜져 있으면(함수 안의 쓰기)
+  그 프레임의 스레드와 신호가 다 지난 뒤(`Vm.afterFrame`: 엔트리는 함수의 나머지를 `requestAnimationFrame`에서 돌립니다).
+  그렇게 돌아온 함수의 호출 자리는 한 번 더 쉽니다(`o_backS` 등). 반복의 마지막 블록이 쓰기면 그 바퀴의 프레임
+  넘김을 뺍니다(`Compiler.round`).
+- tessvm 호환에서는 쓰기가 바로 들어가고 기다리지 않습니다. 그때 실행기의 리스트는 "서버 상태 + 아직 답이 안 온 내
+  쓰기"이고, 답이나 남의 연산이 올 때마다 다시 만듭니다(`rebuild`). 내가 만든 항목은 답이 와야 키가 생기므로 그
+  항목을 가리키는 쓰기는 그때까지 보내지 않습니다(`pump`).
+- 멈춰도 공유·실시간 값은 남습니다(`Vm.reset`), 실행기를 다시 만들 때는 `Player`가 옮깁니다.
+
 ## 시험 (`test/`)
 
 실제 엔트리 엔진과 견주는 시험은 `_work/entperf`의 페이지와 `entry-vibe-coding`의 playwright를 쓰고, 엔진
@@ -55,24 +81,31 @@ node _work/accel/build.mjs        # src/ 와 player.html 을 엔트리 가속기
 
 | 명령 | 보는 것 | 마지막 결과 |
 |---|---|---|
-| `node test/conformance.mjs` | 시험 작품 161개를 실제 엔트리와 가속기(엔트리 연산)에서 돌려 모든 값 비교 | 213,572값, 차이 0 |
+| `node test/conformance.mjs` | 시험 작품 165개를 실제 엔트리와 가속기(엔트리 연산)에서 돌려 모든 값 비교 | 213,893값, 차이 0 (실시간·공유 변수의 박자 4개 321값 포함) |
+| `node test/cloud.mjs [--fuzz 3000]` | 실시간 변수 클라이언트를 흉내 서버(`test/cvserver.mjs`)와: 환영, 쓰기의 박자, 보내는 글자, 순서, 끊김·재접속, 거절, 조각 환영, 심장 박동, 여럿의 동시 쓰기 | 통과 (무작위 3,000판 포함) |
+| `node test/cloudsync.mjs` | **실제 엔트리 엔진과 가속기를 같은 흉내 서버에**(브라우저의 WebSocket을 가로챔): 보내는 메시지, 서로의 값, 저장할 공유 변수 | 26개 통과 |
 | `node test/real/works.mjs 작품.ent …` | 실제 작품을 실제 엔트리와 프레임 단위로 비교 | 12개 같음(40프레임) |
 | `node test/exact-fuzz.mjs` | `exact.js`를 bignumber.js 4.0.4와 무작위 값으로 비교 | 사칙 800만, 바꾸기 100만, 소수부 100만: 차이 0 |
 | `node test/selfcheck.mjs 작품.ent …` | 같은 작품을 커널과 bignumber.js로 돌려 프레임마다 비교 | 같음 |
 | `node test/promote.mjs [작품.ent …]` | 전역 변수 올리기를 켠 것과 끈 것을 프레임마다 정확히 비교(무작위 작품 포함) | 무작위 3,000개 12,000회(반복 47,516개 고쳐 씀)와 저장소 작품 26개: 같음 |
-| `node test/diff.mjs 작품.ent …` | tessvm 0.4.19(`--ref`로 다른 판)와 프레임마다 비교, 양쪽 스크립트 시간 | 12개 중 10개 같음, 둘은 tessvm 자체 계산의 끝자리 |
+| `node test/diff.mjs 작품.ent … --tol 1e-9` | tessvm 0.4.19(`--ref`로 다른 판)와 프레임마다 비교, 양쪽 스크립트 시간. `--tol` 없이는 끝자리 한 칸도 다르다고 함(블록 월드 v3.5가 그럼) | 12개 중 10개 같음, 둘은 tessvm 자체 계산의 끝자리 |
 | `node test/bridge.mjs` | `window.tessvm`을 Entry Sync가 쓰는 순서대로 써 보기 | 통과 |
 | `node test/entrysync.mjs` | Entry Sync의 실제 페이지 스크립트를 넣고 방 서버를 흉내 | 통과 |
 | `node test/input.mjs [--mode js]` | 키보드·마우스·대답 상자(실제 브라우저 입력) | 통과 |
 | `node test/sound.mjs [--mode js]` | 소리 재생·끝까지 기다리기·음량·모두 멈추기(출력을 분석기로 들음) | 통과 |
 | `node test/browser.mjs [--mode js] [--turbo] 작품.ent …` | 실행 화면에서 돌려 오류·모르는 블록을 보고 `test/shots/`에 그림 저장 | 오류 없음 |
-| `node test/ext.mjs --id <작품 id>` | 확장을 크롬에 넣고 실제 사이트의 공개 작품에서(로그인 없이, 저장 없이) | 통과 |
+| `node test/ext.mjs --id <작품 id> [--cloud] [--played]` | 확장을 크롬에 넣고 실제 사이트의 공개 작품에서(로그인 없이, 저장 없이). `--cloud`: 실시간 변수가 있는 작품에서 서버가 돌려보내는 경우. `--played`: 그 작품의 실시간 소켓만 흉내 서버가 대신 받아, 이어진 상태의 화면까지 | 통과 |
 | `node test/macbench.mjs [--browser] [--tessvm]` | 곱하고 더하기 처리량(tessvm 벤치와 같은 작품) | `엔트리 가속기/README.md` 표 |
 | `node test/pace.mjs [--turbo] [--headed] 작품.ent …` | 시간이 프레임·그리기·나머지 중 어디에 드는지 | |
 | `node test/src.mjs 작품.ent [--mode js]` | 번역된 자바스크립트 보기 | |
 
 알아 둘 것:
 
+- **사이트에서 하는 시험은 공유 변수 저장 요청(`/graphql/UPDATE_VARIABLE`)을 반드시 가로채서 답할 것**(`ext.mjs`가
+  하는 대로). 가속기는 작품을 멈추면 그 요청을 보내므로, 그대로 두면 시험이 남의 작품에 값을 씁니다.
+- 실제 엔트리 서버에는 로그인하지 않으면 붙지 못합니다(`0`, `40`, `41`을 받고 끝). 그래서 서버와 주고받는 것은 흉내
+  서버로만 시험했습니다. 흉내 서버의 답은 엔트리 클라이언트 코드가 받아들이는 모양으로 지은 것입니다.
+- 실제 엔진의 실시간 클라이언트는 한 페이지에서 한 번만 붙습니다(소켓을 다시 만들지 않음). 방마다 새 페이지를 엽니다.
 - 화면 없는 크롬은 그리기를 소프트웨어로 해서 그릴 것이 많은 작품의 터보가 느리게 나옵니다(유체 시뮬레이터
   초당 30프레임). 실제 그래픽 카드로는(`pace.mjs --headed`) 154프레임입니다.
 - tessvm은 작품을 Tess 글로 바꿨다가 다시 읽으므로 변수 id가 달라집니다. `diff.mjs`는 종류·주인·이름으로 짝을 짓습니다.

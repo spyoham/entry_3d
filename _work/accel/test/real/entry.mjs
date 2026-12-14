@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /* What runs inside the engine's frame. Each function is self-contained (it is sent as text). */
 
 /** Seeds the random block, stops what runs, loads the project and closes the gate on the engine's own frames. */
-async function pagePrepare({ project, seed }) {
+export async function pagePrepare({ project, seed }) {
     const E = window.Entry;
     // The random number block draws from a stream of its own (the generator of test/harness.mjs),
     // so that a work that rolls dice can be compared too.
@@ -54,7 +54,7 @@ async function pagePrepare({ project, seed }) {
     }
 }
 
-async function pageStart() {
+export async function pageStart() {
     await window.Entry.engine.toggleRun();
 }
 
@@ -73,7 +73,7 @@ function pageTick({ keys, sync }) {
  * The same followed by a turn of the event loop (broadcasts are sent from a timer). `raf`: an
  * animation frame is waited for as well (a value function that waits goes on from there in Entry).
  */
-async function pageTickAndTurn({ keys, raf }) {
+export async function pageTickAndTurn({ keys, raf }) {
     const E = window.Entry;
     if (!E.engine.isState('run')) return false;
     for (const code of keys || []) E.container.mapEntityIncludeCloneOnScene(E.engine.raiseKeyEvent, ['keyPress', code]);
@@ -84,7 +84,7 @@ async function pageTickAndTurn({ keys, raf }) {
     return true;
 }
 
-function pageCollect() {
+export function pageCollect() {
     const E = window.Entry;
     const enc = (v) => (typeof v === 'number' ? { n: String(v), z: Object.is(v, -0) } : typeof v === 'string' ? { s: v } : { o: String(v), t: typeof v });
     const objectName = (id) => { const o = id && E.container.getObject(id); return o ? o.name + '.' : ''; };
@@ -100,7 +100,7 @@ function pageCollect() {
     return out;
 }
 
-async function pageStop() {
+export async function pageStop() {
     const E = window.Entry;
     if (!E.engine.isState('stop')) await E.engine.toggleStop();
 }

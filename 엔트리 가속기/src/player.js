@@ -20,6 +20,7 @@ import { Extras } from './extras.js';
 import { Bridge } from './bridge.js';
 import { measureTextBox } from './text.js';
 import { pick } from './collide.js';
+import { CloudLink } from './cloud.js';
 
 export const MODES = {
     entry: { label: '엔트리 연산', hint: '엔트리와 똑같은 계산 결과 (0.1 + 0.2 = 0.3)' },
@@ -58,6 +59,8 @@ export const PLAYER_CSS = `
 .ea-bar .ea-info { margin-left: auto; color: #9aa3b5; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ea-bar .ea-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9cfdb; }
 .ea-bar .ea-msg.ea-bad { color: #ff8f8f; }
+.ea-bar .ea-cloud { flex: none; white-space: nowrap; color: #9aa3b5; cursor: default; }
+.ea-bar .ea-cloud.ea-live { color: #6fdc8c; }
 .ea-toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%; background: rgba(20, 24, 34, 0.86); color: #fff;
   padding: 6px 12px; border-radius: 14px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
 .ea-toast.ea-show { opacity: 1; }
@@ -127,6 +130,55 @@ function makeTicker(fn, ms, report = () => {}) {
     };
 }
 
+/** The values of a runtime's shared and real-time variables and lists, by id. */
+function keptValues(vm) {
+    const kept = new Map();
+    vm.model.globals.forEach((v, i) => { if (v.isCloud || v.isRealTime) kept.set(v.id, vm.globalGet[i]()); });
+    vm.model.lists.forEach((v, i) => { if (v.isCloud || v.isRealTime) kept.set(v.id, vm.lists[i].slice()); });
+    return kept;
+}
+function restoreKept(vm, kept) {
+    vm.model.globals.forEach((v, i) => { if ((v.isCloud || v.isRealTime) && kept.has(v.id)) vm.globalSet[i](kept.get(v.id)); });
+    vm.model.lists.forEach((v, i) => {
+        if (!(v.isCloud || v.isRealTime) || !kept.has(v.id)) return;
+        const list = vm.lists[i];
+        list.length = 0;
+        for (const item of kept.get(v.id)) list.push(item);
+    });
+    vm.monitorVersion++;
+}
+
+/**
+ * A work's shared variables as Entry writes them out for storing (Variable.toJSON of entry-js),
+ * with the values the runtime holds.
+ */
+export function sharedVariables(project, vm) {
+    const out = [];
+    const listsOut = []; // Entry writes the lists after the variables
+    const globals = new Map(vm.model.globals.map((v, i) => [v.id, i]));
+    const lists = new Map(vm.model.lists.map((v, i) => [v.id, i]));
+    for (const raw of Array.isArray(project.variables) ? project.variables : []) {
+        if (!raw || !raw.isCloud) continue;
+        const type = raw.variableType ?? 'variable';
+        const entry = { name: raw.name, id: raw.id, visible: raw.visible === true, value: raw.value, variableType: type,
+            isCloud: true, isRealTime: raw.isRealTime === true, cloudDate: raw.cloudDate ?? false, object: raw.object ?? null, x: raw.x, y: raw.y };
+        if (type === 'list') {
+            if (!lists.has(raw.id)) continue;
+            entry.width = raw.width;
+            entry.height = raw.height;
+            entry.array = vm.lists[lists.get(raw.id)].map((data) => ({ data }));
+            listsOut.push(entry);
+            continue;
+        } else {
+            if (!globals.has(raw.id)) continue;
+            entry.value = vm.globalGet[globals.get(raw.id)]();
+            if (type === 'slide') { entry.minValue = raw.minValue; entry.maxValue = raw.maxValue; }
+        }
+        out.push(entry);
+    }
+    return out.concat(listsOut);
+}
+
 export class Player {
     /**
      * @param root  an element to fill
@@ -147,6 +199,10 @@ export class Player {
         this.overlay = null;
         this.extras = null;
         this.building = 0;
+        this.link = null; // real-time variables: the connection to Entry's server (outlives a change of mode)
+        this.cloudReady = null;
+        this.kept = null; // shared and real-time values carried over to a runtime made anew
+        this.saveTimer = 0;
         this.nextTick = 0;
         this.stat = { ticks: 0, tickTime: 0, since: 0, tps: 0, ms: 0 };
         this.disposers = [];
@@ -184,6 +240,8 @@ export class Player {
         this.turboBox.checked = this.turbo;
         el('span', '', turboLabel, '터보');
         this.message = el('span', 'ea-msg', bar);
+        this.cloudNode = el('span', 'ea-cloud', bar);
+        this.cloudNode.hidden = true;
         // where an extension written for tessvm's bar puts its badge (Entry Sync looks for this class)
         this.side = el('span', 'ea-side tessvm-bar-right', bar);
         this.info = el('span', 'ea-info', bar);
@@ -215,13 +273,75 @@ export class Player {
         this.project = project;
         this.resolve = resolve;
         this.blobs.clear();
+        this.kept = null;
+        if (this.vm?.running) this.vm.stop();
+        this.vm = null;
+        this.connectCloud();
         await this.build();
+    }
+
+    /**
+     * Real-time variables: connects to Entry's server, when the work has any and the page gave a
+     * way to ask where the server is (opts.cloud.serverInfo). A work file has none, and runs alone.
+     */
+    connectCloud() {
+        this.link?.close();
+        this.link = null;
+        this.cloudReady = null;
+        clearTimeout(this.saveTimer);
+        const variables = Array.isArray(this.project?.variables) ? this.project.variables : [];
+        const ask = this.opts.cloud?.serverInfo;
+        if (ask && variables.some((v) => v && v.isRealTime)) {
+            const link = (this.link = new CloudLink());
+            link.onState = () => { if (this.link === link) this.showCloud(); };
+            const connected = (async () => {
+                const info = await ask();
+                if (info && this.link === link) await link.connect(info);
+            })().catch((err) => { console.warn('[엔트리 가속기] 실시간 변수 서버에 연결하지 못했습니다:', err?.message ?? err); });
+            // the work does not wait for a server that does not answer
+            this.cloudReady = Promise.race([connected, new Promise((r) => setTimeout(r, 8000))]);
+        }
+        this.showCloud();
+    }
+
+    showCloud() {
+        const node = this.cloudNode;
+        const state = this.link?.state ?? null;
+        node.hidden = state === null;
+        if (state === null) return;
+        const live = state === 'online';
+        node.classList.toggle('ea-live', live);
+        node.textContent = live ? '● 실시간' : '○ 실시간';
+        node.title = live ? '실시간 변수·리스트가 엔트리 서버와 이어져 있습니다'
+            : state === 'connecting' || state === 'idle' ? '실시간 변수 서버에 연결하는 중입니다'
+                : state === 'blocked' ? '이 작품은 실시간 변수 서버에 연결할 수 없습니다 (서버가 막았습니다). 값은 이 화면에서만 바뀝니다'
+                    : '실시간 변수 서버와 이어져 있지 않습니다 (로그인하지 않았거나 연결이 끊겼습니다). 값은 이 화면에서만 바뀝니다';
+    }
+
+    /**
+     * Shared variables are stored when the work stops, as the site's own player does it: a second
+     * later, if the work is still stopped then.
+     */
+    saveShared() {
+        const save = this.opts.cloud?.save;
+        if (!save) return;
+        clearTimeout(this.saveTimer);
+        this.saveTimer = setTimeout(() => {
+            const vm = this.vm;
+            if (!vm || vm.running || !this.project) return;
+            const list = sharedVariables(this.project, vm);
+            if (list.length) Promise.resolve().then(() => save(list)).catch((err) => { console.warn('[엔트리 가속기] 공유 변수를 저장하지 못했습니다:', err?.message ?? err); });
+        }, 1000);
     }
 
     /** Makes the runtime anew for the mode chosen (the pictures and sounds fetched before are reused). */
     async build() {
         const ticket = ++this.building;
         if (this.vm?.running) this.vm.stop();
+        if (this.vm) {
+            this.kept = keptValues(this.vm);
+            this.vm.cloud.detach();
+        }
         this.overlay?.dispose();
         this.extras?.dispose();
         this.overlay = null;
@@ -254,9 +374,16 @@ export class Player {
             onProgress: (done, total) => { if (ticket === this.building) this.showCover('그림과 소리를 불러오는 중…', total ? done / total : 1); },
         });
         if (ticket !== this.building) return;
+        if (this.cloudReady) {
+            this.showCover('실시간 변수 서버에 연결하는 중…', null);
+            await this.cloudReady;
+            if (ticket !== this.building) return;
+        }
         this.vm = vm;
         this.bridge = new Bridge(vm, { start: () => this.startNow(), stop: () => this.stopNow() });
         vm.reset();
+        if (this.kept) restoreKept(vm, this.kept);
+        if (this.link) vm.cloud.attach(this.link); // what the server has counts
         this.expose();
         if (!this.renderer) this.renderer = new Renderer(this.canvas, vm);
         else this.renderer.bind(vm);
@@ -298,7 +425,8 @@ export class Player {
             reset: () => { this.audio.reset(); this.bridge?.afterReset(); },
             beforeStop: () => this.bridge?.beforeStop(),
             started: () => { this.extras?.started(); this.sync(); },
-            stopped: () => { this.extras?.stopped(); this.sync(); },
+            stopped: () => { this.extras?.stopped(); this.sync(); this.saveShared(); },
+            cloudChanged: () => { this.dirty = true; },
             error: (message, where) => this.setMessage(`오류로 멈춤: ${message}${where ? ` (${where})` : ''}`, true),
             userId: user.id !== undefined ? () => user.id : undefined,
             nickname: user.nickname !== undefined ? () => user.nickname : undefined,
@@ -608,6 +736,9 @@ export class Player {
         cancelAnimationFrame(this.raf);
         this.stopTicker();
         if (this.vm?.running) this.vm.stop();
+        clearTimeout(this.saveTimer);
+        this.link?.close();
+        this.link = null;
         this.project = null;
         this.unexpose();
         this.overlay?.dispose();

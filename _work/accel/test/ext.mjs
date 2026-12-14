@@ -1,7 +1,14 @@
 // The extension on the real site: loads 엔트리 가속기/ into Chromium, opens a public work of
 // playentry.org (no login, nothing is saved or sent besides what the site's own page asks for) and
 // checks that the work's player was replaced and runs.
-//   node test/ext.mjs [--id <work id>] [--seconds 4] [--mode js]
+//   node test/ext.mjs [--id <work id>] [--seconds 4] [--mode js] [--cloud]
+// --cloud: the work has real-time variables; checks what the accelerator does about them for a
+// viewer who is not signed in (Entry's server turns such a viewer away, so the work runs alone).
+// The request that stores a work's shared variables when it stops is never let through: it is
+// answered here, so that the test writes nothing into anybody's work.
+// --played: the same work once more with its connection to the real-time server answered by the
+// stand-in of test/cvserver.mjs instead (nothing of it reaches Entry's server): the extension on
+// the real page while it is connected.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,6 +43,21 @@ try {
         id = ids[Number(opt('nth', 0))];
     }
     console.log('work', id);
+    const cloud = { asked: 0, sockets: [], saves: [] };
+    await ctx.route('**/graphql/UPDATE_VARIABLE', async (route) => {
+        cloud.saves.push(route.request().postData());
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { updateVariable: { status: 'ok', result: true } } }) });
+    });
+    // (the site's own player may have asked as well before it was replaced: only the page's requests are the accelerator's)
+    page.on('request', (r) => { if (r.url().includes('/graphql/GET_CLOUD_SERVER_INFO') && r.frame() === page.mainFrame()) cloud.asked++; });
+    page.on('websocket', (ws) => {
+        if (!ws.url().includes('/cv/')) return;
+        const s = { url: ws.url().replace(/q=[^&]*/, 'q=<token>'), received: [], sent: 0, closed: false };
+        cloud.sockets.push(s);
+        ws.on('framereceived', (f) => s.received.push(String(f.payload).slice(0, 2)));
+        ws.on('framesent', () => { s.sent++; });
+        ws.on('close', () => { s.closed = true; });
+    });
     const mode = opt('mode', null);
     if (mode) {
         // the settings are the extension's own storage: set them from its service-worker-less popup page
@@ -68,6 +90,32 @@ try {
     ok(ticker === 'worker', 'the frames are driven from a worker (they go on in a hidden tab)', ticker);
     ok(!/오류/.test(state.message ?? ''), 'no error', state.message);
     await page.locator('.ea-player').screenshot({ path: path.join(shots, 'ext-running.png') });
+    if (args.includes('--cloud')) {
+        const seen = await page.evaluate(() => {
+            const node = document.querySelector('.ea-cloud');
+            const player = window.entryAccel?.player;
+            const vm = player?.vm;
+            return { shown: node ? !node.hidden : false, text: node?.textContent, title: node?.title, state: player?.link?.state ?? null,
+                realTime: vm ? vm.cloud.vars.size + vm.cloud.lists.size : 0, shared: vm ? vm.model.globals.concat(vm.model.lists).filter((v) => v.isCloud).length : 0,
+                frames: vm?.frame, errors: vm?.errors.length };
+        });
+        ok(seen.realTime > 0, 'the work has real-time variables', seen.realTime);
+        ok(cloud.asked === 1, 'the site was asked once where the real-time server is', cloud.asked);
+        ok(cloud.sockets.length === 1 && cloud.sockets[0].closed && cloud.sockets[0].sent === 0,
+            'one connection, closed by the server (the viewer is not signed in), nothing was sent on it', cloud.sockets);
+        ok(seen.state === 'offline' && seen.shown && /실시간/.test(seen.text ?? ''), 'the bar says the work runs on its own', seen);
+        ok(seen.frames > 60 && seen.errors === 0, 'the work runs', seen);
+        await page.click('.ea-run'); // stop: a second later the shared variables are stored (answered above, not sent)
+        await page.waitForTimeout(2000);
+        ok(cloud.saves.length === (seen.shared ? 1 : 0), 'the shared variables are written out once when the work stops', cloud.saves.length);
+        for (const body of cloud.saves) {
+            const sent = JSON.parse(body);
+            console.log('      stored:', JSON.stringify({ id: sent.variables.id === id, query: sent.query.replace(/\s+/g, ' ').trim(), variables: sent.variables.variables }).slice(0, 900));
+        }
+        await page.click('.ea-run');
+        await page.waitForTimeout(1500);
+        ok(cloud.saves.length === (seen.shared ? 1 : 0) && cloud.sockets.length === 1 && cloud.asked === 1, 'starting again asks for nothing more', [cloud.saves.length, cloud.sockets.length, cloud.asked]);
+    }
     // the other mode, from the bar under the stage
     await page.selectOption('.ea-bar select', state.mode === 'js' ? 'entry' : 'js');
     await page.waitForFunction(() => { const b = document.querySelector('.ea-cover button'); return b && !b.hidden; }, null, { timeout: 120000 }).catch(() => {});
@@ -77,6 +125,72 @@ try {
         message: document.querySelector('.ea-msg')?.textContent, mode: document.querySelector('.ea-bar select')?.value }));
     ok(/정지/.test(other.run ?? '') && other.mode !== state.mode, 'the other mode runs too', other);
     await page.locator('.ea-player').screenshot({ path: path.join(shots, 'ext-other-mode.png') });
+    if (args.includes('--played')) {
+        const { CvServer } = await import('./cvserver.mjs');
+        const live = await ctx.newPage();
+        // the work's real-time variables, read the way the site's page reads a work
+        const variables = await page.evaluate(async (id) => {
+            const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+            const response = await fetch('/graphql/SELECT_PROJECT', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'csrf-token': token },
+                body: JSON.stringify({ query: 'query SELECT_PROJECT($id: ID!) { project(id: $id) { id variables } }', variables: { id } }) });
+            return (await response.json()).data.project.variables.filter((v) => v.isRealTime)
+                .map((v) => ({ id: v.id, variableType: v.variableType, value: v.value, array: (v.array ?? []).map((x) => x.data) }));
+        }, id);
+        const server = new CvServer(variables, { seq: 1000 });
+        const listId = variables.find((v) => v.variableType === 'list')?.id ?? null;
+        // what the server holds is not what the work was saved with
+        if (listId) server.lists.get(listId).array.push({ key: 'played', data: 'from the server' });
+        const lines = [];
+        let gone = false; // the server went away: it takes nobody back (the accelerator tries twice, as Entry does)
+        await live.routeWebSocket(/\/cv\//, (ws) => {
+            if (gone) { ws.close(); return; }
+            lines.push(ws.url().replace(/q=[^&]*/, 'q=<token>'));
+            const conn = { send: (t) => { try { ws.send(t); } catch { /* closed */ } }, close: () => { try { ws.close(); } catch { /* closed */ } }, receive: null, closed: null };
+            ws.onMessage((m) => conn.receive?.(typeof m === 'string' ? m : m.toString()));
+            ws.onClose(() => conn.closed?.());
+            server.accept(conn, 'accelerator');
+        });
+        const ready = () => live.waitForFunction(() => { const b = document.querySelector('.ea-cover button'); return b && !b.hidden; }, null, { timeout: 120000 });
+        const look = () => live.evaluate((listId) => {
+            const player = window.entryAccel.player;
+            const vm = player.vm;
+            const node = document.querySelector('.ea-cloud');
+            const i = vm.model.lists.findIndex((v) => v.id === listId);
+            return { state: player.link?.state, text: node.textContent, green: node.classList.contains('ea-live'), mode: player.mode, list: i >= 0 ? vm.lists[i].map(String).slice(-3) : null, errors: vm.errors.length, frames: vm.frame };
+        }, listId);
+        await live.goto('https://playentry.org/project/' + id, { waitUntil: 'domcontentloaded' });
+        await live.waitForSelector('.ea-player', { timeout: 60000 });
+        await ready();
+        let seen = await look();
+        ok(seen.state === 'online' && seen.green && seen.text === '● 실시간', 'connected: the bar shows it', seen);
+        ok(seen.list?.includes('from the server'), 'the work starts with what the server has', seen.list);
+        await live.click('.ea-cover button');
+        await live.waitForTimeout(2500);
+        server.write({ _id: 'db-' + listId, id: listId, variableType: 'list', type: 'append', data: 'while running' });
+        await live.waitForTimeout(500);
+        seen = await look();
+        ok(seen.list?.at(-1) === 'while running' && seen.errors === 0 && seen.frames > 60, 'what somebody else writes arrives while the work runs', seen);
+        console.log('      operations the work sent meanwhile:', server.log.length, server.log.slice(0, 2).map((e) => e.op.slice(0, 160)));
+        // another way of calculating: the runtime is made anew, the connection stays
+        await live.selectOption('.ea-bar select', seen.mode === 'js' ? 'entry' : 'js');
+        await ready();
+        const after = await look();
+        ok(after.mode !== seen.mode && after.state === 'online' && lines.length === 1 && after.list?.at(-1) === 'while running', 'changing the mode keeps the connection and the values', [after, lines.length]);
+        await live.click('.ea-cover button');
+        await live.waitForTimeout(1000);
+        server.write({ _id: 'db-' + listId, id: listId, variableType: 'list', type: 'append', data: 'after the change' });
+        await live.waitForTimeout(500);
+        ok((await look()).list?.at(-1) === 'after the change', 'and the new runtime follows the server', (await look()).list);
+        gone = true;
+        server.dropAll();
+        await live.waitForTimeout(700);
+        seen = await look();
+        ok(seen.state === 'offline' && !seen.green, 'when the line drops the bar says so, and the work goes on', seen);
+        // the mode chosen here is remembered by the extension: put back the one the checks below expect
+        await live.selectOption('.ea-bar select', other.mode);
+        await ready();
+        await live.close();
+    }
     // the choice is remembered: a second work opens in it
     const page2 = await ctx.newPage();
     await page2.goto('https://playentry.org/project/' + id, { waitUntil: 'domcontentloaded' });

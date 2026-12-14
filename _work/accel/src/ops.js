@@ -266,7 +266,33 @@ export function makeOps(vm) {
         const m = vm.monitorById.get(id);
         if (m && m.visible !== visible) { m.visible = visible; vm.monitorVersion++; }
     };
-    O.cloud = (id) => { host.cloudChanged?.(id); };
+    /* Real-time variables and lists (see cloud.js). A write as Entry does it gives the thread a job to wait for. */
+    const cloud = vm.cloud;
+    O.rtSet = (i, v, raf, now) => cloud.set(i, v, raf, now);
+    O.rtAdd = (i, v) => { cloud.append(i, v); };
+    O.rtAddWait = (i, v, raf) => cloud.appendWait(i, v, raf);
+    O.rtDel = function* (i, at, raf) { const job = cloud.remove(i, at, raf); if (job) yield job; };
+    O.rtIns = function* (i, at, v, raf) { const job = cloud.insert(i, at, v, raf); if (job) yield job; };
+    O.rtPut = (i, v) => { cloud.put(i, v); };
+    O.rtPutAt = function* (i, at, v, raf) { const job = cloud.replace(i, at, v, raf); if (job) yield job; };
+    // as tessvm does them: at once
+    O.rtAddNow = (i, v) => { cloud.add(i, v); };
+    O.rtDelNow = (i, at) => { cloud.removeNow(i, at); };
+    O.rtInsNow = (i, at, v) => { cloud.insertNow(i, at, v); };
+    O.rtPutAtNow = (i, at, v) => { cloud.replaceNow(i, at, v); };
+    /*
+     * Calls of a function that can hold such a write. Entry runs the rest of the function from an
+     * animation frame once the write is done; when the function ends there, its caller goes on in
+     * the next frame (a script) or from the next animation frame (another function).
+     * backL, backLF: the call is the last block of a loop's round; true: no frame break is due.
+     */
+    const RAF = vm.RAF;
+    O.backS = function* (g) { yield* g; if (vm.raf) yield; };
+    O.backF = function* (g) { yield* g; if (vm.raf) yield RAF; };
+    O.backSV = function* (g) { const v = yield* g; if (vm.raf) yield; return v; };
+    O.backFV = function* (g) { const v = yield* g; if (vm.raf) yield RAF; return v; };
+    O.backL = function* (g) { yield* g; if (!vm.raf) return false; yield; return true; };
+    O.backLF = function* (g) { yield* g; if (!vm.raf) return false; yield RAF; return true; };
     O.ask = function* (e, message) {
         if (!message) throw new Error('message can not be empty');
         const previous = vm.askOwner;

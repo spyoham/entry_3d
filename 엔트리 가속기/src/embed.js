@@ -8,7 +8,7 @@
  * when the viewer changes them in the bar under the stage.
  */
 import { Player } from './player.js';
-import { fetchWork, signedInUser, siteResolver, workIdOf } from './site.js';
+import { cloudServerInfo, fetchWork, saveSharedVariables, signedInUser, siteResolver, workIdOf } from './site.js';
 
 const settings = { enabled: true, mode: 'entry', turbo: false, tessvm: 'auto' };
 let known = false; // the settings have arrived
@@ -46,6 +46,8 @@ async function takeOver(frame) {
             mode: settings.mode,
             turbo: settings.turbo,
             tessvm: settings.tessvm,
+            // the work's real-time variables live on Entry's server, and its shared ones are stored when it stops
+            cloud: { serverInfo: () => cloudServerInfo(id), save: (variables) => saveSharedVariables(id, variables) },
             onChange: (p) => {
                 if (p.mode === settings.mode && p.turbo === settings.turbo) return;
                 settings.mode = p.mode;
