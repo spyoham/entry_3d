@@ -6,6 +6,8 @@
  * pen records are the runtime's own buffers, uploaded as they are; a layer that only grew since the
  * last frame uploads only what was added.
  *
+ * A work's screen of pixels (vm.screen, see extras.js) is one texture drawn first, behind it all.
+ *
  * Stage units: x -240..240, y -135..135 (up). Everything is premultiplied alpha.
  */
 import { paintTextBox, boxOrigin } from './text.js';
@@ -45,6 +47,14 @@ void main() {
     }
     o = c * u_alpha;
 }`;
+
+// The screen's pixels arrive as 0xFFRRGGBB numbers, whose bytes in memory are b, g, r, a.
+const SCREEN_FS = `#version 300 es
+precision mediump float;
+uniform sampler2D u_tex;
+in vec2 v_uv;
+out vec4 o;
+void main() { o = vec4(texture(u_tex, v_uv).bgr, 1.0); }`;
 
 // One stroke segment per instance, nine vertices: the quad (mitred into its neighbours) and the
 // bevel triangle that closes the joint at its far end when the mitre would be too long.
@@ -204,6 +214,12 @@ export class Renderer {
         for (const name of ['u_xf', 'u_box', 'u_origin', 'u_tex', 'u_color', 'u_bright', 'u_alpha', 'u_fx']) {
             this.spriteU[name] = gl.getUniformLocation(this.sprite, name);
         }
+        this.screenProg = program(gl, SPRITE_VS, SCREEN_FS);
+        this.screenU = {};
+        for (const name of ['u_xf', 'u_box', 'u_origin', 'u_tex']) this.screenU[name] = gl.getUniformLocation(this.screenProg, name);
+        this.screenTex = null;
+        this.screenSeen = { version: -1, w: 0, h: 0 };
+        this.maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
         this.brush = program(gl, BRUSH_VS, FLAT_FS);
         this.paint = program(gl, PAINT_VS, FLAT_FS);
 
@@ -234,6 +250,8 @@ export class Renderer {
         this.texts.clear();
         for (const p of this.pictures) { if (p.tex) gl.deleteTexture(p.tex); p.tex = null; }
         this.pictures.clear();
+        if (this.screenTex) { gl.deleteTexture(this.screenTex); this.screenTex = null; }
+        this.screenSeen.version = -1;
         this.boundTex = null;
         this.vao = null;
         this.vm = vm;
@@ -354,6 +372,52 @@ export class Renderer {
         this.stats.draws++;
     }
 
+    /** The work's screen of pixels: as large as fits the stage, in the middle. */
+    drawScreen(screen) {
+        const gl = this.gl;
+        const { w, h } = screen;
+        if (w > this.maxTexture || h > this.maxTexture) return;
+        const seen = this.screenSeen;
+        if (!this.screenTex || seen.version !== screen.version) {
+            const fresh = !this.screenTex || seen.w !== w || seen.h !== h;
+            if (!this.screenTex) this.screenTex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, this.screenTex);
+            this.boundTex = this.screenTex;
+            const bytes = new Uint8Array(screen.pixels.buffer, screen.pixels.byteOffset, w * h * 4);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+            if (fresh) {
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+            // shown smaller than it is (a large photograph on a small stage), it would shimmer without these
+            gl.generateMipmap(gl.TEXTURE_2D);
+            seen.version = screen.version;
+            seen.w = w;
+            seen.h = h;
+            this.stats.uploads++;
+        }
+        const U = this.screenU;
+        this.use(this.screenProg);
+        if (this.vao !== this.quadVao) {
+            gl.bindVertexArray(this.quadVao);
+            this.vao = this.quadVao;
+        }
+        if (this.boundTex !== this.screenTex) {
+            gl.bindTexture(gl.TEXTURE_2D, this.screenTex);
+            this.boundTex = this.screenTex;
+        }
+        const k = Math.min(STAGE_W / w, STAGE_H / h);
+        gl.uniform4f(U.u_xf, 1, 0, 0, 1);
+        gl.uniform4f(U.u_box, 0, 0, w * k, h * k);
+        gl.uniform2f(U.u_origin, (w * k) / 2, (h * k) / 2);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        this.stats.draws++;
+    }
+
     drawEntity(item) {
         if (!item.visible) return;
         if (item.alpha !== undefined && item.alpha <= 0) return;
@@ -455,9 +519,13 @@ export class Renderer {
         this.stats.triangles = 0;
         this.stats.uploads = 0;
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-        gl.clearColor(1, 1, 1, 1);
+        const screen = this.vm.screen;
+        const shown = Boolean(screen && screen.w > 0 && screen.pixels);
+        if (shown) gl.clearColor(0, 0, 0, 1);
+        else gl.clearColor(1, 1, 1, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
         this.vao = null;
+        if (shown) this.drawScreen(screen);
         const list = this.vm.displayList;
         for (let i = 0; i < list.length; i++) {
             const item = list[i];

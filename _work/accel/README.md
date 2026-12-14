@@ -23,7 +23,7 @@ node _work/accel/build.mjs        # src/ 와 player.html 을 엔트리 가속기
 | `ui.js` | 말풍선, 변수·리스트 창, 대답 상자 |
 | `audio.js`, `assets.js`, `ent.js` | 소리, 그림·소리 불러오기, `.ent`(tar) 읽기 |
 | `player.js` | 실행 화면: 막대, 입력, 프레임 박자, 터보 |
-| `extras.js` | `$M_LOCK` 같은 특별한 변수 |
+| `extras.js` | `$M_LOCK` 같은 특별한 변수, 화소 화면(`$SCREEN`)과 파일 받기(`$FILE`) |
 | `bridge.js` | `window.tessvm` 모양으로 내놓기(Entry Sync용) |
 | `site.js`, `embed.js` | 사이트에서 작품 받기, 실행 화면 바꿔 끼우기(페이지 쪽) |
 
