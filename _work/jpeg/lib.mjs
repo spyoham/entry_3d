@@ -8,7 +8,7 @@ import { packEnt } from './pack.mjs';
 import { idctSource, tables } from './gen.mjs';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '1.0';
+export const VERSION = '1.1';
 export const NAME = 'JPEG 로더';
 
 export const consts = {
@@ -36,7 +36,7 @@ export const textBox = (id, x, y, width, height, fontSize, more = {}) => ({
 export const sprite = (id) => ({ id, name: id, pictures: [{ id: 'p_' + id, name: 'dot', buf: DOT, w: 1, h: 1 }], entity: { visible: false } });
 
 /** Compiles and packs. `objects`: front to back, without their scripts. */
-export function pack(out, { files, extra = '', objects, name = `${NAME} v${VERSION}`, lists = {}, more = {} }) {
+export function pack(out, { files, extra = '', objects, name = `${NAME} v${VERSION}`, lists = {}, realTime = [], more = {} }) {
     const { src, count } = sources(files, extra);
     const prog = compileProgram([src], { consts: { ...consts, ...more }, constPool: false, plainNumbers: true });
     for (const o of objects) o.script = prog.objectScripts[o.id];
@@ -46,6 +46,13 @@ export function pack(out, { files, extra = '', objects, name = `${NAME} v${VERSI
         const v = prog.variables.find((x) => x.variableType === 'list' && x.name === listName);
         if (!v) throw new Error('no list ' + listName);
         v.array = items.map((data, i) => ({ id: `${v.id}_${i}`, data }));
+    }
+    // lists that Entry keeps on its server for all viewers
+    for (const listName of realTime) {
+        const v = prog.variables.find((x) => x.variableType === 'list' && x.name === listName);
+        if (!v) throw new Error('no list ' + listName);
+        v.isCloud = true;
+        v.isRealTime = true;
     }
     const project = packEnt(out, { name, tmpDir: path.join(HERE, '.pack'), variables: prog.variables, functions: prog.functions, messages: prog.messages, objects, speed: 60 });
     const blocks = prog.functions.reduce((a, f) => a + f.content.split('"type"').length - 1, 0) + JSON.stringify(objects.map((o) => o.script)).split('"type"').length - 1;

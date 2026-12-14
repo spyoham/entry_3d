@@ -7,7 +7,7 @@ let SMP = [];               // the sample: a film of JPEG pictures as text, 64 v
 let FR = [];                // where the pictures found so far start in D
 let CAPS = [1, 2, 5, 10, 15, 20, 24, 30, 60, 0];
 
-let uPhase = 0;             // 0 the sample is being read, 1 playing, 2 a file is about to be taken, 9 not on the accelerator
+let uPhase = 0;             // 0 the sample is being read, 1 playing, 2 a file is about to be taken, 3 what was received is being read, 9 not on the accelerator
 let uItem = 0;              // the sample's items read so far
 let uSeen = 0;              // the files taken so far
 let uName = '예제';
@@ -25,8 +25,9 @@ let uFps = 0, uMs = 0, uN = 0, uT0 = 0;
 let uShow = 1;              // the lines of text
 let uInfo = ' ', uInfoV = 0, uTip = ' ', uTipV = 0, uTipOn = 0;
 // the keys: p.. a press that has not been acted on, h.. the key is still held
-let p32 = 0, p37 = 0, p39 = 0, p38 = 0, p40 = 0, p79 = 0, p81 = 0, p72 = 0, p82 = 0;
-let h32 = 0, h37 = 0, h39 = 0, h38 = 0, h40 = 0, h79 = 0, h81 = 0, h72 = 0, h82 = 0;
+let p32 = 0, p37 = 0, p39 = 0, p38 = 0, p40 = 0, p79 = 0, p81 = 0, p72 = 0, p82 = 0, p83 = 0, p78 = 0, p71 = 0;
+let h32 = 0, h37 = 0, h39 = 0, h38 = 0, h40 = 0, h79 = 0, h81 = 0, h72 = 0, h82 = 0, h83 = 0, h78 = 0, h71 = 0;
+let uNetV = 0, uNetT = 0;   // what of the sending and receiving the text shows
 
 // A press is noted when the key goes down (see the key scripts at the end), so that a tap
 // shorter than a frame - and a frame is long while a picture is decoded - is not missed; a key
@@ -40,9 +41,9 @@ function M_EDGE(down, pressed, held) {
     if (!down) held = 0;
 }
 
-// one item of the sample to bytes: four characters are three bytes
-function unpack(item) {
-    let t = SMP[item], n = strlen(t), k = 1, v = 0;
+// text to bytes: four characters are three bytes
+function unpack(t) {
+    let n = strlen(t), k = 1, v = 0;
     while (k < n) {
         v = indexOf(B64, charAt(t, k)) * 262144 + indexOf(B64, charAt(t, k + 1)) * 4096 + indexOf(B64, charAt(t, k + 2)) * 64 + indexOf(B64, charAt(t, k + 3)) - 266305;
         D.push(idiv(v, 65536));
@@ -100,6 +101,10 @@ function info() {
     if (uWarn != 0) t = str(t, ' · ', errText(uWarn));
     if (uStill == 0) t = str(t, '\n스페이스 멈춤 · ← → 한 장씩 · ↑ ↓ 목표 속도 · O 파일 열기(끌어다 놓아도 됨) · Q 색 확대 방식 · R 예제 · H 글 숨김');
     else t = str(t, '\nO 파일 열기(끌어다 놓아도 됨) · Q 색 확대 방식 · R 예제 · H 글 숨김');
+    t = str(t, '\n실시간: 보내는 사람 ', SENDER, ' · S 보내기 · N 보내는 사람 바꾸기 · G 받은 것 보기');
+    if (nTx != 0 && nTx != 5) t = str(t, ' · 보내는 중 ', idiv(nTxAck * 100, nTxChunks), '%');
+    else if (nRxChunks > 0 && nRxGot < nRxChunks) t = str(t, ' · 받는 중 ', idiv(nRxGot * 100, nRxChunks), '%');
+    else if (nNote != ' ') t = str(t, ' · ', nNote);
     uInfo = t;
     uInfoV++;
 }
@@ -159,6 +164,7 @@ function showAt(idx) {
 
 // what is in D from its start
 function openData() {
+    netCancel();
     FR = [];
     uPos = 1; uIdx = 0; uCount = 0; uStill = 0; uErr = 0; uWarn = 0; uPlay = 1;
     uFps = 0; uN = 0; uT0 = timer(); uNext = timer();
@@ -173,8 +179,18 @@ function keys() {
     if (hit == 1) $FILE_OPEN = '.jpg,.jpeg,.jfif,.mjpeg,.mjpg,.avi';
     M_EDGE(key('72'), p72, h72);
     if (hit == 1) uShow = 1 - uShow;
+    M_EDGE(key('83'), p83, h83);
+    if (hit == 1 && uPhase == 1) netSend(uName);
+    M_EDGE(key('78'), p78, h78);
+    if (hit == 1 && nAsk == 0) nAsk = 1;
+    M_EDGE(key('71'), p71, h71);
+    if (hit == 1 && uPhase == 1) {
+        if (nRxChunks > 0 && nRxGot == nRxChunks) nRxReady = 1;
+        else netNote('받은 것이 없습니다');
+    }
     M_EDGE(key('82'), p82, h82);
     if (hit == 1 && uPhase == 1) {
+        netCancel();
         D = [];
         uItem = 0;
         uName = '예제';
@@ -211,7 +227,15 @@ function keys() {
 
 function step() {
     let now = timer(), cap = CAPS[uCapI + 1], i = 0;
-    keys();
+    // (while the sender's name is typed the keys are letters)
+    if (nAsk == 0) keys();
+    netScan();
+    if (uPhase == 1 && (uNetV != nNoteV + nTxAck + nRxGot + nTx) && now - uNetT > 0.25) {
+        uNetV = nNoteV + nTxAck + nRxGot + nTx;
+        uNetT = now;
+        if (uErr == 0 && uIdx > 0) info();
+        else tip(nNote);
+    }
     if (uPhase == 0) {
         // the sample, a part a frame so that the count can be seen
         if (SMP.length == 0) { uPhase = 1; tip('예제가 없는 판입니다. JPEG 파일을 여기에 끌어다 놓거나 O를 눌러 고르세요'); }
@@ -219,7 +243,7 @@ function step() {
             i = 0;
             while (i < 40 && uItem < SMP.length) {
                 uItem++;
-                unpack(uItem);
+                unpack(SMP[uItem]);
                 i++;
             }
             tip(str('예제를 푸는 중 ', idiv(uItem * 100, SMP.length), '%'));
@@ -229,13 +253,35 @@ function step() {
                 openData();
             }
         }
+    } else if (uPhase == 3) {
+        // what was received, a part a frame
+        i = 0;
+        while (i < 40 && uItem < RXT.length) {
+            uItem++;
+            unpack(RXT[uItem]);
+            i++;
+        }
+        tip(str(nRxName, ' 받은 것을 푸는 중 ', idiv(uItem * 100, RXT.length), '%'));
+        if (uItem >= RXT.length) {
+            while (D.length > nRxBytes) D.removeAt(D.length);
+            uName = nRxName;
+            uPhase = 1;
+            openData();
+            netNote(str(SENDER, '에게서 받았습니다'));
+        }
     } else if (uPhase == 2) {
         takeFile();
         uName = $FILE_NAME;
         uPhase = 1;
         openData();
     } else if (uPhase == 1) {
-        if ($FILE_N != uSeen) {
+        if (nRxReady == 1) {
+            nRxReady = 0;
+            netCancel();
+            D = [];
+            uItem = 0;
+            uPhase = 3;
+        } else if ($FILE_N != uSeen) {
             // (the copy takes a moment for a long film: say so first)
             uSeen = $FILE_N;
             uPhase = 2;
@@ -307,3 +353,6 @@ on('key:72', 'main', function () { M_PRESS(p72, h72); });
 on('key:79', 'main', function () { M_PRESS(p79, h79); });
 on('key:81', 'main', function () { M_PRESS(p81, h81); });
 on('key:82', 'main', function () { M_PRESS(p82, h82); });
+on('key:71', 'main', function () { M_PRESS(p71, h71); });
+on('key:78', 'main', function () { M_PRESS(p78, h78); });
+on('key:83', 'main', function () { M_PRESS(p83, h83); });
