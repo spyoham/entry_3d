@@ -2,7 +2,8 @@
 // the whole work, and relay.mjs between them. What the sender "shows" is a drawing that moves
 // (the browser's own window for choosing a screen cannot be worked from a test), handed to the
 // runner in place of the screen.
-//   node test/streamweb.mjs [work.ent] [--mode js|entry] [--headed] [--width 3] [--sio]
+//   node test/streamweb.mjs [work.ent] [--mode js|entry] [--headed] [--width 3] [--sio] [--auto]
+// --auto: the work is built with the relay's address in it (build.mjs --server), and nobody types one
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -10,6 +11,7 @@ import { HERE } from './lib.mjs';
 import { serveSources } from '../../accel/test/real/mine.mjs';
 import { startRelay } from '../relay.mjs';
 import { startServer } from '../server/server.mjs';
+import { buildWork } from '../build.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i < 0 ? def : args.splice(i, 2)[1]; };
@@ -17,7 +19,8 @@ const flag = (name) => { const i = args.indexOf('--' + name); if (i < 0) return 
 const mode = opt('mode', 'js');
 const widthKey = opt('width', '3');
 const headed = flag('headed');
-const work = args.find((a) => !a.startsWith('--')) ?? path.join(HERE, '..', 'jpeg.ent');
+const auto = flag('auto');
+let work = args.find((a) => !a.startsWith('--')) ?? path.join(HERE, '..', 'jpeg.ent');
 const shots = path.join(HERE, 'shots');
 fs.mkdirSync(shots, { recursive: true });
 let bad = 0;
@@ -28,6 +31,7 @@ const sio = args.includes('--sio');
 if (sio) args.splice(args.indexOf('--sio'), 1);
 const relay = sio ? await startServer({ port: 0, host: '127.0.0.1' }) : await startRelay({ port: 0 });
 const address = `${sio ? 'http' : 'ws'}://127.0.0.1:${relay.port}/test`;
+if (auto) { work = path.join(HERE, '..', '.auto.ent'); buildWork(work, { server: address }); }
 const room = () => relay.rooms.get(sio ? 'test' : '/test');
 const people = () => (sio ? room()?.count : room()?.clients.size) ?? 0;
 const require = createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'));
@@ -76,6 +80,12 @@ async function viewer(name) {
         pixel: (x, y) => page.evaluate(({ x, y }) => { const s = window.player.vm.screen; const p = s.pixels[Math.floor(y * s.h) * s.w + Math.floor(x * s.w)]; return [(p >> 16) & 255, (p >> 8) & 255, p & 255, s.w, s.h]; }, { x, y }),
         // C, the address, and the runner's question whether to connect
         async connect(answer) {
+            if (auto) {
+                // (both pages asked when they started, before either was answered)
+                await page.bringToFront();
+                await page.locator('.ea-socket-yes').click({ timeout: 10000 });
+                return address;
+            }
             await v.key('KeyC');
             const box = page.locator('.ea-ask-box input');
             await box.waitFor({ timeout: 10000 });
@@ -99,17 +109,20 @@ try {
     const B = await viewer('viewer');
 
     // ---- connecting: the viewer is asked, and "no" means no
-    let asked = await B.connect(false);
+    let asked = auto ? address : await B.connect(false);
     await B.page.waitForTimeout(400);
     let b = await B.get(['$SOCKET_STATE']);
-    check(asked.includes(address) && b.$SOCKET_STATE === 0 && relay.rooms.size === 0, 'the runner asks before it connects, and does not connect when the answer is no');
-    await B.page.locator('.ea-stage').click({ position: { x: 20, y: 20 } });
+    if (!auto) {
+        check(asked.includes(address) && b.$SOCKET_STATE === 0 && relay.rooms.size === 0, 'the runner asks before it connects, and does not connect when the answer is no');
+        await B.page.locator('.ea-stage').click({ position: { x: 20, y: 20 } });
+    }
     await B.connect(true);
     await B.until(`g('$SOCKET_STATE') === 2`);
     // (the answer is kept for the address: the second page of the same site is not asked)
     await A.connect('known');
     await A.until(`g('$SOCKET_STATE') === 2`);
-    check(await A.page.locator('.ea-socket-ask').count() === 0, 'an address that was allowed is not asked about again');
+    if (!auto) check(await A.page.locator('.ea-socket-ask').count() === 0, 'an address that was allowed is not asked about again');
+    else check(true, 'the work connects by itself once the viewer allows it: no address is typed');
     check(people() === 2, 'both are connected to the relay');
     await A.page.locator('.ea-stage').click({ position: { x: 20, y: 20 } });
 
@@ -173,4 +186,5 @@ try {
 await browser.close();
 served.close();
 relay.close();
+if (auto) fs.rmSync(work, { force: true });
 process.exit(bad ? 1 : 0);

@@ -111,15 +111,16 @@ function info() {
     else if (nRxChunks > 0 && nRxGot < nRxChunks) t = str(t, ' · 받는 중 ', idiv(nRxGot * 100, nRxChunks), '%');
     else if (nNote != ' ') t = str(t, ' · ', nNote);
     if (uPen == 1) t = str(t, '\n붓으로 그리는 작은 화면입니다. 큰 화면 · 파일 열기 · 소켓 송출은 엔트리 가속기에서 됩니다');
-    else t = str(t, '\n소켓: C 연결 · B 화면 송출 · Y 유튜브(탭) 송출 · 1~4 크기 · V 송출 보기');
-    if ($SOCKET_STATE == 1) t = str(t, ' · 연결 중');
-    else if ($SOCKET_STATE == 2) {
-        if (sCast != 0 && $CAPTURE_STATE == 2) t = str(t, ' · 송출 중 (가로 ', WIDTHS[sWI + 1], '까지)');
-        else if (sCast != 0) t = str(t, ' · 화면을 고르는 중');
-        else if (sFrom != ' ') t = str(t, ' · 연결됨, ', sFrom, ' 송출 중');
-        else t = str(t, ' · 연결됨');
-        if (sWatch == 0) t = str(t, ' · 보기 꺼짐');
-    }
+    else t = str(t, '\n송출: Y 유튜브(탭) · B 화면 · 1~4 크기 · V 보기 · C 서버');
+    if ($SOCKET_STATE == 1) t = str(t, ' · 서버에 연결 중');
+    else if ($SOCKET_STATE == 2) t = str(t, ' · 서버 연결됨');
+    if (sCast != 0 && $CAPTURE_STATE == 2) {
+        if (sVia == 1) t = str(t, ' · 송출 중 (가로 ', WIDTHS[sWI + 1], '까지)');
+        else t = str(t, ' · 송출 중 (실시간 변수, 가로 ', idiv(WIDTHS[sWI + 1], 2), '까지)');
+    } else if (sCast != 0) t = str(t, ' · 화면을 고르는 중');
+    else if ($SOCKET_STATE == 2 && sFrom != ' ') t = str(t, ' · ', sFrom, ' 송출 중');
+    else if ($SOCKET_STATE != 2 && lFrom != ' ') t = str(t, ' · ', lFrom, ' 송출 중');
+    if (sWatch == 0) t = str(t, ' · 보기 꺼짐');
     uInfo = t;
     uInfoV++;
 }
@@ -375,6 +376,7 @@ on('start', 'main', function () {
         }
     }
     if (uPhase != 9) {
+        if (uPen == 0) autoConnect();
         for (;;) {
             step();
         }

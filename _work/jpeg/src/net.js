@@ -165,6 +165,12 @@ on('start', 'net', function () {
             netNote(str(SOCKADDR, '에 연결합니다'));
             nAsk = 0;
         }
+        if (lSay != 0) {
+            k = lSay;
+            lSay = 0;
+            if (k == 1) LVWHO = str('1|', sName);
+            else LVWHO = str('0|', sName);
+        }
         if (nTx == 2) {
             NET.push(str('J', nTxId, 10000, 1000000000 + nTxBytes, 10000 + nTxChunks, 100 + strlen(nMe), nMe, nTxName));
             nTxT = timer();

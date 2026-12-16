@@ -19,8 +19,10 @@ const { project } = buildWork(path.join(HERE, '..', '.bench.ent'), { sample: fal
 // the runner's own variable, which nothing sets in Node
 project.variables.find((v) => v.name === '$ACCEL').value = 1;
 const live = project.variables.filter((v) => v.isRealTime);
-check(live.length === 1 && live[0].name === 'NET' && live[0].variableType === 'list', 'the work has one real-time list');
-const server = new CvServer(live.map((v) => ({ id: v.id, variableType: v.variableType, array: [] })));
+const liveLists = live.filter((v) => v.variableType === 'list'), liveVars = live.filter((v) => v.variableType !== 'list');
+check(liveLists.length === 1 && liveLists[0].name === 'NET' && liveVars.map((v) => v.name).sort().join() === 'LV1,LV2,LV3,LV4,LV5,LV6,LVWHO',
+    'the work has one real-time list (files) and seven real-time variables (live pictures)');
+const server = new CvServer(live.map((v) => (v.variableType === 'list' ? { id: v.id, variableType: 'list', array: [] } : { id: v.id, variableType: v.variableType, value: v.value })));
 const net = new Net(server);
 const players = [];
 function join(nickname) {

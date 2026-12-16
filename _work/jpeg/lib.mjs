@@ -8,7 +8,7 @@ import { packEnt } from './pack.mjs';
 import { idctSource, tables } from './gen.mjs';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '1.3';
+export const VERSION = '1.4';
 export const NAME = 'JPEG 로더';
 
 export const consts = {
@@ -49,8 +49,8 @@ export function pack(out, { files, extra = '', objects, name = `${NAME} v${VERSI
     }
     // lists that Entry keeps on its server for all viewers
     for (const listName of realTime) {
-        const v = prog.variables.find((x) => x.variableType === 'list' && x.name === listName);
-        if (!v) throw new Error('no list ' + listName);
+        const v = prog.variables.find((x) => x.name === listName);
+        if (!v) throw new Error('no list or variable ' + listName);
         v.isCloud = true;
         v.isRealTime = true;
     }

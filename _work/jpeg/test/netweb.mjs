@@ -22,7 +22,7 @@ let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
 
 const { project } = await readEnt(new Uint8Array(fs.readFileSync(work)));
-const server = new CvServer(project.variables.filter((v) => v.isRealTime).map((v) => ({ id: v.id, variableType: v.variableType, array: [] })));
+const server = new CvServer(project.variables.filter((v) => v.isRealTime).map((v) => (v.variableType === 'list' ? { id: v.id, variableType: 'list', array: [] } : { id: v.id, variableType: v.variableType, value: v.value })));
 const require = createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'));
 const { chromium } = require('playwright');
 const served = await serveSources();
