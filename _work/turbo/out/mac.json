@@ -1,0 +1,98 @@
+{
+ "dev-turbo": {
+  "when": "2026-12-18T15:14:06.840Z",
+  "N": 2048000,
+  "ms": {
+   "var_int": 295.4,
+   "list_int": 397.1,
+   "list_int_u8": 442.1,
+   "list_flt": 1982
+  },
+  "mps": {
+   "var_int": 6.933,
+   "list_int": 5.157,
+   "list_int_u8": 4.632,
+   "list_flt": 1.033
+  },
+  "results": [
+   43008000,
+   22000,
+   22000,
+   891.9387570457156
+  ],
+  "finished": true,
+  "seconds": 12,
+  "errors": []
+ },
+ "dev-fastmath": {
+  "when": "2026-12-18T15:14:19.833Z",
+  "N": 2048000,
+  "ms": {
+   "var_int": 63.1,
+   "list_int": 98.9,
+   "list_int_u8": 71.7,
+   "list_flt": 102
+  },
+  "mps": {
+   "var_int": 32.456,
+   "list_int": 20.708,
+   "list_int_u8": 28.563,
+   "list_flt": 20.078
+  },
+  "results": [
+   43008000,
+   22000,
+   22000,
+   891.9387570463361
+  ],
+  "finished": true,
+  "seconds": 4,
+  "errors": []
+ },
+ "dev-block": {
+  "when": "2026-12-18T15:15:43.591Z",
+  "N": 2048000,
+  "ms": {
+   "var_int": 5872.7,
+   "list_int": 6929.7,
+   "list_int_u8": 3394.7,
+   "list_flt": 8865.7
+  },
+  "mps": {
+   "var_int": 0.349,
+   "list_int": 0.296,
+   "list_int_u8": 0.603,
+   "list_flt": 0.231
+  },
+  "results": [
+   43008000,
+   22000,
+   22000,
+   891.9387570457156
+  ],
+  "finished": true,
+  "seconds": 79,
+  "errors": []
+ },
+ "release": {
+  "when": "2026-12-18T15:41:35.927Z",
+  "N": 2048000,
+  "ms": {
+   "var_int": 25319.7,
+   "list_int": 28698.4,
+   "list_int_u8": 12136.5,
+   "list_flt": 33987.9
+  },
+  "mps": {
+   "var_int": 0.0809,
+   "list_int": 0.0714,
+   "list_int_u8": 0.1687,
+   "list_flt": 0.0603
+  },
+  "results": null,
+  "finished": false,
+  "rounds": 2,
+  "note": "two full rounds; the page stopped answering during the third (twice), so the best of two is kept",
+  "errors": []
+ }
+}

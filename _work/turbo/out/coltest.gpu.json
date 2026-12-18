@@ -1,0 +1,350 @@
+{
+ "when": "2026-12-18T16:34:14.341Z",
+ "gpu": true,
+ "result": {
+  "release": {
+   "soft circle | overlap by half": {
+    "original": [
+     85.7,
+     true
+    ]
+   },
+   "soft circle | overlap almost fully": {
+    "original": [
+     139,
+     true
+    ]
+   },
+   "soft circle | overlap by a sliver": {
+    "original": [
+     30.3,
+     true
+    ]
+   },
+   "soft circle | boxes overlap, corner to corner": {
+    "original": [
+     22,
+     false
+    ]
+   },
+   "soft circle | far apart": {
+    "original": [
+     0,
+     false
+    ]
+   },
+   "hard circle | overlap by half": {
+    "original": [
+     88.7,
+     true
+    ]
+   },
+   "hard circle | overlap almost fully": {
+    "original": [
+     138.3,
+     true
+    ]
+   },
+   "hard circle | overlap by a sliver": {
+    "original": [
+     30.7,
+     true
+    ]
+   },
+   "hard circle | boxes overlap, corner to corner": {
+    "original": [
+     20.7,
+     false
+    ]
+   },
+   "hard circle | far apart": {
+    "original": [
+     0,
+     false
+    ]
+   },
+   "square | overlap by half": {
+    "original": [
+     87,
+     true
+    ]
+   },
+   "square | overlap almost fully": {
+    "original": [
+     145.3,
+     true
+    ]
+   },
+   "square | overlap by a sliver": {
+    "original": [
+     29.3,
+     true
+    ]
+   },
+   "square | boxes overlap, corner to corner": {
+    "original": [
+     20,
+     true
+    ]
+   },
+   "square | far apart": {
+    "original": [
+     0,
+     false
+    ]
+   },
+   "ring and cross | overlap by half": {
+    "original": [
+     85,
+     true
+    ]
+   },
+   "ring and cross | overlap almost fully": {
+    "original": [
+     143.7,
+     true
+    ]
+   },
+   "ring and cross | overlap by a sliver": {
+    "original": [
+     29.7,
+     true
+    ]
+   },
+   "ring and cross | boxes overlap, corner to corner": {
+    "original": [
+     21,
+     false
+    ]
+   },
+   "ring and cross | far apart": {
+    "original": [
+     0,
+     false
+    ]
+   }
+  },
+  "develop": {
+   "soft circle | overlap by half": {
+    "original": [
+     85.7,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     115,
+     true
+    ]
+   },
+   "soft circle | overlap almost fully": {
+    "original": [
+     162,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     60.3,
+     true
+    ]
+   },
+   "soft circle | overlap by a sliver": {
+    "original": [
+     31,
+     true
+    ],
+    "fellBack": true,
+    "engine": [
+     129.7,
+     true
+    ]
+   },
+   "soft circle | boxes overlap, corner to corner": {
+    "original": [
+     21,
+     false
+    ],
+    "fellBack": false,
+    "engine": [
+     32.3,
+     false
+    ]
+   },
+   "soft circle | far apart": {
+    "original": [
+     0,
+     false
+    ],
+    "fellBack": false,
+    "engine": [
+     0,
+     false
+    ]
+   },
+   "hard circle | overlap by half": {
+    "original": [
+     86,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     105.7,
+     true
+    ]
+   },
+   "hard circle | overlap almost fully": {
+    "original": [
+     136.3,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     50.3,
+     true
+    ]
+   },
+   "hard circle | overlap by a sliver": {
+    "original": [
+     30,
+     true
+    ],
+    "fellBack": true,
+    "engine": [
+     136.3,
+     true
+    ]
+   },
+   "hard circle | boxes overlap, corner to corner": {
+    "original": [
+     21,
+     false
+    ],
+    "fellBack": false,
+    "engine": [
+     33.7,
+     false
+    ]
+   },
+   "hard circle | far apart": {
+    "original": [
+     0,
+     false
+    ],
+    "fellBack": false,
+    "engine": [
+     0.3,
+     false
+    ]
+   },
+   "square | overlap by half": {
+    "original": [
+     83.7,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     25.7,
+     true
+    ]
+   },
+   "square | overlap almost fully": {
+    "original": [
+     138,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     49,
+     true
+    ]
+   },
+   "square | overlap by a sliver": {
+    "original": [
+     29,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     6.7,
+     true
+    ]
+   },
+   "square | boxes overlap, corner to corner": {
+    "original": [
+     19.7,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     12,
+     true
+    ]
+   },
+   "square | far apart": {
+    "original": [
+     0,
+     false
+    ],
+    "fellBack": false,
+    "engine": [
+     0,
+     false
+    ]
+   },
+   "ring and cross | overlap by half": {
+    "original": [
+     84.7,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     133.3,
+     true
+    ]
+   },
+   "ring and cross | overlap almost fully": {
+    "original": [
+     137.3,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     89.7,
+     true
+    ]
+   },
+   "ring and cross | overlap by a sliver": {
+    "original": [
+     31,
+     true
+    ],
+    "fellBack": false,
+    "engine": [
+     49.7,
+     true
+    ]
+   },
+   "ring and cross | boxes overlap, corner to corner": {
+    "original": [
+     22,
+     false
+    ],
+    "fellBack": false,
+    "engine": [
+     33.3,
+     false
+    ]
+   },
+   "ring and cross | far apart": {
+    "original": [
+     0,
+     false
+    ],
+    "fellBack": false,
+    "engine": [
+     0,
+     false
+    ]
+   }
+  }
+ }
+}

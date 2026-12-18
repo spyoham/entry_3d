@@ -1,0 +1,33 @@
+{
+ "when": "2026-12-18T16:23:16.115Z",
+ "config": "release",
+ "mode": "gpu",
+ "done": true,
+ "clones": 30,
+ "hits": 6135,
+ "effect": {
+  "blocks": {
+   "n": 179,
+   "median": 2.8,
+   "p90": 3
+  },
+  "draw": {
+   "n": 166,
+   "median": 0.1,
+   "p90": 0.2
+  }
+ },
+ "touching": {
+  "blocks": {
+   "n": 179,
+   "median": 4,
+   "p90": 4.9
+  },
+  "draw": {
+   "n": 164,
+   "median": 0.1,
+   "p90": 0.3
+  }
+ },
+ "errors": []
+}

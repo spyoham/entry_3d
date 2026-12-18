@@ -1,0 +1,63 @@
+{
+ "when": "2026-12-18T16:19:25.900Z",
+ "config": "release",
+ "mode": "gpu",
+ "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "done": true,
+ "us": {
+  "touching object (overlapping)": 96.2,
+  "touching wall (at the edge)": 67.75,
+  "change color effect": 80.5,
+  "change brightness effect": 80.5,
+  "change transparency effect": 3.25,
+  "stamp": 28
+ },
+ "drawMs": {
+  "empty": 0.1,
+  "stamps": 1.8,
+  "nEmpty": 86,
+  "nStamps": 86,
+  "stampsCount": 1500
+ },
+ "raw": {
+  "touching object (overlapping)|10|200": [
+   202.699999809266,
+   210.199999809266,
+   220.400000095367,
+   204.0999999046335,
+   192.400000095367
+  ],
+  "touching wall (at the edge)|10|200": [
+   143.899999618529,
+   138.199999809265,
+   139.300000190735,
+   142.299999713898,
+   135.5
+  ],
+  "change color effect|10|20": [
+   26.300000190734,
+   16.099999904633,
+   16.5,
+   16.099999904633,
+   16.400000095368
+  ],
+  "change brightness effect|10|20": [
+   18.699999809265,
+   16.900000095367,
+   16.599999904633,
+   16.39999961853,
+   16.099999904633
+  ],
+  "change transparency effect|10|200": [
+   7.199999809266,
+   6.800000190736,
+   6.5,
+   6.599999904633,
+   6.499999999999
+  ],
+  "stamp|1|1500": [
+   42
+  ]
+ },
+ "errors": []
+}

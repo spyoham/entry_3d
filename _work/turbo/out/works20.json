@@ -1,0 +1,103 @@
+{
+ "엔트리 레이트레이서 v1.3.1": {
+  "frames": 20,
+  "when": "2026-12-18T16:17:19.412Z",
+  "configs": {
+   "release": {
+    "ticks": 20,
+    "totalMs": 75169.5,
+    "medianMs": 3759.6,
+    "p90Ms": 3859.5,
+    "maxMs": 4154.8,
+    "over16": 20,
+    "digest": "8d59a0ef573c",
+    "state": "run",
+    "errors": [],
+    "pageErrors": [],
+    "stats": null,
+    "miss": [],
+    "dts": [
+     4154.8,
+     3643.7,
+     3759.6,
+     3660.1,
+     3759.9,
+     3680.6,
+     3774.7,
+     3649.1,
+     3738.7,
+     3671.7,
+     3757.9,
+     3659.9,
+     3810.8,
+     3612.1,
+     3808.9,
+     3797.3,
+     3859.5,
+     3801.1,
+     3858.3,
+     3710.8
+    ]
+   },
+   "dev-turbo": {
+    "ticks": 20,
+    "totalMs": 2819.4,
+    "medianMs": 128.8,
+    "p90Ms": 170.6,
+    "maxMs": 305.9,
+    "over16": 20,
+    "digest": "8d59a0ef573c",
+    "state": "run",
+    "errors": [],
+    "pageErrors": [],
+    "stats": {
+     "compiled": 25,
+     "rejected": 1,
+     "steps": 49185
+    },
+    "miss": [
+     "async block at loop end"
+    ],
+    "dts": [
+     305.9,
+     170.6,
+     147,
+     136,
+     142.4,
+     135.8,
+     142.6,
+     129.4,
+     145.4,
+     125.3,
+     128.8,
+     123.5,
+     126.1,
+     120.6,
+     127,
+     118,
+     124.6,
+     123.7,
+     125.1,
+     121.6
+    ]
+   }
+  },
+  "info": {
+   "objects": 3,
+   "blocks": 87,
+   "functions": 24
+  },
+  "cover": {
+   "scripts": 27,
+   "compiled": 26,
+   "reasons": {
+    "async block at loop end": 1
+   },
+   "ms": 34.09999990463257,
+   "chars": 4833356
+  },
+  "same": true,
+  "diffs": [],
+  "values": 130786
+ }
+}
