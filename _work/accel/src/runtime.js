@@ -296,7 +296,7 @@ export class Vm {
         this.cloud = new CloudVars(this);
         this.O = makeOps(this);
 
-        const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote });
+        const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly });
         this.source = compiled.source;
         this.unknown = compiled.unknown;
         this.hats = [];

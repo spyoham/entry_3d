@@ -36,6 +36,11 @@ const gens = [
     () => sign() * (ri(1000) + 0.5) / 10 ** ri(22),             // ties at the 20th decimal
     () => { U[0] = ri(2 ** 32); U[1] = ri(2 ** 32); const x = F[0]; return x - x === 0 ? x : 1.5; }, // any bits
     () => [0, 0, 1, -1, 0.1, 0.2, 0.3, 0.5, 1e21, 1e-7, 123456789.123456789, Infinity, -Infinity, NaN, 5e-324, 1.7976931348623157e308][ri(16)],
+    () => sign() * Math.floor(rnd() * 2 ** 53) * 2 ** ri(60),   // integers far past 2^53
+    () => sign() * (1 + ri(99999)) * 10 ** ri(30),              // 1e18, 16384e18: the "endless" values of fixed-point works
+    () => sign() * rnd() * 10 ** (ri(560) - 280),               // every size the fast path takes
+    () => sign() * rnd() * 10 ** -(20 + ri(60)),                // tiny: squares of rounding noise
+    () => sign() * (ri(2 ** 31) + ri(2) * ri(2 ** 22) * 2 ** 31), // integers for the quotient shortcut
 ];
 const pick = () => gens[ri(gens.length)]();
 const ref = {
@@ -53,6 +58,10 @@ for (let i = 0; i < N; i++) {
     let a = pick(), b = pick();
     if (i % 5 === 0) a = prev;                                  // chains of results
     if (i % 7 === 0) b = a * (1 + (ri(5) - 2) * 2 ** -52);      // near cancellation
+    else if (i % 11 === 0) b = a * (1 + (ri(4001) - 2000) * 2 ** -52); // a few more digits left over
+    else if (i % 13 === 0) b = a + sign() * ri(1000) / 10 ** ri(18);   // a short decimal apart
+    else if (i % 17 === 0) { b = sign() * (1 + ri(2 ** 26)); a = sign() * Math.floor(b * b * (1e-4 + rnd() * 6e-4)); } // quotients around the shortcut's limit
+    if (i % 19 === 0) a = -a;
     for (const op of ['add', 'sub', 'mul', 'div']) {
         const na = norm(a), nb = norm(b);
         const want = ref[op](na, nb);

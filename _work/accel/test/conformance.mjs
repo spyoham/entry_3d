@@ -181,7 +181,13 @@ dynamic('dyn-int-logic', INTS, LOGIC);
 dynamic('dyn-mixed-unary', MIXED, UNARY, { booleans: true, single: true, per: 3 });
 dynamic('dyn-float-unary', FLOATS, UNARY, { single: true, per: 3 });
 dynamic('dyn-int-unary', INTS, UNARY, { single: true, per: 3 });
-dynamic('dyn-factorial', [0, 1, 2, 3, 5, 10, 12, 13, 20, 21, 22, 25, 100, 170, 171, '3', '10'], [['factorial', (x, y, put) => [put(b.math(x(), 'factorial'))]]], { single: true });
+// One operand a constant: the compiled code settles some of these itself, without the arithmetic
+// kernels (times 0, 1 or a power of two, 0 - x, an integer divided by an integer).
+const CONSTS = [0, 1, -1, 2, -2, 4, 1024, 65536, 0.5, -0.25, 1099511627776, 1152921504606846976, 8.673617379884035e-19, 3, 7, 49, 50, 51, 300, 7919, 2147483647];
+dynamic('dyn-const', [...FLOATS, ...INTS, 2.2250738585072014e-308, 1e-310, 3e-308, -0.1, 400, 859000, 1000003, -1e-7, 6.02e23],
+    CONSTS.map((k) => [`with ${k}:`, (x, y, put) => [put(b.mul(x(), k)), put(b.mul(k, x())), put(b.div(x(), k)), put(b.div(k, x())), put(b.sub(k, x())),
+        put(b.sub(x(), k)), put(b.add(x(), k))], 7]), { single: true, per: 3 });
+dynamic('dyn-factorial',[0, 1, 2, 3, 5, 10, 12, 13, 20, 21, 22, 25, 100, 170, 171, '3', '10'], [['factorial', (x, y, put) => [put(b.math(x(), 'factorial'))]]], { single: true });
 
 /* Random numbers of every size, the way a simulation makes them. */
 function randomValues(count, seed) {

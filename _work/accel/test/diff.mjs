@@ -1,6 +1,7 @@
 // Differential run: the accelerator against a reference runtime (tessvm 0.4.19), frame by frame.
-//   node test/diff.mjs [files.ent ...] [--frames 300] [--every 1] [--mode entry] [--ref <extension dir>] [--tol 1e-9] [--entry]
+//   node test/diff.mjs [files.ent ...] [--frames 300] [--every 1] [--mode entry] [--ref <extension dir>] [--tol 1e-9] [--entry] [--src <dir>]
 // The accelerator runs with its tessvm setting on (--entry: off, to see what the setting is for).
+// --src: another copy of src/ to run in its place (an older one, to time it the same way).
 // Both run headless with the same seeded Math.random and a clock that counts frames. After every
 // frame the variables, the lists and the state of each object are compared; the first frame that
 // differs is reported with what differs.
@@ -8,17 +9,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import { loadProject, seeded } from './harness.mjs';
-import { Vm } from '../src/runtime.js';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const { Vm } = await import(url.pathToFileURL(path.join(path.resolve(opt('src', path.join(HERE, '../src'))), 'runtime.js')).href);
 const flag = (k) => args.includes('--' + k);
 const frames = Number(opt('frames', 300));
 const every = Number(opt('every', 1));
 const mode = opt('mode', 'entry');
 const refDir = path.resolve(opt('ref', path.join(HERE, '../../tessvm/rel/0.4.19')));
-const valueOpts = new Set(['frames', 'every', 'mode', 'ref', 'tol']);
+const valueOpts = new Set(['frames', 'every', 'mode', 'ref', 'tol', 'src']);
 const files = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && valueOpts.has(args[i - 1].slice(2))));
 const tol = Number(opt('tol', 0));
 const { load } = await import(url.pathToFileURL(path.join(HERE, '../../tessvm/nrun.mjs')).href);

@@ -1,5 +1,8 @@
-// Runs a work twice in mode 'entry': on the fast kernels and on bignumber.js itself, and compares
-// every variable, list and object after each frame.  node test/selfcheck.mjs files... [--frames 120]
+// Runs a work twice in mode 'entry': as the accelerator runs it (the shortcuts of the compiled code
+// and the fast kernels), and with every sum, product and quotient done by bignumber.js itself, and
+// compares every variable, list and object after each frame.
+//   node test/selfcheck.mjs files... [--frames 120] [--tessvm | --entry]
+// --tessvm, --entry: with tessvm's ways for every work, or for none (otherwise as the player decides).
 import path from 'node:path';
 import { loadProject, seeded, snapshot } from './harness.mjs';
 import { makeOracle } from './oracle.mjs';
@@ -9,12 +12,13 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const frames = Number(opt('frames', 120));
 const files = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1] === '--frames'));
+const tessvm = args.includes('--tessvm') ? true : args.includes('--entry') ? false : 'auto';
 const oracle = makeOracle();
 let bad = 0;
 for (const file of files) {
     const project = await loadProject(file);
-    const fast = new Vm(project, { clock: 'frame', random: seeded(3) });
-    const slow = new Vm(project, { clock: 'frame', random: seeded(3), X: oracle });
+    const fast = new Vm(project, { clock: 'frame', random: seeded(3), tessvm });
+    const slow = new Vm(project, { clock: 'frame', random: seeded(3), tessvm, X: oracle, kernelsOnly: true });
     fast.start();
     slow.start();
     let report = null;

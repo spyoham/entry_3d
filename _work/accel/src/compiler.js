@@ -74,6 +74,19 @@ function dividesPowerOfTen(k) {
     while (x % 5 === 0) { x /= 5; fives++; }
     return x === 1 && twos <= 20 && fives <= 20;
 }
+/**
+ * 2^i or -2^i (i not 0) that JavaScript writes out in full: Entry calculates with the decimal a
+ * number is written as, and that is the number itself up to 2^53 or so and down to 2^-22 or so
+ * (2^60 is written 1152921504606847000, which is another number).
+ */
+function powerOfTwo(k) {
+    if (typeof k !== 'number' || !Number.isFinite(k) || k === 0) return false;
+    const m = Math.abs(k);
+    const e = Math.log2(m);
+    if (!Number.isInteger(e) || e === 0 || 2 ** e !== m) return false;
+    const digits = (text) => text.replace(/e.*$/, '').replace('.', '').replace(/^0+/, '').replace(/0+$/, '');
+    return digits(String(m)) === digits(m.toPrecision(100));
+}
 const ident = (s) => String(s).replace(/[^A-Za-z0-9_]/g, (ch) => '$' + ch.charCodeAt(0).toString(36));
 
 export function parseScript(script) {
@@ -139,6 +152,10 @@ export class Compiler {
         this.exact = (opts.mode ?? 'entry') !== 'js';
         this.tess = opts.tessvm === true; // the few things tessvm does differently from Entry
         this.promote = opts.promote !== false; // global variables in locals for the time of a loop
+        // For the tests: every sum, product and quotient through the kernels, none worked out in
+        // the compiled code itself. With bignumber.js as the kernels (test/oracle.mjs) such a run is
+        // what the shortcuts of the compiled code are checked against.
+        this.kernelsOnly = this.exact && opts.kernelsOnly === true;
         // variables somebody outside the work reads or writes stay where they are
         this.keptOut = new Set();
         model.globals.forEach((v, i) => {
@@ -864,10 +881,11 @@ export class Compiler {
                 const value = this.coerce(v, this.typeOf(ls.id));
                 if (this.live(ls)) return this.rtList(ls, 'PutAt', `${at.c}, ${value}`, cx, ind);
                 if (isNum(at.t) && at.k === undefined) {
+                    // the value is worked out once (it stands in both branches) and before the index is looked at
                     const i = this.atom(at.c, cx, v.imp);
-                    const w = v.imp ? this.atom(value, cx, false) : value;
-                    const pre = [i.pre, v.imp ? w.pre : ''].filter(Boolean).join(', ');
-                    return line(`${pre ? pre + ', ' : ''}(${i.c} | 0) === ${i.c} && ${i.c} > 0 && ${i.c} <= ${ls.c}.length ? ${ls.c}[${i.c} - 1] = ${v.imp ? w.c : value} : ${this.hp('lset')}(${ls.c}, ${i.c}, ${v.imp ? w.c : value});`);
+                    const w = this.atom(value, cx, false);
+                    const pre = [i.pre, w.pre].filter(Boolean).join(', ');
+                    return line(`${pre ? pre + ', ' : ''}(${i.c} | 0) === ${i.c} && ${i.c} > 0 && ${i.c} <= ${ls.c}.length ? ${ls.c}[${i.c} - 1] = ${w.c} : ${this.hp('lset')}(${ls.c}, ${i.c}, ${w.c});`);
                 }
                 return line(`${this.hp('lset')}(${ls.c}, ${at.c}, ${value});`);
             }
@@ -1202,7 +1220,10 @@ export class Compiler {
             const checkV = isI32(v.k) ? '' : ` && (${a.c} | 0) === ${a.c}`;
             // "| 0" in the sum tells V8 what the test just found out: both are 32-bit integers
             const quick = `(${ref.c} | 0) + ${isI32(v.k) ? a.c : `(${a.c} | 0)`}`;
-            if (bothInt) {
+            if (this.kernelsOnly) {
+                this.widen(id, bothInt ? I : numeric ? N | S : ANY);
+                code = bothInt ? `${ref.c} = (${pre}S[0] = ${ref.c}, S[1] = ${a.c}, addS(), S[2]);` : `${ref.c} = (${pre}${this.hp('chgA')}(${ref.c}, ${a.c}));`;
+            } else if (bothInt) {
                 // integer + integer: Entry's toFixed(0) text is the number itself
                 this.widen(id, I);
                 code = `${ref.c} = (${pre}(${ref.c} | 0) === ${ref.c}${checkV} ? ${quick} : (S[0] = ${ref.c}, S[1] = ${a.c}, addS(), S[2]));`;
@@ -1519,8 +1540,19 @@ export class Compiler {
                     const numbers = [];
                     if (!an) numbers.push(`typeof ${A.c} === 'number'`);
                     if (!bn) numbers.push(`typeof ${Bm.c} === 'number'`);
-                    const sum = `((${A.c} | 0) === ${A.c} && (${Bm.c} | 0) === ${Bm.c} ? (${A.c} | 0) + (${Bm.c} | 0) : (S[0] = ${A.c}, S[1] = ${Bm.c}, addS(), S[2]))`;
+                    const viaKernel = `(S[0] = ${A.c}, S[1] = ${Bm.c}, addS(), S[2])`;
+                    const sum = this.kernelsOnly ? viaKernel : `((${A.c} | 0) === ${A.c} && (${Bm.c} | 0) === ${Bm.c} ? (${A.c} | 0) + (${Bm.c} | 0) : ${viaKernel})`;
                     return { c: `(${pre ? pre + ', ' : ''}${numbers.join(' && ')} ? ${sum} : ${this.hp('plusA')}(${A.c}, ${Bm.c}))`, t, imp };
+                }
+                if (!this.exact && t !== S && (a.t === 0 || (a.t & N)) && (b.t === 0 || (b.t & N))) {
+                    // the same in mode 'js': two numbers are added here, anything else by the helper
+                    const A = this.atom(a.c, cx, b.imp);
+                    const Bm = this.atom(b.c, cx, false);
+                    const pre = [A.pre, Bm.pre].filter(Boolean).join(', ');
+                    const numbers = [];
+                    if (!an) numbers.push(`typeof ${A.c} === 'number'`);
+                    if (!bn) numbers.push(`typeof ${Bm.c} === 'number'`);
+                    return { c: `(${pre ? pre + ', ' : ''}${numbers.join(' && ')} ? ${A.c} + ${Bm.c} : ${this.hp('plusB')}(${A.c}, ${Bm.c}))`, t, imp };
                 }
                 return { c: `${this.hp(this.exact ? 'plusA' : 'plusB')}(${a.c}, ${b.c})`, t, imp };
             }
@@ -1540,19 +1572,50 @@ export class Compiler {
         const A = this.atom(x, cx, b.imp);
         const Bm = this.atom(y, cx, false);
         const pre = [A.pre, Bm.pre].filter(Boolean).join(', ');
+        const wrap = (c) => ({ c: `(${pre ? pre + ', ' : ''}${c})`, t, imp });
+        const kernel = { '+': 'addS', '-': 'subS', '*': 'mulS', '/': 'divS' }[sym];
+        const slow = `(S[0] = ${A.c}, S[1] = ${Bm.c}, ${kernel}(), S[2])`;
+        if (this.kernelsOnly) return wrap(slow);
+        // What a constant operand settles without the kernels, whatever the other one is. Entry
+        // reads an operand as parseFloat(v) || 0, hence "|| 0": NaN and -0 count as 0.
+        if (sym === '-' && ak === 0 && bk === undefined) return wrap(`0 - (${Bm.c} || 0)`); // 0 - x is -x, digit for digit
+        if (sym === '*' && (ak === undefined) !== (bk === undefined)) {
+            const k = ak === undefined ? bk : ak;
+            const V = ak === undefined ? A.c : Bm.c;
+            // times 0, 1 or -1 changes no digit
+            if (k === 0 || k === 1 || k === -1) return wrap(`(${V} || 0) * ${numLit(k)}`);
+            if (powerOfTwo(k)) {
+                // Times 2^i: the decimal Entry multiplies lies within half a gap of the number, and
+                // the gaps of the product are those of the number times 2^i, so the product of the
+                // decimal rounds to the product of the numbers. Not below the normal numbers, where
+                // the gaps stop shrinking (the limit); 0 has the kernel's sign for it.
+                const r = this.tmp(cx);
+                const native = `(${r} = ${V} * ${numLit(k)}, Math.abs(${r}) >= ${numLit(2 ** -1022 * Math.max(1, Math.abs(k)))}) ? ${r} : `;
+                if (isI32(k)) return wrap(`(${V} | 0) === ${V} ? (${V} | 0) * ${numLit(k)} : ${native}${slow}`);
+                return wrap(`${native}${V} === 0 ? ${k < 0 ? '-0' : '0'} : ${slow}`);
+            }
+        }
+        // a constant that is no 32-bit integer: the quick path would never run
+        if ((ak !== undefined && !isI32(ak)) || (bk !== undefined && !isI32(bk))) return wrap(slow);
         const checks = [];
         if (!isI32(ak)) checks.push(`(${A.c} | 0) === ${A.c}`);
         if (!isI32(bk)) checks.push(`(${Bm.c} | 0) === ${Bm.c}`);
-        const kernel = { '+': 'addS', '-': 'subS', '*': 'mulS', '/': 'divS' }[sym];
-        const slow = `(S[0] = ${A.c}, S[1] = ${Bm.c}, ${kernel}(), S[2])`;
         let fast;
         if (sym === '/') {
-            if (bk !== undefined && dividesPowerOfTen(bk)) fast = `${A.c} / ${Bm.c}`;
+            if (bk === 0) return wrap(slow);
+            if (bk === undefined) checks.push(`${Bm.c} !== 0`);
+            // "| 0" makes a -0 the 0 Entry reads it as
+            const quotient = `${isI32(ak) ? A.c : `(${A.c} | 0)`} / ${isI32(bk) ? Bm.c : `(${Bm.c} | 0)`}`;
+            // The quotient of two integers is Entry's (rounded at the 20th decimal) when it is whole
+            // or more than 4e-4 * |b|: that far from 0 no quotient of integers lies near enough to
+            // the middle between two doubles for the rounding to carry it across (the shortcut of
+            // entryjs PR 3160). A quotient that is not whole is at least 1 / |b|, so with |b| < 50
+            // there is nothing to test; nor with a divisor that divides a power of ten.
+            if (bk !== undefined && (dividesPowerOfTen(bk) || Math.abs(bk) < 50)) fast = quotient;
             else {
                 const q = this.tmp(cx);
-                if (bk === undefined) checks.push(`${Bm.c} !== 0`);
-                else if (bk === 0) return { c: `(${pre ? pre + ', ' : ''}${slow})`, t, imp };
-                checks.push(`((${q} = ${A.c} / ${Bm.c}) | 0) === ${q}`);
+                const limit = bk !== undefined ? numLit(4e-4 * Math.abs(bk)) : `4e-4 * Math.abs(${Bm.c})`;
+                checks.push(`(((${q} = ${quotient}) | 0) === ${q} || Math.abs(${q}) > ${limit})`);
                 fast = q;
             }
         } else {
