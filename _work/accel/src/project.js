@@ -131,6 +131,7 @@ export function loadModel(project, opts = {}) {
         name: String(t.name ?? ''),
         fields: (t.fields ?? []).map(String),
         rows: (t.data ?? []).map((row) => (Array.isArray(row) ? row.slice() : (row?.value ?? []).slice())),
+        charts: Array.isArray(t.chart) ? t.chart : [], // what the "open chart" block shows
     }));
 
     return {

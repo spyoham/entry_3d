@@ -1,7 +1,8 @@
 // The extension on the real site: loads 엔트리 가속기/ into Chromium, opens a public work of
 // playentry.org (no login, nothing is saved or sent besides what the site's own page asks for) and
 // checks that the work's player was replaced and runs.
-//   node test/ext.mjs [--id <work id>] [--seconds 4] [--mode js] [--cloud]
+//   node test/ext.mjs [--id <work id>] [--seconds 4] [--mode js] [--cloud] [--ext <folder>]
+// --ext: another folder with the extension (the store's zip, unpacked) in place of 엔트리 가속기/.
 // --cloud: the work has real-time variables; checks what the accelerator does about them for a
 // viewer who is not signed in (Entry's server turns such a viewer away, so the work runs alone).
 // The request that stores a work's shared variables when it stops is never let through: it is
@@ -18,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
-const EXT = path.resolve(here, '../../../엔트리 가속기');
+const EXT = process.argv.includes('--ext') ? path.resolve(process.argv[process.argv.indexOf('--ext') + 1]) : path.resolve(here, '../../../엔트리 가속기');
 const require = createRequire(path.join(here, '../../../entry-vibe-coding/package.json'));
 const { chromium } = require('playwright');
 const shots = path.join(here, 'shots');

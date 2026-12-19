@@ -14,6 +14,7 @@
 import { Vm } from './runtime.js';
 import { Renderer, STAGE_W, STAGE_H } from './render.js';
 import { Overlay, OVERLAY_CSS } from './ui.js';
+import { TableWindow, TABLE_CSS } from './tablewin.js';
 import { loadAssets } from './assets.js';
 import { AudioOut } from './audio.js';
 import { Extras } from './extras.js';
@@ -64,7 +65,7 @@ export const PLAYER_CSS = `
 .ea-toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%; background: rgba(20, 24, 34, 0.86); color: #fff;
   padding: 6px 12px; border-radius: 14px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
 .ea-toast.ea-show { opacity: 1; }
-` + OVERLAY_CSS;
+` + OVERLAY_CSS + TABLE_CSS;
 
 /** Entry's key numbers, from KeyboardEvent.code (Entry.Utils.inputToKeycode). */
 const KEY_CODES = {
@@ -177,6 +178,20 @@ export function sharedVariables(project, vm) {
         out.push(entry);
     }
     return out.concat(listsOut);
+}
+
+/**
+ * What the expansion blocks (weather, festivals, …) ask Entry's server, the way Entry's own player
+ * asks: the same path and query. On the site that is a request to the page's own server; from a
+ * page elsewhere (a work file opened in the extension) the server's answer is not let through,
+ * and the blocks give what they give in Entry when the server is silent.
+ */
+async function askEntry(path, query) {
+    const base = /(^|\.)playentry\.org$/.test(location.hostname) ? '' : 'https://playentry.org';
+    const search = query ? `?${encodeURI(Object.keys(query).map((k) => `${k}=${query[k]}`).join('&'))}` : '';
+    const answer = await fetch(base + path + search, { method: 'GET', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } });
+    if (answer.status >= 400) throw new Error(`${path}: ${answer.status}`);
+    return answer.json();
 }
 
 export class Player {
@@ -346,6 +361,8 @@ export class Player {
         this.extras?.dispose();
         this.overlay = null;
         this.extras = null;
+        this.tableWindow?.hide();
+        this.tableWindow = null;
         this.vm = null;
         this.bridge = null;
         this.unexpose();
@@ -391,6 +408,7 @@ export class Player {
         this.stage.appendChild(this.cover); // the cover and the notice stay on top of the boxes
         this.stage.appendChild(this.toastNode);
         this.extras = new Extras(vm, this.stage, (text) => this.toast(text));
+        this.tableWindow = new TableWindow(this.stage, this.cover, () => vm.now());
         this.layout();
         this.draw();
         const notes = [];
@@ -416,6 +434,7 @@ export class Player {
             measureText: measureTextBox,
             showAsk: () => this.overlay?.showAsk(),
             hideAsk: () => this.overlay?.hideAsk(),
+            showTable: (table, seconds, chart) => this.tableWindow?.show(table, seconds, chart),
             playSound: (sound, opts) => this.audio.playSound(sound, opts),
             stopSounds: (filter) => this.audio.stopSounds(filter),
             playBgm: (sound) => this.audio.playBgm(sound),
@@ -425,13 +444,14 @@ export class Player {
             reset: () => { this.audio.reset(); this.bridge?.afterReset(); },
             beforeStop: () => this.bridge?.beforeStop(),
             started: () => { this.extras?.started(); this.sync(); },
-            stopped: () => { this.extras?.stopped(); this.sync(); this.saveShared(); },
+            stopped: () => { this.extras?.stopped(); this.tableWindow?.hide(); this.sync(); this.saveShared(); },
             cloudChanged: () => { this.dirty = true; },
             error: (message, where) => this.setMessage(`오류로 멈춤: ${message}${where ? ` (${where})` : ''}`, true),
             userId: user.id !== undefined ? () => user.id : undefined,
             nickname: user.nickname !== undefined ? () => user.nickname : undefined,
             deviceType: () => (matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop'),
             touchSupported: () => navigator.maxTouchPoints > 0,
+            fetchJson: askEntry,
             ...(this.opts.host ?? {}),
         };
     }
@@ -643,6 +663,7 @@ export class Player {
         const ratio = Math.min(win.devicePixelRatio || 1, 4096 / rect.width);
         this.renderer?.resize(rect.width * ratio, (rect.width * ratio * STAGE_H) / STAGE_W);
         this.overlay?.setScale(rect.width / STAGE_W);
+        this.tableWindow?.resize();
         this.dirty = true;
     }
 
@@ -730,6 +751,7 @@ export class Player {
         if (!this.vm || !this.renderer) return;
         this.renderer.draw();
         this.overlay?.update();
+        this.tableWindow?.update();
     }
 
     dispose() {
@@ -743,6 +765,7 @@ export class Player {
         this.unexpose();
         this.overlay?.dispose();
         this.extras?.dispose();
+        this.tableWindow?.hide();
         this.audio.reset();
         for (const fn of this.disposers) fn();
         this.disposers = [];

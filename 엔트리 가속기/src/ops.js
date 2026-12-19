@@ -6,6 +6,11 @@ import { STOP, Entity, PenLayer, MAX_CLONES } from './runtime.js';
 import { hex2rgb, isNumber, madeValue } from './helpers.js';
 import * as C from './collide.js';
 import { makeTableOps } from './table.js';
+import { makeExpansion } from './expansion.js';
+import { HATS } from './compiler.js';
+
+/** What Entry's block counter leaves out: the plain values. */
+const UNCOUNTED = new Set(['number', 'angle', 'True', 'False', 'text', 'ai_True', 'boolean_shell']);
 
 const FLOAT_RE = /\d+\.{1}\d+$/;
 
@@ -168,7 +173,7 @@ export function makeOps(vm) {
         c.scaleOriginX = src.scaleOriginX; c.scaleOriginY = src.scaleOriginY;
         c.rotation = src.rotation; c.direction = src.direction;
         c.width = src.width; c.height = src.height; c.visible = src.visible; c.flip = src.flip;
-        c.picture = src.picture; c.hsv = src.hsv; c.brightness = src.brightness; c.alpha = src.alpha;
+        c.picture = src.picture; c.hsv = src.hsv; c.hue = src.hue; c.brightness = src.brightness; c.alpha = src.alpha;
         c.text = src.text; c.colour = src.colour; c.bgColor = src.bgColor; c.fontSize = src.fontSize;
         c.fontFamily = src.fontFamily; c.fontBold = src.fontBold; c.fontItalic = src.fontItalic;
         c.underLine = src.underLine; c.strike = src.strike; c.textAlign = src.textAlign; c.lineBreak = src.lineBreak;
@@ -391,6 +396,23 @@ export function makeOps(vm) {
         while (n !== 0) { e.setDirection(e.direction + d); n--; yield; }
     };
     O.setRotation = (e, v) => e.setRotation(v);
+    /* blocks of older Entry versions */
+    O.oldTrueOrFalse = () => { throw new TypeError("Cannot read properties of undefined (reading '0')"); };
+    O.seeDirectionOld = (e, id) => {
+        const p = vm.targetById.get(id)?.entity;
+        if (!p) throw new TypeError("Cannot read properties of undefined (reading 'getX')"); // Entry stops the work too
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        e.setRotation((Math.atan(dy / dx) / Math.PI) * 180 + (dx >= 0 ? 90 : 270));
+    };
+    O.seeAngleDirectionOld = (e, v) => { e.setRotation(e.rotation + v - (e.direction + e.rotation)); };
+    // "turn by … in … seconds" of older Entry versions, which takes the angle for the seconds as
+    // well: so many degrees in as many seconds (and for ever when the angle is negative).
+    O.rotateByAngleTimeOld = function* (e, seconds, angle) {
+        let n = Math.floor(seconds * fps());
+        const d = angle / n;
+        while (n !== 0) { e.setRotation(e.rotation + d); n--; yield; }
+    };
     O.setDirection = (e, v) => e.setDirection(v);
     O.seeAngleObject = (e, id) => {
         if (e.target.id === id) return;
@@ -481,8 +503,17 @@ export function makeOps(vm) {
     O.resetEffects = (e) => {
         if (e.type !== 'sprite') return;
         e.hsv = 0;
+        e.hue = 0;
         e.brightness = 0;
         e.alpha = 1;
+    };
+    // The effect block of older Entry versions. Its colour is a turn of the hue in degrees (the
+    // newer block's is another filter), and "opacity" is how opaque the object is.
+    O.addEffectOld = (e, effect, v) => {
+        if (effect === 'color') e.hue = v + e.hue;
+        else if (effect === 'brightness') e.brightness = v + e.brightness;
+        else if (effect === 'opacity') e.alpha += v / 100;
+        applyEffect(e);
     };
     O.getSize = (e) => e.getSize();
     O.setSize = (e, v) => e.setSize(v);
@@ -580,6 +611,24 @@ export function makeOps(vm) {
         if (!s) { yield; return; }
         host.playSound?.(s, { owner: e, start: 0, duration: seconds > 0 ? seconds : 0 });
         yield* durationMs(seconds > 0 ? seconds * 1000 : Math.floor((s.duration * 1000) / vm.speed))();
+    };
+    // The sound blocks of older Entry versions. seconds: null for the whole sound. A time that is
+    // not above 0 stops the sound as soon as it starts; "play and wait" with no such sound waits
+    // for ever, as in Entry.
+    O.playSoundOld = (e, id, seconds) => {
+        const s = soundOf(e, id);
+        if (s && seconds > 0) host.playSound?.(s, { owner: e, start: 0, duration: seconds });
+    };
+    O.playSoundWaitOld = function* (e, id, seconds) {
+        const s = soundOf(e, id);
+        if (!s) { for (;;) yield; }
+        if (seconds === null) {
+            host.playSound?.(s, { owner: e, start: 0, duration: 0 });
+            yield* durationMs(Math.floor((s.duration * 1000) / vm.speed))();
+        } else {
+            if (seconds > 0) host.playSound?.(s, { owner: e, start: 0, duration: seconds });
+            yield* durationMs(seconds > 0 ? seconds * 1000 : 0)();
+        }
     };
     O.playSoundRangeWait = function* (e, id, a, b) {
         const s = soundOf(e, id);
@@ -750,6 +799,9 @@ export function makeOps(vm) {
         p.opacity = clamp(p.opacity + v, 0, 100);
         refill(e, p);
     };
+    // the old opacity blocks: the pen only, and the number is how opaque
+    O.changeOldOpacity = (e, v) => { const b = needBrush(e); b.opacity = clamp(b.opacity + v, 0, 100); restyle(e, b); };
+    O.setOldOpacity = (e, v) => { const b = needBrush(e); b.opacity = clamp(v, 0, 100); restyle(e, b); };
     O.setPenOpacity = (e, v) => {
         const b = needBrush(e);
         const opacity = clamp(v, 0, 100);
@@ -777,7 +829,7 @@ export function makeOps(vm) {
         const s = {
             kind: 'stamp', owner: e, type: e.type, target: e.target, visible: true, removed: false,
             x: e.x, y: e.y, regX: e.regX, regY: e.regY, scaleX: e.scaleX, scaleY: e.scaleY, rotation: e.rotation,
-            width: e.width, height: e.height, picture: e.picture, hsv: e.hsv, brightness: e.brightness, alpha: e.alpha,
+            width: e.width, height: e.height, picture: e.picture, hsv: e.hsv, hue: e.hue, brightness: e.brightness, alpha: e.alpha,
             text: e.text, colour: e.colour, bgColor: e.bgColor, fontSize: e.fontSize, fontFamily: e.fontFamily,
             fontBold: e.fontBold, fontItalic: e.fontItalic, underLine: e.underLine, strike: e.strike,
             textAlign: e.textAlign, lineBreak: e.lineBreak, textVersion: e.textVersion,
@@ -895,6 +947,61 @@ export function makeOps(vm) {
         return value;
     };
     O.translate = function* (from, text, to) { return yield* awaited(host.translate?.(from, text, to), text); };
+
+    /* ---------------------------------------------------------- expansion blocks --- */
+
+    const expansion = makeExpansion(vm);
+    vm.expansion = expansion;
+    /** The value of an expansion block: the thread waits for the server's answer (a frame at least). */
+    /**
+     * A value that is a promise in Entry. The thread waits outside the frames; when the value has
+     * come the runtime wakes it at once (Entry does what is left of the block then), and when it
+     * fails the work stops at once. fn: inside a function, which then goes on out of the frames.
+     */
+    const promised = function* (promise, fn) {
+        const job = { done: false, raf: false, fn, late: vm.raf, value: undefined };
+        const thread = vm.current;
+        const run = vm.runs;
+        promise.then((v) => { job.value = v; job.done = true; vm.wake(thread, job, run); }, (err) => { vm.failLater(err, thread, run); });
+        yield job;
+        return job.value;
+    };
+    O.expansion = function* (fn, type, ...args) { return yield* promised(expansion.run[type](...args), fn); };
+    O.expansionNow = (type, ...args) => expansion.run[type](...args);
+
+    /* --------------------------------------------------------------- block count --- */
+
+    let counts = null;
+    const countBlocks = () => {
+        const one = (block) => {
+            if (block === null || typeof block !== 'object' || typeof block.type !== 'string' || UNCOUNTED.has(block.type)) return 0;
+            let n = 1;
+            for (const q of block.params ?? []) n += one(q);
+            for (const inner of block.statements ?? []) for (const b of inner ?? []) n += one(b);
+            return n;
+        };
+        // only the stacks that start with an event block count
+        const of = (t) => t.scripts.reduce((sum, stack) => sum + (stack[0] && HATS[stack[0].type] ? stack.reduce((s, b) => s + one(b), 0) : 0), 0);
+        const byTarget = new Map(vm.model.targets.map((t) => [t.id, of(t)]));
+        const byScene = new Map();
+        for (const t of vm.model.targets) byScene.set(t.sceneId, (byScene.get(t.sceneId) ?? 0) + byTarget.get(t.id));
+        let all = 0;
+        for (const n of byTarget.values()) all += n;
+        return { byTarget, byScene, all };
+    };
+    const blockCount = (e, which) => {
+        if (!which) return 0;
+        counts ??= countBlocks();
+        const key = String(which);
+        if (key.startsWith('scene-')) return counts.byScene.get(key.slice(6)) ?? 0;
+        if (key === 'all') return counts.all;
+        if (key === 'self') return counts.byTarget.get(e.target.id) ?? 0;
+        // an object that is not there: Entry then counts them all
+        if (key.startsWith('object-')) return counts.byTarget.get(key.slice(7)) ?? counts.all;
+        return 0;
+    };
+    /** "blocks of …": Entry counts once and keeps the answer, and answers with a promise. */
+    O.blockCount = function* (fn, e, which) { return yield* promised(Promise.resolve(blockCount(e, which)), fn); };
     O.detectLanguage = function* (text) { return yield* awaited(host.detectLanguage?.(text), 'ko'); };
 
     Object.assign(O, makeTableOps(vm));

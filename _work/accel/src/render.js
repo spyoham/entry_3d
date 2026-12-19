@@ -136,6 +136,34 @@ void main() { o = v_color; }`;
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
+/**
+ * The colour effect of the effect block of older Entry versions: a turn of the hue by so many
+ * degrees (createjs' ColorMatrix.adjustHue, which Entry draws it with; no further than half a turn).
+ */
+function hueMatrix(hue, out) {
+    const turned = ((hue % 360) + 360) % 360;
+    const r = (Math.min(180, Math.max(-180, turned)) / 180) * Math.PI;
+    const cos = Math.cos(r);
+    const sin = Math.sin(r);
+    const R = 0.213;
+    const G = 0.715;
+    const B = 0.072;
+    // column-major mat3; rows are createjs' matrix rows
+    out[0] = R + cos * (1 - R) + sin * -R; out[3] = G + cos * -G + sin * -G; out[6] = B + cos * -B + sin * (1 - B);
+    out[1] = R + cos * -R + sin * 0.143; out[4] = G + cos * (1 - G) + sin * 0.14; out[7] = B + cos * -B + sin * -0.283;
+    out[2] = R + cos * -R + sin * -(1 - R); out[5] = G + cos * -G + sin * G; out[8] = B + cos * (1 - B) + sin * B;
+    return out;
+}
+/** a × b of two column-major mat3 (b is applied to the colour first). */
+function times(a, b, out) {
+    for (let col = 0; col < 3; col++) {
+        for (let row = 0; row < 3; row++) {
+            out[col * 3 + row] = a[row] * b[col * 3] + a[3 + row] * b[col * 3 + 1] + a[6 + row] * b[col * 3 + 2];
+        }
+    }
+    return out;
+}
+
 /** Entry's colour effect: a rotation in one of three colour planes, by thirds of the range. */
 function colorMatrix(hsv, out) {
     const r = (hsv * 3.6 * 3 * Math.PI) / 180;
@@ -193,6 +221,8 @@ export class Renderer {
         this.texts = new Map(); // entity or stamp -> text texture
         this.pictures = new Set(); // pictures that hold a texture
         this.matrix = new Float32Array(9);
+        this.matrixHue = new Float32Array(9);
+        this.matrixBoth = new Float32Array(9);
         this.stats = { draws: 0, segments: 0, triangles: 0, uploads: 0 };
         this.lost = false;
         canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); this.lost = true; });
@@ -362,10 +392,13 @@ export class Renderer {
         gl.uniform4f(U.u_box, item.x, -item.y, w, h);
         gl.uniform2f(U.u_origin, originX, originY);
         gl.uniform1f(U.u_alpha, item.alpha === undefined ? 1 : item.alpha);
-        const fx = item.hsv !== 0 || item.brightness !== 0;
+        const hue = item.hue || 0;
+        const fx = item.hsv !== 0 || item.brightness !== 0 || hue !== 0;
         gl.uniform1i(U.u_fx, fx ? 1 : 0);
         if (fx) {
-            gl.uniformMatrix3fv(U.u_color, false, colorMatrix(item.hsv || 0, this.matrix));
+            let color = colorMatrix(item.hsv || 0, this.matrix);
+            if (hue !== 0) color = times(color, hueMatrix(hue, this.matrixHue), this.matrixBoth); // Entry: the hue first
+            gl.uniformMatrix3fv(U.u_color, false, color);
             gl.uniform1f(U.u_bright, (item.brightness || 0) / 255);
         }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

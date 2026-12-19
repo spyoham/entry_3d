@@ -20,6 +20,8 @@
  * branch costs a frame, `wait_until_true(not(continue_repeat))` continues without giving it up.
  */
 
+import { EXPANSION_BLOCKS, EXPANSION_NOW } from './expansion.js';
+
 export const TY = { I: 1, F: 2, S: 4, B: 8, U: 16, N: 3, ANY: 31 };
 const { I, F, S, B, U, N, ANY } = TY;
 
@@ -98,7 +100,7 @@ export function parseScript(script) {
     return script;
 }
 
-const HATS = {
+export const HATS = {
     when_run_button_click: 'start',
     when_some_key_pressed: 'key',
     mouse_clicked: 'mouseDown',
@@ -179,7 +181,9 @@ export class Compiler {
         this.carriedCache = new WeakMap();
         this.fa = new Map(); // fn id -> can hold a promise block (a write to a real-time variable), itself or through a call
         this.promised = new WeakSet(); // the blocks that are such promises
+        this.expansions = new Set(); // the expansion blocks the work has
         this.pausing = false; // the statement being written is one
+        this.asking = false; // ... through a value block that asks a server (see ask)
         this.labels = 0;
         for (const raw of model.functions) {
             const content = parseScript(raw.content);
@@ -201,7 +205,9 @@ export class Compiler {
                 body: define ? (nested?.length ? nested : stack.slice(1)) : [],
                 isValue: define?.type === 'function_create_value',
                 ret: define?.type === 'function_create_value' ? define.params[3] : null,
-                locals: (raw.localVariables ?? []).map((l) => ({ id: l.id, value: l.value ?? 0, textZero: l.textZero === true })),
+                // Entry reads a function's own variable as "value || 0" (an empty text, false, nothing, NaN and -0 are 0).
+                // Here the variable is made so when it is written, and read as it is: see set_func_variable.
+                locals: (raw.localVariables ?? []).map((l) => ({ id: l.id, value: (l.value ?? 0) || 0, textZero: l.textZero === true })),
                 name: `f${this.fns.length}`,
             };
             fn.localSet = new Map(fn.locals.map((l) => [l.id, l]));
@@ -488,7 +494,10 @@ export class Compiler {
             if (!isBlock(block)) continue;
             cx.temp = 0;
             this.pausing = false;
+            this.asking = false;
             out += this.stmt(block, cx, ind);
+            const late = this.asked(cx);
+            if (late) out += `${ind}${late}\n`;
             if (this.pausing) { this.promised.add(block); this.pausing = false; }
         }
         return out;
@@ -525,6 +534,33 @@ export class Compiler {
         cx.yielded = true;
         cx.promised = true;
         this.pausing = true;
+    }
+    /**
+     * A value block that is a promise in Entry (it asks a server). The statement it sits in is one
+     * then as well: Entry does what the statement does when the answer has come, outside its
+     * frames (the runtime's wake), and its thread goes on in the next frame. `asking` says that
+     * the statement being written has such a block and still owes that frame break.
+     */
+    ask(cx) {
+        this.promise(cx);
+        this.asking = true;
+    }
+    /** A condition that asked: read into a variable, then the frame break; [the variable, the lines]. */
+    heldCondition(cond, late, cx, ind) {
+        const t = this.tmp(cx); // read once, right after it is set
+        return [t, `${ind}${t} = ${cond};\n${ind}${late}\n`];
+    }
+    /**
+     * After the slots of a block are read: the break that is due before anything else runs, as code
+     * ('' when the block asked nothing). A script goes on in the next frame. A function goes on from
+     * an animation frame: at once when it asked from the frame loop, after the next frame when it
+     * asked from an animation frame itself (R.late, see the runtime's wake).
+     */
+    asked(cx) {
+        const was = this.asking;
+        this.asking = false;
+        if (!was) return '';
+        return cx.fn ? 'if (R.late) yield R.RAF;' : 'yield;';
     }
 
     /** Whether control can run off the end of these blocks (as opposed to always leaving the loop body another way). */
@@ -627,7 +663,7 @@ export class Compiler {
         const { inner, tail } = this.round(body, cx, ind + '  ', this.fallsThrough(body) && !opts.frameless);
         cx.frames.pop();
         const guard = info.noYield || opts.frameless ? this.spinGuard(ind + '  ') : '';
-        return `${LOOP_OPEN}${ind}${header} {\n${guard}${inner}${tail}${ind}}\n${LOOP_CLOSE}`;
+        return `${LOOP_OPEN}${ind}${header} {\n${opts.first ?? ''}${guard}${inner}${tail}${ind}}\n${LOOP_CLOSE}`;
     }
 
     /**
@@ -742,8 +778,10 @@ export class Compiler {
             case 'repeat_basic': {
                 const count = this.val(p[0], cx);
                 const n = this.tmpLoop(cx);
-                const head = `${ind}{ let ${n} = Math.floor(${this.numOf(count)});\n`;
-                const again = count.imp ? `${count.c}, ` : '';
+                // a count that asks a server: asked again every round, and the round starts a frame later
+                const late = this.asked(cx);
+                const head = `${ind}{ let ${n} = Math.floor(${this.numOf(count)});\n${late ? `${ind}  ${late}\n` : ''}`;
+                const again = count.imp ? `${count.c}, ${late ? (cx.fn ? '(R.late && (yield R.RAF)), ' : '(yield), ') : ''}` : '';
                 const info = { loop: true, noYield: false };
                 cx.frames.push(info);
                 const { inner, tail } = this.round(block.statements?.[0] ?? [], cx, ind + '    ', this.fallsThrough(block.statements?.[0] ?? []));
@@ -763,31 +801,55 @@ export class Compiler {
             case 'repeat_while_true': {
                 const until = text(p[1] ?? 'until') === 'until';
                 const cond = this.bool(p[0], cx);
+                const late = this.asked(cx);
+                if (late) {
+                    // the condition is read when the answer comes; the round (or what follows the loop) is a frame later
+                    const t = this.tmpLoop(cx);
+                    const code = `${ind}{ let ${t};\n` + this.loop('while (true)', block.statements?.[0] ?? [], cx, ind + '  ',
+                        { first: `${ind}    ${t} = ${cond};\n${ind}    ${late}\n${ind}    if (${until ? t : `!${t}`}) break;\n` }) + `${ind}}\n`;
+                    cx.loopVars--;
+                    return code;
+                }
                 return this.loop(`while (${until ? `!(${cond})` : cond})`, block.statements?.[0] ?? [], cx, ind);
             }
             case '_if': {
                 const body = block.statements?.[0] ?? [];
-                const cond = this.bool(p[0], cx);
+                let cond = this.bool(p[0], cx);
+                const late = this.asked(cx);
+                const [first, lead] = late ? this.heldCondition(cond, late, cx, ind) : ['', ''];
+                if (late) cond = first;
                 const frame = { loop: false };
                 cx.frames.push(frame);
-                const inner = body.length ? this.stmts(body, cx, ind + '  ') : this.yieldLine(cx, ind + '  ');
+                // the last block of a loop's round with a condition that asked: the round's frame break comes after
+                // the inside (when the condition is false the thread goes round at once, a frame after it asked)
+                const mine = late !== '' && !cx.fn && cx.tail === block;
+                let inner = body.length ? this.stmts(body, cx, ind + '  ') : this.yieldLine(cx, ind + '  ');
+                if (mine && body.length && this.fallsThrough(body)) inner += this.yieldLine(cx, ind + '  ');
                 cx.frames.pop();
-                return line(`${frame.label ? frame.label + ': ' : ''}if (${cond}) {`) + inner + line('}');
+                if (mine) cx.tailDone = true;
+                return lead + line(`${frame.label ? frame.label + ': ' : ''}if (${cond}) {`) + inner + line('}');
             }
             case 'if_else': {
                 const a = block.statements?.[0] ?? [];
                 const b = block.statements?.[1] ?? [];
-                const cond = this.bool(p[0], cx);
+                let cond = this.bool(p[0], cx);
+                const late = this.asked(cx);
+                const [first, lead] = late ? this.heldCondition(cond, late, cx, ind) : ['', ''];
+                if (late) cond = first;
                 const frame = { loop: false };
                 cx.frames.push(frame);
                 const ia = a.length ? this.stmts(a, cx, ind + '  ') : this.yieldLine(cx, ind + '  ');
                 const ib = b.length ? this.stmts(b, cx, ind + '  ') : this.yieldLine(cx, ind + '  ');
                 cx.frames.pop();
-                return line(`${frame.label ? frame.label + ': ' : ''}if (${cond}) {`) + ia + line('} else {') + ib + line('}');
+                return lead + line(`${frame.label ? frame.label + ': ' : ''}if (${cond}) {`) + ia + line('} else {') + ib + line('}');
             }
             case 'wait_until_true': {
                 cx.yielded = true;
-                return line(`while (!(${this.bool(p[0], cx)})) yield;`);
+                const cond = this.bool(p[0], cx);
+                // a condition that asks a server is read when the answer comes, once a frame
+                const late = this.asked(cx);
+                if (late) { const t = this.tmp(cx); return line(`for (;;) { ${t} = ${cond}; ${late} if (${t}) break; }`); }
+                return line(`while (!(${cond})) yield;`);
             }
             case 'stop_repeat': {
                 // Leaves the nearest loop; with no loop around, the outermost block it sits in.
@@ -834,8 +896,9 @@ export class Compiler {
                 const v = this.valRaw(p[1], cx, cx.fn ? cx.fn.id + ':' + id : '');
                 if (!cx.fn || !cx.fn.localSet.has(id)) { this.note('set_func_variable'); return line(`${v.c};`); }
                 const key = cx.fn.id + ':' + id;
-                this.widen(key, v.t);
-                return line(`v_${ident(id)} = ${this.coerce(v, this.typeOf(key))};`);
+                const w = this.orZero(v);
+                this.widen(key, w.t);
+                return line(`v_${ident(id)} = ${this.coerce(w, this.typeOf(key))};`);
             }
             case 'add_value_to_list': {
                 const v = this.valRaw(p[0], cx, text(p[1]));
@@ -1014,6 +1077,34 @@ export class Compiler {
             case 'reset_project_timer': return line(`${this.op('timerAction')}('RESET');`);
             case 'set_visible_project_timer': return line(`${this.op('showTimer')}(${this.field(p[1], cx)} === 'SHOW');`);
             case 'comment': return '';
+
+            /* ----- blocks of older Entry versions, which old works still carry ----- */
+            case 'change_to_nth_shape': return line(`${this.op('setPicture')}(e, ${this.field(p[0], cx)});`);
+            case 'set_effect_volume': return line(`${this.op('addEffectOld')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
+            case 'set_object_order': return '';
+            case 'rotate_by_angle': return line(`${this.op('setRotation')}(e, e.rotation + ${this.num(p[0], cx)});`);
+            case 'rotate_by_angle_dropdown': return line(`${this.op('setRotation')}(e, e.rotation + Number(${this.field(p[0], cx)}));`);
+            case 'see_angle': return line(`${this.op('setDirection')}(e, ${this.num(p[0], cx)});`);
+            case 'see_direction': return line(`${this.op('seeDirectionOld')}(e, ${this.field(p[0], cx)});`);
+            case 'rotate_by_angle_time':
+                // Entry reads the angle slot for the seconds too (its seconds slot is not read at all)
+                cx.yielded = true;
+                return line(`yield* ${this.op('rotateByAngleTimeOld')}(e, ${this.num(p[1], cx)}, ${isBlock(p[1]) ? 'NaN' : `Number(${lit(p[1])})`});`);
+            case 'flip_arrow_horizontal': case 'flip_arrow_vertical': return line(`${this.op('setDirection')}(e, e.direction + 180);`);
+            case 'see_angle_direction': return line(`${this.op('seeAngleDirectionOld')}(e, ${this.num(p[0], cx)});`);
+            case 'rotate_direction': return line(`${this.op('setDirection')}(e, ${this.num(p[0], cx)} + e.direction);`);
+            case 'sound_something': return line(`${this.op('playSound')}(e, ${this.field(p[0], cx)}, 0, 0);`);
+            case 'sound_something_second': return line(`${this.op('playSoundOld')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
+            case 'sound_something_wait':
+                cx.yielded = true;
+                return line(`yield* ${this.op('playSoundWaitOld')}(e, ${this.field(p[0], cx)}, null);`);
+            case 'sound_something_second_wait':
+                cx.yielded = true;
+                return line(`yield* ${this.op('playSoundWaitOld')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
+            case 'change_opacity': return line(`${this.op('changeOldOpacity')}(e, ${this.num(p[0], cx)});`);
+            case 'set_opacity': return line(`${this.op('setOldOpacity')}(e, ${this.num(p[0], cx)});`);
+            // what a lesson hides from the learner: these do nothing, and the blocks inside them do not run
+            case 'hidden': case 'hidden_loop': case 'hidden_loop2': case 'hidden_if_else': case 'hidden_if_else2': return '';
             default:
                 if (type.startsWith('func_')) {
                     const call = this.call(block, cx, false);
@@ -1142,6 +1233,18 @@ export class Compiler {
     /* -------------------------------------------------------------- variables and lists --- */
 
     /** Code of a value to be stored in a slot of type t. */
+    /**
+     * A value as Entry reads it back from a function's own variable: "value || 0". Whole numbers
+     * are left alone as everywhere else, and so are numbers in JS mode (NaN and -0 stay there).
+     * tessvm keeps the value as it is (a work made for it may gather a text in such a variable,
+     * starting from the empty text, which in Entry would start with a "0").
+     */
+    orZero(v) {
+        if (this.tess) return v;
+        if (v.k !== undefined) return v.k ? v : { c: '0', t: I, k: 0 };
+        if (isNum(v.t) && (!this.exact || v.t === I)) return v;
+        return { c: `(${v.c} || 0)`, t: v.t === 0 ? 0 : (v.t & (S | B | U)) !== 0 ? (v.t & ~U) | I : v.t, imp: v.imp };
+    }
     coerce(v, t) {
         // A slot that only ever holds numbers gets numbers; everything else is stored as it is.
         return v.c;
@@ -1251,7 +1354,7 @@ export class Compiler {
     num(param, cx) { return this.numOf(this.val(param, cx)); }
     numOf(v) {
         if (v.k !== undefined) return numLit(typeof v.k === 'number' ? v.k || 0 : parseFloat(v.k) || 0);
-        if (isNum(v.t)) return this.exact && (v.t & F) ? `(${v.c} || 0)` : v.c;
+        if (isNum(v.t)) return this.exact && (v.t & F) && v.clean !== true ? `(${v.c} || 0)` : v.c;
         return `${this.hp('num')}(${v.c})`;
     }
     /** A number for the arithmetic kernels (they take care of NaN themselves). */
@@ -1413,7 +1516,8 @@ export class Compiler {
             case 'get_func_variable': {
                 const id = text(p[0]);
                 if (!cx.fn || !cx.fn.localSet.has(id)) { this.note('get_func_variable'); return { c: '0', t: I, k: 0 }; }
-                return { c: `v_${ident(id)}`, t: this.typeOf(cx.fn.id + ':' + id) };
+                // every write made it "value || 0" (orZero), so it is neither NaN nor -0 here
+                return { c: `v_${ident(id)}`, t: this.typeOf(cx.fn.id + ':' + id), clean: !this.tess };
             }
             case 'message_cast_wait': return { c: `${this.op('raise')}(${this.field(p[0], cx)})`, t: S, imp: true };
 
@@ -1440,7 +1544,13 @@ export class Compiler {
             case 'get_sound_volume': return { c: `${this.op('volume')}()`, t: N };
             case 'get_sound_speed': return { c: `${this.op('speed')}()`, t: N };
             case 'get_sound_duration': return { c: `${this.op('soundDuration')}(e, ${this.field(p[1], cx)})`, t: N };
-            case 'get_block_count': return { c: '0', t: I, k: 0 };
+            case 'get_block_count':
+                // counted in Entry by a function that answers with a promise
+                this.ask(cx);
+                return { c: `(yield* ${this.op('blockCount')}(${cx.fn ? 'true' : 'false'}, e, ${this.field(p[0], cx)}))`, t: I, imp: true };
+            // the engine reads this block's choice from where there is none: the work stops, there and here
+            case 'true_or_false': return { c: `${this.op('oldTrueOrFalse')}()`, t: B, imp: true };
+            case 'hidden_string': case 'hidden_boolean': case 'boolean_shell': return { c: 'undefined', t: U };
             case 'text_read': return { c: `${this.op('readText')}(e, ${this.field(p[0], cx)})`, t: S };
 
             /* ----- text ----- */
@@ -1479,6 +1589,16 @@ export class Compiler {
 
             default: {
                 if (type.startsWith('func_')) return this.call(block, cx, true);
+                const expansion = EXPANSION_BLOCKS[type] ?? EXPANSION_NOW[type];
+                if (expansion) {
+                    const args = [...expansion[0]].map((kind, i) => (kind === 'f' ? this.field(p[i], cx) : kind === 's' ? this.str(p[i], cx) : this.raw(p[i], cx)));
+                    const call = `(${lit(type)}, ${args.join(', ')})`;
+                    this.expansions.add(type);
+                    if (EXPANSION_NOW[type]) return { c: `${this.op('expansionNow')}${call}`, t: ANY, imp: true };
+                    // these ask Entry's server: the block's value is a promise in Entry
+                    this.ask(cx);
+                    return { c: `(yield* ${this.op('expansion')}(${cx.fn ? 'true' : 'false'}, ${call.slice(1)})`, t: expansion[1] === 'b' ? B : ANY, imp: true };
+                }
                 const slot = cx.fn?.paramIndex.get(type);
                 if (slot !== undefined) return { c: `p${slot}`, t: this.pt.get(cx.fn.id)[slot] };
                 if (/^(?:stringParam|booleanParam)_/.test(type)) return { c: 'null', t: U, k: null };
@@ -1705,5 +1825,5 @@ function konstText(s) {
 export function compileProject(model, opts) {
     const compiler = new Compiler(model, opts);
     const source = compiler.compile();
-    return { source, unknown: [...compiler.unknown.entries()], compiler };
+    return { source, unknown: [...compiler.unknown.entries()], expansions: [...compiler.expansions], compiler };
 }

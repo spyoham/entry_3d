@@ -70,8 +70,31 @@ function pageTick({ keys, sync }) {
 }
 
 /**
+ * Takes the page's animation frames in hand, or gives them back. In hand, a frame comes only when
+ * the test says so (pageTickAndTurn with `raf`), once after every frame of the work. Left to the
+ * browser, a frame now and then falls between the work's frame and the test's own request for one:
+ * what the work asked for in that frame then runs, asks again, and that runs before the next frame
+ * of the work too, a frame of the work earlier than every other time.
+ */
+export function pageHoldFrames(hold) {
+    if (hold && !window.__frames) {
+        const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
+        const held = { real, list: [], id: 1e9 };
+        window.__frames = held;
+        window.requestAnimationFrame = (cb) => { held.list.push([++held.id, cb]); return held.id; };
+        window.cancelAnimationFrame = (id) => { if (id > 1e9) held.list = held.list.filter(([i]) => i !== id); else real.cancel.call(window, id); };
+    } else if (!hold && window.__frames) {
+        const held = window.__frames;
+        window.requestAnimationFrame = held.real.request;
+        window.cancelAnimationFrame = held.real.cancel;
+        for (const [, cb] of held.list) window.requestAnimationFrame(cb);
+        window.__frames = null;
+    }
+}
+
+/**
  * The same followed by a turn of the event loop (broadcasts are sent from a timer). `raf`: an
- * animation frame is waited for as well (a value function that waits goes on from there in Entry).
+ * animation frame comes as well (a value function that waits goes on from there in Entry).
  */
 export async function pageTickAndTurn({ keys, raf }) {
     const E = window.Entry;
@@ -80,7 +103,14 @@ export async function pageTickAndTurn({ keys, raf }) {
     window.__gate.open = true;
     try { E.engine.update(); } finally { window.__gate.open = false; }
     await new Promise((r) => setTimeout(r, 0));
-    if (raf) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const held = window.__frames;
+    if (raf && held) {
+        const due = held.list; // what is asked for from inside these waits for the next one, as in the browser
+        held.list = [];
+        const now = performance.now();
+        for (const [, cb] of due) { try { cb(now); } catch (err) { setTimeout(() => { throw err; }, 0); } }
+        await new Promise((r) => setTimeout(r, 0));
+    } else if (raf) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     return true;
 }
 
@@ -130,19 +160,27 @@ export async function openRealEntry({ headed = false } = {}) {
      */
     async function run(project, ticks, opts = {}) {
         shared ??= await enginePage();
-        const { frame } = shared;
+        return runOn(shared.frame, project, ticks, opts);
+    }
+    /** The same in the frame of a page from enginePage() (a test that changes the page takes one of its own). */
+    async function runOn(frame, project, ticks, opts = {}) {
         await frame.evaluate(pagePrepare, { project, seed: opts.seed ?? null });
-        await frame.evaluate(pageStart);
-        let done = 0;
-        for (let i = 0; i < ticks; i++) {
-            const alive = await frame.evaluate(pageTickAndTurn, { keys: opts.keys?.[i + 1] ?? null, raf: opts.raf === true });
-            if (!alive) break;
-            done++;
+        if (opts.raf === true) await frame.evaluate(pageHoldFrames, true);
+        try {
+            await frame.evaluate(pageStart);
+            let done = 0;
+            for (let i = 0; i < ticks; i++) {
+                const alive = await frame.evaluate(pageTickAndTurn, { keys: opts.keys?.[i + 1] ?? null, raf: opts.raf === true });
+                if (!alive) break;
+                done++;
+            }
+            const out = await frame.evaluate(pageCollect);
+            out.ticks = done;
+            await frame.evaluate(pageStop);
+            return out;
+        } finally {
+            if (opts.raf === true) await frame.evaluate(pageHoldFrames, false);
         }
-        const out = await frame.evaluate(pageCollect);
-        out.ticks = done;
-        await frame.evaluate(pageStop);
-        return out;
     }
 
     /**
@@ -184,5 +222,5 @@ export async function openRealEntry({ headed = false } = {}) {
         }
     }
 
-    return { run, runVirtual, problems, context, close: () => browser.close() };
+    return { run, runOn, enginePage, runVirtual, problems, context, close: () => browser.close() };
 }

@@ -78,6 +78,7 @@ export class Entity {
         this.collision = 0;
         this.picture = null;
         this.hsv = 0;
+        this.hue = 0; // the colour effect of the old effect block: degrees, another filter than hsv
         this.brightness = 0;
         this.alpha = 1;
         this.text = '';
@@ -261,6 +262,7 @@ export class Vm {
         // With the frame clock even the calendar follows the frames, so that two runs agree.
         const epoch = opts.epoch ?? Date.UTC(2026, 0, 1, 0, 0, 0);
         const today = opts.clock === 'frame' ? () => new Date(epoch + this.clockMs) : () => new Date();
+        this.today = today;
         this.H = makeHelpers({ exact: this.exact, random: () => this.random(), X: this.X, today });
         model.helpers = this.H;
         this.scenes = model.scenes;
@@ -285,7 +287,7 @@ export class Vm {
         this.volume = 1;
         this.speed = 1;
         this.timer = { init: false, paused: false, start: 0, pausedTime: 0, pauseStart: 0, value: 0 };
-        this.tables = model.tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.slice(), rows: t.rows.map((r) => r.slice()) }));
+        this.tables = model.tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.slice(), rows: t.rows.map((r) => r.slice()), charts: t.charts ?? [] }));
         this.monitorVersion = 0;
         // shared and real-time variables keep their values when the work is stopped
         this.keptGlobals = model.globals.map((v, i) => (v.isCloud || v.isRealTime ? i : -1)).filter((i) => i >= 0);
@@ -293,11 +295,14 @@ export class Vm {
         this.RAF = RAF;
         this.raf = false;
         this.rafQueue = [];
+        this.late = false;
+        this.runs = 0;
         this.cloud = new CloudVars(this);
         this.O = makeOps(this);
 
         const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly });
         this.source = compiled.source;
+        this.expansion.start(compiled.expansions);
         this.unknown = compiled.unknown;
         this.hats = [];
         // eslint-disable-next-line no-new-func
@@ -456,6 +461,7 @@ export class Vm {
 
     start() {
         this.running = true;
+        this.runs++; // what a stopped run still waits for outside the frames can tell that it is over
         this.pending = null;
         this.raise('start');
         this.host.started?.();
@@ -557,6 +563,42 @@ export class Vm {
     stop() {
         for (const target of this.targets) this.clearThreads(target);
         this.pending = 'stop';
+        this.settle();
+    }
+
+    /**
+     * A thread that waited for something from outside (an answer from a server) goes on as soon as
+     * it has come, between two frames: Entry does what is left of the block then. In a script the
+     * thread then waits for its turn in the next frame (the code yields). A function goes on from
+     * an animation frame in Entry: here at once when it had asked from the frame loop, and after
+     * the next frame when it had asked from an animation frame itself (`late`; the code yields RAF).
+     */
+    wake(thread, job, run) {
+        if (!this.running || run !== this.runs || thread.done || thread.job !== job) return;
+        thread.job = null;
+        this.raf = job.fn === true;
+        this.late = job.late === true;
+        this.current = thread;
+        let r;
+        try {
+            r = thread.gen.next();
+        } catch (err) {
+            r = ENDED;
+            if (err !== STOP) this.fail(err, thread);
+        }
+        if (r.done || thread.detached) thread.done = true;
+        else if (r.value !== undefined) this.park(thread, r.value);
+        this.raf = false;
+        this.late = false;
+        this.current = null;
+        if (this.cloud.busy) this.cloud.land();
+        if (this.pending) this.settle();
+    }
+
+    /** The same from outside a frame (what a block waited for failed): the work stops then, not in the next frame. */
+    failLater(err, thread, run) {
+        if (!this.running || run !== this.runs) return;
+        this.fail(err, thread);
         this.settle();
     }
 
