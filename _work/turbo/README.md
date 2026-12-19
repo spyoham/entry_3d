@@ -1,7 +1,7 @@
 # 엔트리 새 실행 엔진 (entryjs PR #3160) 조사
 
 2026-12-18에 entryjs `develop`에 합쳐진 스크립트 컴파일러를 지금 사이트의 엔진과 나란히 돌려 잰 작업.
-글은 `노하우 팁/새 엔진/`(글.txt, 사진, PDF), 글을 만드는 코드는 `article/`. 핵심 값은 `엔트리 최적화 위키/05 실측 교훈 모음.md` 18장에도 있다.
+글은 `노하우 팁/새 엔진/`(글.txt, 사진, PDF, 게시판에 올리는 도우미 페이지), 글을 만드는 코드는 `article/`. 핵심 값은 `엔트리 최적화 위키/05 실측 교훈 모음.md` 18장에도 있다.
 
 ## 엔진 파일 받기 (직접 빌드하지 않음)
 
@@ -50,7 +50,9 @@ done
 | `bench6.mjs` | 복제본 30개가 색깔 효과를 바꾸는 장면, 닿기를 묻는 장면의 프레임 시간 (`--gpu`) | `out/bench6.<설정>.<방식>.json` |
 | `coltest.mjs` | 닿기 판정 함수를 직접 불러 새 방식과 원래 방식을 견줌, 그림 네 가지 × 놓인 모양 다섯 가지 (`--gpu`) | `out/coltest[.gpu].json` |
 | `gpu.mjs` | 브라우저가 그래픽 카드를 쓰는지, 픽셀 읽기가 얼마나 걸리는지 | 화면에 출력 |
-| `article/build.mjs` | 글, 사진, PDF, 페이지 | `노하우 팁/새 엔진/`, `article/index.html` |
+| `article/build.mjs` | 글, 사진, PDF, 페이지, 올리기 도우미 | `노하우 팁/새 엔진/`, `article/index.html` |
+| `article/boardcheck.mjs` | 게시판용 글과 제목을 엔트리 사이트의 금칙어·금지 문자 검사에 물어봄 | `out/boardcheck.json` |
+| `article/rehearse.mjs` | 도우미 페이지를 글쓰기 칸의 로컬 사본(`article/writebox.mjs`)에 27번 붙여넣어 순서를 확인 (`plain`: 글자만) | 화면에 출력 |
 
 ```bash
 node bench3.mjs release,npm-dev.2,npm-dev.6,npm-dev.9,npm-dev.10,dev-turbo
@@ -60,12 +62,32 @@ node bench4.mjs release,npm-dev.10,dev-turbo --gpu
 node bench5.mjs release,dev-block,dev-turbo
 node coltest.mjs --gpu
 node article/build.mjs          # --no-shots: 페이지와 글만, --look: 전체 화면 사진 article/look.png
+node article/boardcheck.mjs && node article/build.mjs --no-shots    # 글을 고친 뒤: 사이트 검사, 도우미 페이지에 결과 표시
+node article/rehearse.mjs && node article/rehearse.mjs plain
 ```
 
 `article/`: `data.mjs`가 `out/*.json`을 읽고, `content.mjs`가 글(숫자는 모두 data에서 계산), `charts.mjs`가 SVG 그래프,
 `build.mjs`가 페이지·게시판용 글·사진·PDF를 만든다. 측정을 다시 하면 `node article/build.mjs`만 다시 돌리면 된다.
 `works.json`은 작품 15개를 한 번에 하나씩 돌려 모은 것이고, 레이트레이서는 지금 엔진이 150프레임을 못 끝내서
 `works20.json`(20프레임)을 따로 둔다.
+
+## 엔트리 게시판(노하우&팁)에 올리기
+
+`노하우 팁/새 엔진/올리기 도우미.html`을 크롬에서 열고 "다음 것 복사"와 글쓰기 칸의 Ctrl+V를 27번 번갈아 한다(글 14조각, 사진 13장).
+이렇게 된 까닭은 글쓰기 칸(네이버 SmartEditor ONE 2.20.0, 설정은 사이트 스크립트에서 읽음)의 동작이다. `article/board.mjs` 머리말에도 적었다.
+
+- 붙여넣은 글과 서식은 편집기 서비스가 문단으로 바꾼다. 글에 섞인 그림(data: 주소)은 "허용되지 않는다"는 알림과 함께 버려진다.
+  그래서 글과 그림을 한 번에 붙일 수 없다.
+- 클립보드에 그림만 있으면 올려서 커서 뒤에 넣는다(한 번에 한 장, PNG·JPG, 1 MB까지. 사진 단추는 한 번에 두 장).
+  크롬이 클립보드의 PNG를 다시 만들어서 파일이 원본의 1.4배쯤 된다(가장 큰 것이 319 KB).
+- 글자만 붙이면 편집기가 주소를 링크로 바꾸는데, 주소 뒤의 글자를 그 줄 끝까지 링크에 넣는다. 그래서 게시판용 글은 주소를 따로 한 줄에 둔다.
+- 서버는 금칙어나 금지 문자가 든 글을 거부한다. 금지 문자: µ × ÷ → · … — “ ” ① ■ 등(ASCII와 한글만 쓰면 안전).
+  금칙어는 빈칸을 건너 이어 본다("손해이니 미리"에서 걸림. "번호로", "꺼져 있는"도 걸림).
+  같은 검사가 로그인 없이 답한다: `POST /graphql/CHECK_PROHIBITED_WORD`, `prohibitedWord(type: "discuss", word)` →
+  status 0 통과, -1 금칙어, -2 금지 문자, result에 걸린 낱말. `boardcheck.mjs`가 조각마다, 전체로, 빈칸을 뺀 것으로 묻는다.
+- 목록(글머리표)은 꺼져 있다. 첨부 파일은 ent, eo, hwp, ppt(x), doc(x), png, jpg, pdf를 10 MB까지.
+- 확인하지 못한 것: 실제 편집기 서비스가 굵은 글씨와 글자 크기를 어떻게 옮기는지(로그인한 화면에서만 볼 수 있음). 이상하면 도우미의 "글자만"을 쓴다.
+  `rehearse.mjs`의 변환은 흉내라서 클립보드에 담기는 것과 들어가는 순서만 본다.
 
 ## 알아 둘 것
 

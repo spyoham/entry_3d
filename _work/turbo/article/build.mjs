@@ -1,6 +1,7 @@
 // Builds the write-up from content.mjs:
 //   article/index.html                      the page (published as an artifact; light and dark)
 //   노하우 팁/새 엔진/글.txt                 the text for the Entry board ("사진 N" where a picture goes, us for microseconds)
+//   노하우 팁/새 엔진/올리기 도우미.html      the same text cut at the pictures, with copy buttons (see board.mjs)
 //   노하우 팁/새 엔진/사진N ….png             the pictures, cut out of the page
 //   노하우 팁/새 엔진/엔트리 새 엔진 직접 재 보기.pdf
 // usage: node article/build.mjs [--no-shots]
@@ -10,6 +11,8 @@ import { createRequire } from 'node:module';
 import { makeDoc } from './content.mjs';
 import { esc } from './charts.mjs';
 import { HERE } from './data.mjs';
+import crypto from 'node:crypto';
+import { plain, assertBoardChars, writeHelper, boardWhole } from './board.mjs';
 const require = createRequire(new URL('../../../entry-vibe-coding/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
 const DEST = path.join(HERE, '..', '..', '..', '노하우 팁', '새 엔진');
@@ -20,11 +23,6 @@ const inlineHtml = (s) => esc(s)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/`(.+?)`/g, '<code>$1</code>')
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2">$1</a>');
-const inlineText = (s) => s
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/`(.+?)`/g, '$1')
-    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1 ($2)')
-    .replace(/µ/g, 'u').replace(/−/g, '-');
 
 const doc = makeDoc();
 let figNo = 0;
@@ -163,18 +161,23 @@ ${doc.parts.map(partHtml).join('\n')}
 fs.writeFileSync(path.join(HERE, 'index.html'), html);
 
 // ---- the board text ----
-const lines = [doc.title, doc.sub, '', ''];
-for (const p of doc.parts) {
-    if (p.t === 'h2') lines.push('', '', inlineText(p.text), '');
-    else if (p.t === 'h3') lines.push('', inlineText(p.text), '');
-    else if (p.t === 'p') lines.push(inlineText(p.text), '');
-    else if (p.t === 'ul') { for (const i of p.items) lines.push('- ' + inlineText(i)); lines.push(''); }
-    else if (p.t === 'tiles') { for (const i of p.items) lines.push(`- ${inlineText(i.label)}: ${inlineText(i.value)} (${inlineText(i.sub)})`); lines.push(''); }
-    else if (p.t === 'fig') lines.push(`사진 ${p.no}`, '', ...(p.note ? [inlineText(p.note), ''] : []));
-}
 fs.mkdirSync(DEST, { recursive: true });
-fs.writeFileSync(path.join(DEST, '글.txt'), lines.join('\n').replace(/\n{4,}/g, '\n\n\n') + '\n');
-console.log(`page ${Math.round(html.length / 1024)} KB, ${figNo} figures, text ${lines.length} lines`);
+const boardText = boardWhole(doc);
+assertBoardChars(boardText, '글.txt');
+fs.writeFileSync(path.join(DEST, '글.txt'), boardText);
+console.log(`page ${Math.round(html.length / 1024)} KB, ${figNo} figures, board text ${boardText.split('\n').length} lines`);
+// the helper page; boardcheck.mjs records whether the site's own check passed this very text
+const helper = () => {
+    const sha = (t) => crypto.createHash('sha1').update(t).digest('hex');
+    const pieces = writeHelper(doc, DEST, { allText: boardText.split('\n').slice(2).join('\n').trim(), checked: '' }).pieces;
+    const sum = sha(plain(doc.title) + '\n' + pieces.filter(p => p.kind === 'text').map(p => p.text).join('\n'));
+    let rec = null; try { rec = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'out', 'boardcheck.json'), 'utf8')); } catch { /* not checked yet */ }
+    const ok = rec && rec.ok && rec.sha1 === sum;
+    const r = writeHelper(doc, DEST, { allText: boardText.split('\n').slice(2).join('\n').trim(), checked: ok
+        ? `이 글과 제목은 엔트리 사이트의 금칙어, 금지 문자 검사를 통과했습니다(${rec.date} 확인). 글자는 영문, 숫자, 한글, 기본 문장 부호만 썼습니다.`
+        : '글자는 영문, 숫자, 한글, 기본 문장 부호만 썼습니다. 엔트리 사이트의 금칙어 검사는 아직 돌리지 않았습니다(node article/boardcheck.mjs).' });
+    console.log(`helper: ${r.pieces.length} pieces (${r.pieces.filter(p => p.kind === 'pic').length} pictures), ${Math.round(r.bytes / 1024)} KB, site check ${ok ? 'passed ' + rec.date : 'not recorded for this text'}`);
+};
 
 // ---- pictures and PDF ----
 if (!process.argv.includes('--no-shots')) {
@@ -197,3 +200,4 @@ if (!process.argv.includes('--no-shots')) {
     await browser.close();
     console.log('pictures and PDF written to', DEST);
 }
+helper();

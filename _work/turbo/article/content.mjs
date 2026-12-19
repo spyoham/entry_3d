@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dumbbell, stageTable, dotPanels, prTimeline, cadence, fmt, times } from './charts.mjs';
-import { B3, B4, B5, B6, COL, STATEMENTS, stmt, q, MAC, MAC_EXT, WORKS, WORKS20, WORKS_EXT, PRS, RELEASES, SITE, HERE } from './data.mjs';
+import { B3, B4, B5, B6, COL, STATEMENTS, stmt, q, MAC, MAC_EXT, ACCEL, WORKS, WORKS20, WORKS_EXT, PRS, RELEASES, SITE, HERE } from './data.mjs';
 
 const R = 'release', T = 'dev-turbo';
 const x = (key, div = 1) => stmt(key, R, div) / stmt(key, T, div);          // how many times cheaper
@@ -58,7 +58,7 @@ export function makeDoc() {
         parts,
     };
 
-    p('저의닉네임운 님의 글 [엔트리 1월 업데이트 200.7ms -> 1.4ms](https://playentry.org/community/tips/6b25038e8811236ac9292631)를 읽고 더 파 봤습니다. 그 글은 깃허브의 PR에 적힌 내용을 잘 옮겼습니다. 이 글은 한 걸음 더 가서, 엔트리 개발팀이 공개해 둔 개발판 엔진 파일을 받아 지금 사이트의 엔진과 같은 작품으로 나란히 돌려 본 결과입니다. 여기 나오는 숫자는 따로 적지 않으면 PR의 숫자가 아니라 제 컴퓨터에서 잰 숫자입니다.',
+    p('저의닉네임운 님의 글 "[엔트리 1월 업데이트 200.7ms -> 1.4ms](https://playentry.org/community/tips/6b25038e8811236ac9292631)"를 읽고 더 파 봤습니다. 그 글은 깃허브의 PR에 적힌 내용을 잘 옮겼습니다. 이 글은 한 걸음 더 가서, 엔트리 개발팀이 공개해 둔 개발판 엔진 파일을 받아 지금 사이트의 엔진과 같은 작품으로 나란히 돌려 본 결과입니다. 여기 나오는 숫자는 따로 적지 않으면 PR의 숫자가 아니라 제 컴퓨터에서 잰 숫자입니다.',
         '단위는 ms(1000분의 1초)와 µs(100만분의 1초)를 씁니다.');
 
     add({ t: 'tiles', items: [
@@ -210,7 +210,7 @@ export function makeDoc() {
     fig({ key: 'same', name: '그대로인 것', title: '새 엔진에서도 바뀌지 않는 동작', sub: '위는 걸린 시간, 아래는 계산 결과. 따옴표가 있으면 글자, 없으면 숫자',
         body: tbl(['동작', '지금 엔진', '새 엔진', ''], quirkRows.map(([label, key, unit]) => [label, `${fmt(q(key))} ${unit}`, `${fmt(q(key, 'turbo'))} ${unit}`, same(q(key), q(key, 'turbo'))]), 'num3')
             + tbl(['계산', '지금 엔진', '새 엔진', '실험 옵션을 켠 새 엔진'], numRows.map(([label, key]) => [label, `<code>${lit(q(key))}</code>`, `<code>${lit(q(key, 'turbo'))}</code>`, { cls: lit(q(key, 'fastmath')) === lit(q(key)) ? '' : 'bad', html: `<code>${lit(q(key, 'fastmath'))}</code>` }]), 'num3'),
-        note: '맨 오른쪽 칸은 꺼져 있는 실험 옵션(turboFastMath)을 일부러 켰을 때입니다. 계산 결과가 달라지는 것이 보입니다. 이 옵션이 기본으로 꺼져 있는 이유입니다.' });
+        note: '맨 오른쪽 칸은 기본으로는 쓰이지 않는 실험 옵션(turboFastMath)을 일부러 켰을 때입니다. 계산 결과가 달라지는 것이 보입니다. 이 옵션을 기본으로 켜 두지 않은 이유입니다.' });
     ul([
         '**반복은 여전히 한 바퀴에 16 ms를 쉽니다.** 1000바퀴짜리 반복은 새 엔진에서도 16초가 걸립니다. 한 프레임에 많은 일을 시키려면 지금처럼 딜레이 제거 코드를 넣어야 합니다.',
         '**숨은 쉼표도 그대로입니다.** 함수 안에서 빈 "아니면"으로 들어가거나, 빈 함수를 부르거나, 0초를 기다리면 지금처럼 한 프레임을 넘깁니다. 이것에 기대어 박자를 맞춘 작품도, 모르고 느려진 작품도 그대로 돌아갑니다.',
@@ -235,7 +235,7 @@ export function makeDoc() {
         table: { head: ['측정', '지금 엔진 (µs)', '새 엔진 (µs)'], rows: vfRows.map(([label, key]) => [label, fmt(b5(key, R)), fmt(b5(key, T))]) },
         note: `둘째 줄의 스크립트에서 값을 돌려주는 함수는 반복이 끝난 뒤에 한 번만 불립니다. 그런데도 반복 안의 덧셈이 새 엔진에서 ${fmt(b5('local = a + b', T))} µs가 아니라 ${fmt(b5('local = a + b, script has a value-function call', T))} µs가 듭니다. ${times(b5('local = a + b, script has a value-function call', T) / b5('local = a + b', T))} 차이입니다.` });
     p(`지금 엔진에서는 값을 돌려주는 함수가 더 싼 방법입니다(${fmt(b5('local = value function (k)', R))} µs, 보통 함수에 전역 변수를 쓰면 ${fmt(b5('ordinary function (k), result in a global', R))} µs). 새 엔진에서는 거꾸로입니다. 보통 함수는 ${fmt(b5('ordinary function (k), result in a global', T))} µs, 값을 돌려주는 함수는 ${fmt(b5('local = value function (k)', T))} µs이고, 그것을 부른 스크립트의 다른 블록까지 느려집니다.`,
-        '그래서 새 엔진이 들어온 뒤에는, 가장 안쪽 반복이 들어 있는 스크립트에서 값을 돌려주는 함수를 부르지 않는 것이 가장 효과가 큰 요령이 됩니다. 결과를 변수에 남기는 보통 함수로 바꾸면 됩니다. 다만 지금 엔진에서는 손해이니 미리 바꿀 일은 아닙니다. 이 부분은 사이트에 들어오기 전에 개선될 수도 있습니다.');
+        '그래서 새 엔진이 들어온 뒤에는, 가장 안쪽 반복이 들어 있는 스크립트에서 값을 돌려주는 함수를 부르지 않는 것이 가장 효과가 큰 요령이 됩니다. 결과를 변수에 남기는 보통 함수로 바꾸면 됩니다. 다만 지금 엔진에서는 손해라서 서둘러 바꿀 일은 아닙니다. 이 부분은 사이트에 들어오기 전에 개선될 수도 있습니다.');
     h3('6.2 그 밖의 경우');
     ul([
         '블록이 4,000개를 넘는 스크립트 (스크립트 하나 기준)',
@@ -255,7 +255,7 @@ export function makeDoc() {
     h2('7. 덜 빨라지는 것과 새로 눈에 띄는 것');
     const recur20 = stmt('recursion, 20 deep (per call)', T, 20), recur500 = stmt('recursion, 500 deep (per call)', T, 500);
     ul([
-        `**리스트에 포함되어 있는가.** 항목 4,000개짜리 리스트에서 ${u('local = list contains (absent, 4000)')} µs → ${u('local = list contains (absent, 4000)', T)} µs로 그대로입니다. 처음부터 끝까지 하나씩 견주는 블록이라 엔진이 바뀌어도 리스트 길이만큼 걸립니다. 긴 리스트에서 자주 찾는다면 지금처럼 번호로 바로 꺼내는 구조가 낫습니다.`,
+        `**리스트에 포함되어 있는가.** 항목 4,000개짜리 리스트에서 ${u('local = list contains (absent, 4000)')} µs → ${u('local = list contains (absent, 4000)', T)} µs로 그대로입니다. 처음부터 끝까지 하나씩 견주는 블록이라 엔진이 바뀌어도 리스트 길이만큼 걸립니다. 긴 리스트에서 자주 찾는다면 지금처럼 번호를 써서 바로 꺼내는 구조가 낫습니다.`,
         `**깊은 재귀.** 20단 재귀는 한 단에 ${u('recursion, 20 deep (per call)', R, 20)} µs → ${fmt(recur20)} µs로 ${times(stmt('recursion, 20 deep (per call)', R, 20) / recur20)} 빨라지지만, 500단 재귀는 한 단에 ${u('recursion, 500 deep (per call)', R, 500)} µs → ${fmt(recur500)} µs로 ${times(stmt('recursion, 500 deep (per call)', R, 500) / recur500)}에 그칩니다. 64단보다 깊은 곳은 번역된 코드가 아니라 지금의 방식으로 돌기 때문입니다.`,
         `**함수 호출.** 한 줄짜리 함수를 부르는 값이 ${u('call a one-line function')} µs → ${u('call a one-line function', T)} µs입니다. ${times(x('call a one-line function'))} 빨라졌지만, 새 엔진에서는 변수에 값을 넣는 블록 ${Math.round(stmt('call a one-line function', T) / stmt('local = 1', T))}개 값입니다. 아주 짧은 일을 함수로 빼서 수만 번 부르면 함수 호출이 대부분의 시간을 차지하게 됩니다.`,
         `**"만큼 더하기".** 지금은 "정하기"(${u('global x = 1 (hidden)')} µs)와 "만큼 더하기"(${u('change x by 1')} µs)가 비슷한 값입니다. 새 엔진에서는 "정하기"가 ${u('global x = 1 (hidden)', T)} µs, "만큼 더하기"가 ${u('change x by 1', T)} µs로 ${Math.round(stmt('change x by 1', T) / stmt('global x = 1 (hidden)', T))}배 차이가 납니다. "만큼 더하기"는 결과를 반올림해서 글자로 바꾸는 일을 그대로 해야 하기 때문입니다. 새 엔진의 가장 안쪽 반복에서는 "변수를 (변수 + 1)로 정하기"가 더 쌉니다.`,
@@ -282,30 +282,31 @@ export function makeDoc() {
 
     // ---------- 9 ----------
     h2('9. 외부 가속기는 필요 없어지나');
-    p('원 글의 마지막 질문입니다. 가속기의 속도 측정에 흔히 쓰는 "곱하고 더하기"(합 = 합 + a × b)를 200만 번 하는 작품으로 1초에 몇 번 하는지 쟀습니다. 크롬 확장 tessvm과 엔트리 가속기의 값은 같은 컴퓨터에서 같은 작품으로 예전에 재 둔 것입니다.');
+    p('원 글의 마지막 질문입니다. 가속기의 속도 측정에 흔히 쓰는 "곱하고 더하기"(합 = 합 + a × b)를 200만 번 하는 작품으로 1초에 몇 번 하는지 쟀습니다. 크롬 확장 tessvm 0.4.19와 ' + ACCEL + '의 값은 같은 컴퓨터에서 같은 작품으로 따로 재 둔 것입니다.');
     const macRows = [
         { label: '지금 엔진', sub: `사이트, ${SITE.servedBuild}`, cls: 's2', v: (k) => mac(R, k) },
         { label: '새 엔진', sub: '개발판, 기본 설정', cls: 's1', v: (k) => mac(T, k) },
         { label: '새 엔진 + 실험 옵션', sub: 'turboFastMath, 결과가 달라짐', cls: 's1', v: (k) => mac('dev-fastmath', k) },
         { label: 'tessvm 0.4.19', sub: '크롬 확장', cls: 'ctx', v: (k) => MAC_EXT['tessvm 0.4.19'][k] },
-        { label: '엔트리 가속기', sub: '크롬 확장, 엔트리와 같은 계산', cls: 'ctx', v: (k) => MAC_EXT['엔트리 가속기 (엔트리 연산)'][k] },
+        { label: ACCEL, sub: '크롬 확장, 엔트리와 같은 계산', cls: 'ctx', v: (k) => MAC_EXT['엔트리 가속기 (엔트리 연산)'][k] },
     ];
     const macPanels = [['변수에 담긴 정수', 'var_int'], ['리스트에 담긴 긴 소수', 'list_flt']];
     const show = (v) => (Array.isArray(v) ? `${show(v[0])}~${show(v[1])}` : Number.isInteger(v) ? String(v) : fmt(v));
     fig({ key: 'mac', name: '곱하고 더하기', title: '곱하고 더하기를 1초에 몇 번 하나', sub: '단위는 백만 번. 가로축은 한 칸에 10배씩 커지는 눈금. 오른쪽일수록 빠릅니다',
         body: dotPanels({ rows: macRows, panels: macPanels.map(([title, k]) => ({ title, values: macRows.map(r => r.v(k)) })), domain: [0.03, 3000], unit: '백만 번/초', label: '다섯 가지 실행 환경의 곱하고 더하기 처리량' }),
         table: { head: ['실행 환경', '변수 정수', '리스트 정수', '리스트 정수(8개씩 풀어 씀)', '리스트 긴 소수'], rows: macRows.map(r => [r.label + ' (' + r.sub + ')', ...['var_int', 'list_int', 'list_int_u8', 'list_flt'].map(k => show(r.v(k)))]) },
-        note: '가속기의 값은 엔트리 가속기 설명서에 적힌 값이고 그 프로젝트의 측정 도구로 잰 것입니다. 이번에 잰 위의 세 줄과 재는 방법이 조금 다르므로 자릿수를 견주는 용도로 보세요.' });
+        note: '가속기의 값은 ' + ACCEL + ' 설명서에 적힌 값이고 그 프로젝트의 측정 도구로 잰 것입니다. 이번에 잰 위의 세 줄과 재는 방법이 조금 다르므로 자릿수를 견주는 용도로 보세요.' });
     const tess = MAC_EXT['tessvm 0.4.19'];
     p(`지금 엔진은 1초에 ${man(mac(R, 'var_int'))}, 새 엔진은 ${man(mac(T, 'var_int'))}으로 ${times(mac(T, 'var_int') / mac(R, 'var_int'))} 빨라집니다. 긴 소수는 ${man(mac(R, 'list_flt'))}에서 ${man(mac(T, 'list_flt'))}으로 ${times(mac(T, 'list_flt') / mac(R, 'list_flt'))}입니다. tessvm 0.4.19는 같은 일을 정수 ${man(tess.var_int)}, 긴 소수 ${man(tess.list_flt)} 합니다. 새 엔진은 tessvm의 ${Math.round(mac(T, 'var_int') / tess.var_int * 100)}%(정수), ${Math.round(mac(T, 'list_flt') / tess.list_flt * 100)}%(긴 소수) 속도까지 올라오는 셈입니다.`);
     const extWorks = works.filter(w => WORKS_EXT[w.name]);
     const full = (w) => (w.frames === 150 ? { a: w.a.totalMs, b: w.b.totalMs, est: false } : { a: w.a.medianMs * 150, b: w.b150.totalMs, est: true });
     const nowCell = (w) => { const f = full(w); return f.est ? `약 ${n0(Math.round(f.a / 10000) * 10000)}` : n0(f.a); };
     fig({ key: 'extworks', name: '작품으로 본 가속기와의 거리', title: '같은 작품의 처음 150프레임: 엔진과 가속기', sub: '블록 실행에 든 시간(ms). 짧을수록 빠릅니다',
-        body: tbl(['작품', '지금 엔진', '새 엔진', 'tessvm 0.4.19', '엔트리 가속기'], extWorks.map(w => [w.name, nowCell(w), `<b>${n0(full(w).b)}</b>`, n0(WORKS_EXT[w.name].tessvm), `${WORKS_EXT[w.name].accel[0]}~${WORKS_EXT[w.name].accel[1]}`]), 'num4'),
-        note: '가속기 두 칸은 엔트리 가속기 설명서의 값입니다. 브라우저가 아니라 Node에서 스크립트만 돌려 잰 값이라 붓으로 그리는 일의 무게가 다를 수 있습니다. 자릿수를 견주는 용도로 보세요. 레이트레이서의 지금 엔진 값은 20프레임에서 잰 프레임 시간으로 셈한 것입니다.' });
+        body: tbl(['작품', '지금 엔진', '새 엔진', 'tessvm 0.4.19', ACCEL], extWorks.map(w => [w.name, nowCell(w), `<b>${n0(full(w).b)}</b>`, n0(WORKS_EXT[w.name].tessvm), `${WORKS_EXT[w.name].accel[0]}~${WORKS_EXT[w.name].accel[1]}`]), 'num4'),
+        note: '가속기 두 칸은 ' + ACCEL + ' 설명서의 값입니다. 브라우저가 아니라 Node에서 스크립트만 돌려 잰 값이라 붓으로 그리는 일의 무게가 다를 수 있습니다. 자릿수를 견주는 용도로 보세요. 레이트레이서의 지금 엔진 값은 20프레임에서 잰 프레임 시간으로 셈한 것입니다.' });
     const gain = extWorks.map(w => full(w).a / full(w).b), gap = extWorks.map(w => full(w).b / WORKS_EXT[w.name].tessvm);
-    p(`작품으로 보면 새 엔진은 지금 엔진보다 ${times(Math.min(...gain))}~${times(Math.max(...gain))} 빠르지만, tessvm 0.4.19보다는 아직 ${times(Math.min(...gap))}~${times(Math.max(...gap))} 느립니다.`,
+    const gapA = extWorks.map(w => full(w).b / ((WORKS_EXT[w.name].accel[0] + WORKS_EXT[w.name].accel[1]) / 2));
+    p(`작품으로 보면 새 엔진은 지금 엔진보다 ${times(Math.min(...gain))}~${times(Math.max(...gain))} 빠르지만, tessvm 0.4.19보다는 아직 ${times(Math.min(...gap))}~${times(Math.max(...gap))}, ${ACCEL}보다는 ${times(Math.min(...gapA))}~${times(Math.max(...gapA))} 느립니다.`,
         '그래서 제 예상은 이렇습니다. 지금 엔진에서 조금 버겁던 작품, 예를 들어 프레임 하나에 20~100 ms가 들던 작품은 새 엔진에서 가속기 없이 부드럽게 돌 것입니다. 원 글의 예상이 맞는 부분입니다. 하지만 처음부터 가속기의 속도를 전제로 만든 무거운 작품(레이트레이서, 물리 시뮬레이션)은 새 엔진에서도 여전히 가속기가 필요합니다. 프레임 제한 없이 돌리기처럼 엔진이 주지 않는 기능에 기대는 작품도 마찬가지입니다.');
 
     // ---------- 10 ----------

@@ -66,17 +66,18 @@ export const q = (key, cfg = 'release') => { const v = QUIRK[cfg][key]; return A
 
 // ---- multiply-and-add throughput (macrun): million a second ----
 export const MAC = read('mac.json') || {};
-// the same work on the extensions, from 엔트리 가속기/README.md (same computer, measured by that project's own harness)
+// the same work on the extensions, from 엔트리 가속기/README.md of v1.5 (same computer, measured by that project's own harness)
+export const ACCEL = '엔트리 가속기 1.5';
 export const MAC_EXT = {
     'tessvm 0.4.19': { var_int: 21, list_int: 17, list_int_u8: 17, list_flt: 5 },
-    '엔트리 가속기 (엔트리 연산)': { var_int: [890, 931], list_int: 347, list_int_u8: 640, list_flt: 15 },
-    '엔트리 가속기 (JS 연산)': { var_int: [853, 890], list_int: [512, 525], list_int_u8: [1365, 1463], list_flt: 569 },
+    '엔트리 가속기 (엔트리 연산)': { var_int: [890, 931], list_int: 347, list_int_u8: 640, list_flt: 16 },
+    '엔트리 가속기 (JS 연산)': { var_int: 931, list_int: 525, list_int_u8: 1463, list_flt: [585, 602] },
 };
 // first 150 frames of the same works on the extensions (ms), same README
 export const WORKS_EXT = {
-    '엔트리 레이트레이서 v1.3.1': { tessvm: 1913, accel: [700, 728] },
-    'F1 Online 3D v3.3.1': { tessvm: 719, accel: [300, 308] },
-    '엔트리 복소함수 그래퍼 v2.1.1': { tessvm: 1165, accel: [261, 264] },
+    '엔트리 레이트레이서 v1.3.1': { tessvm: 1913, accel: [471, 475] },
+    'F1 Online 3D v3.3.1': { tessvm: 719, accel: [271, 272] },
+    '엔트리 복소함수 그래퍼 v2.1.1': { tessvm: 1165, accel: [218, 230] },
 };
 
 // ---- real works (works.mjs) ----
