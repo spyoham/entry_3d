@@ -3,8 +3,8 @@
 // Inline marks: **bold**, `code`, [text](address), {fig:key} for "사진 N". Numbers come from data.mjs.
 // A part with `only: [...]` belongs to those variants of the post alone (see VARIANTS): the post names the place
 // to get the extension from, and that place is not known when this is built (the Web Store address).
-import { dumbbell, dotPanels, esc, times } from '../../turbo/article/charts.mjs';
-import { VERSION, MACHINE, MAC, SITE_ENGINE, DEV_ENGINE, worksTimes, CHECKS, BLOCKS, BLOCKS_OLD, BLOCKS_NOT, shots, shot } from './data.mjs';
+import { dumbbell, dotPanels, esc, times } from '../../turbo/article/charts.mjs';      // times: a ratio as it is written in a figure
+import { VERSION, MACHINE, MAC, SITE_ENGINE, DEV_ENGINE, TESSVM, TESSVM_WORKS, tessvmTimes, worksTimes, CHECKS, BLOCKS, BLOCKS_OLD, BLOCKS_NOT, shots, shot } from './data.mjs';
 
 // S: the Web Store address alone, SG: with the repository's address for the source as well, G: the repository alone
 export const VARIANTS = ['G', 'S', 'SG'];
@@ -18,7 +18,7 @@ const man = (v) => { const m = mid(v) * 100; return m >= 10000 ? (m / 10000).toF
 const ms = (v) => (v >= 100 ? n0(v) : v >= 10 ? v.toFixed(0) : v.toFixed(1));
 // a ratio rounded down to two figures, so that no number in the text says more than was measured
 const floor2 = (r) => { const p = 10 ** Math.max(0, Math.floor(Math.log10(r)) - 1); return Math.floor(r / p) * p; };
-const about = (r) => n0(floor2(r)) + '배';
+const about = (r) => (r < 10 ? (Math.floor(r * 10) / 10).toFixed(1).replace(/\.0$/, '') : n0(floor2(r))) + '배';
 const short = (name) => name.replace(/^엔트리 /, '').replace(/ v\d+\.[\d.]+$/, '').replace(/ \(.*\)$/, '');
 
 export function makeDoc() {
@@ -80,15 +80,16 @@ export function makeDoc() {
     const macRows = [
         { label: '엔트리 원래 화면', sub: `사이트의 엔진 ${SITE_ENGINE}`, cls: 'ctx', k: 'site' },
         { label: '엔트리 새 엔진', sub: `개발판 ${DEV_ENGINE}, 아직 사이트에 없음`, cls: 'ctx', k: 'dev' },
-        { label: 'tessvm 0.4.19', sub: '크롬 확장', cls: 'ctx', k: 'tessvm' },
+        { label: `tessvm ${TESSVM}`, sub: '크롬 확장, 보통 작품', cls: 'ctx', k: 'tessvm' },
+        { label: `tessvm ${TESSVM}`, sub: '$TESSVM 변수를 둔 작품', cls: 'ctx', k: 'tessvmFast' },
         { label: `엔트리 가속기 ${VERSION}`, sub: '엔트리 연산 (엔트리와 같은 계산)', cls: 's1', k: 'entry' },
         { label: `엔트리 가속기 ${VERSION}`, sub: 'JS 연산', cls: 's1', k: 'js' },
     ];
     const round = (v) => (Array.isArray(v) ? v.map(round) : v >= 100 ? Math.round(v) : v >= 10 ? Math.round(v * 10) / 10 : v);
     fig({ key: 'mac', name: '곱하고 더하기', title: '곱하고 더하기를 1초에 몇 번 하나', sub: '단위는 백만 번. 가로축은 한 칸에 10배씩 커지는 눈금입니다. 오른쪽일수록 빠릅니다',
         legend: [{ cls: 's1', label: '엔트리 가속기' }, { cls: 'ctx', label: '견줄 대상' }],
-        body: dotPanels({ rows: macRows, panels: [['변수에 담긴 정수', 'var_int'], ['리스트에 담긴 긴 소수', 'list_flt']].map(([t, k]) => ({ title: t, values: macRows.map(r => round(MAC[r.k][k])) })), domain: [0.03, 3000], unit: '백만 번/초', label: '다섯 가지 실행 환경의 곱하고 더하기 처리량', labelW: 246 }),
-        note: `모두 같은 컴퓨터에서 같은 작품으로 쟀습니다. 엔트리 원래 화면은 작품 페이지의 실행 화면과 같은 방식으로 띄운 사이트의 엔진으로 잰 값이고, 새 엔진과 tessvm은 그 전에 잰 값입니다. 가속기는 ${VERSION}으로 세 번 잰 범위입니다.` });
+        body: dotPanels({ rows: macRows, panels: [['변수에 담긴 정수', 'var_int'], ['리스트에 담긴 긴 소수', 'list_flt']].map(([t, k]) => ({ title: t, values: macRows.map(r => round(MAC[r.k][k])) })), domain: [0.03, 3000], unit: '백만 번/초', label: '여섯 가지 경우의 곱하고 더하기 처리량', labelW: 246 }),
+        note: `모두 같은 컴퓨터에서 같은 작품으로 쟀습니다. 엔트리 원래 화면은 작품 페이지의 실행 화면과 같은 방식으로 띄운 사이트의 엔진으로 잰 값이고, 새 엔진은 그 전에 잰 값입니다. tessvm은 작품에 $TESSVM이라는 변수가 있으면 더 빠른 방식으로 돌기 때문에 두 경우를 따로 쟀습니다. 가속기는 그 변수가 있든 없든 같습니다. tessvm과 가속기는 여러 번 잰 범위입니다.` });
     p(`정수 계산은 엔트리 원래 화면이 1초에 ${man(macSite)}, 가속기가 약 ${man(MAC.entry.var_int)}입니다. 약 ${about(macE / macSite)}입니다. 엔트리가 준비하고 있는 새 엔진(개발판)은 ${man(MAC.dev.var_int)}인데, 그것과 견주어도 약 ${about(macE / MAC.dev.var_int)} 빠릅니다.`,
         `긴 소수는 사정이 다릅니다. 엔트리와 끝자리까지 같은 답을 내야 하는 "엔트리 연산"은 ${man(MAC.entry.list_flt)}(원래 화면의 약 ${about(mid(MAC.entry.list_flt) / MAC.site.list_flt)})이고, 자바스크립트 계산을 그대로 쓰는 "JS 연산"은 ${man(MAC.js.list_flt)}입니다. 두 계산 방식은 3장에서 설명합니다.`);
     p(`다음은 실제 작품입니다. 제가 만든 작품 ${all.length}개를 실제 엔트리 엔진(작품 페이지의 실행 화면과 같은 방식으로 띄운 것)과 가속기에서 각각 처음 ${frames}프레임씩 돌렸습니다. 시계를 프레임에 묶고 무작위 수도 같은 순서로 나오게 해서 두 쪽이 똑같은 일을 하게 했습니다. 그런 다음 끝났을 때의 변수, 리스트, 오브젝트 값이 모두 같은지 확인하고, 블록을 계산하는 데 든 시간을 견주었습니다.`);
@@ -100,7 +101,32 @@ export function makeDoc() {
         ], domain: [0.3, 1e6], unit: 'ms', label: '작품별 계산 시간: 엔트리 원래 실행 화면과 가속기', labelW: 190, nowName: '엔트리 원래 실행 화면', nextName: '가속기' }),
         table: { head: ['작품', '엔트리 (ms)', '가속기 엔트리 연산 (ms)', '배수 (낮은 쪽)', '가속기 JS 연산 (ms)', '견준 값'], rows: works.map(w => [short(w.name), n0(w.entry), ms(w.accel), n0(Math.floor(Math.min(...w.ratios))), ms(w.js), n0(w.values)]) },
         note: `작품 ${all.length}개 모두 값이 하나도 다르지 않았습니다(견준 값 ${n0(valuesN)}개). 화면을 그리는 시간은 양쪽 모두 뺐습니다. 두 번 돌렸고, 시간은 엔트리 쪽이 더 빨랐던 번의 값이며 배수는 두 번 가운데 낮은 쪽입니다. 값이 같은지는 엔트리 연산으로 확인했고, JS 연산은 같은 프레임의 시간만 쟀습니다. JS 연산은 가속기에서 15 ms 넘게 걸린 ${heavy.length}개만 그렸습니다. 나머지는 ${Math.ceil(lightMax)} ms 안에 끝나서 두 방식의 차이를 잴 수 없었습니다.` });
-    p(`엔트리와 같은 계산을 하면서 작품에 따라 ${about(rE[0])}에서 ${about(rE[1])}까지 빨라졌습니다. 가장 무거운 ${short(works[0].name)}는 엔트리에서 ${frames}프레임에 ${n0(works[0].entry / 1000)}초가 걸렸고 가속기에서는 ${ms(works[0].accel)} ms였습니다. 계산이 큰 작품 ${heavy.length}개를 JS 연산으로 돌리면 ${about(rJ[0])}에서 ${about(rJ[1])}입니다.`,
+    p(`엔트리와 같은 계산을 하면서 작품에 따라 ${about(rE[0])}에서 ${about(rE[1])}까지 빨라졌습니다. 가장 무거운 ${short(works[0].name)}는 엔트리에서 ${frames}프레임에 ${n0(works[0].entry / 1000)}초가 걸렸고 가속기에서는 ${ms(works[0].accel)} ms였습니다. 계산이 큰 작품 ${heavy.length}개를 JS 연산으로 돌리면 ${about(rJ[0])}에서 ${about(rJ[1])}입니다.`);
+
+    // ---------- against tessvm ----------
+    const tvAll = tessvmTimes();
+    const TV_MIN = 50;      // ms on tessvm's side: below it the accelerator's side is a few ms, mostly warm-up
+    const tvRows = (mode) => tvAll.filter(w => w[mode] && w[mode].same && w[mode].tessvm >= TV_MIN).sort((a, b) => b[mode].tessvm - a[mode].tessvm)
+        .map(w => ({ label: short(w.name) + (TESSVM_WORKS.has(w.name) ? ' *' : ''), fast: TESSVM_WORKS.has(w.name), now: w[mode].tessvm, next: w[mode].accel, ratio: Math.min(...w[mode].ratios) }));
+    const tvE = tvRows('entry'), tvJ = tvRows('js');
+    if (tvE.length < 4) throw new Error('too few works measured against tessvm: ' + tvE.length);
+    const tvDiffer = tvAll.filter(w => w.entry && !w.entry.same);
+    const tvLight = tvAll.filter(w => w.entry && w.entry.same && w.entry.tessvm < TV_MIN);
+    const span = (rows) => [Math.min(...rows.map(r => r.ratio)), Math.max(...rows.map(r => r.ratio))];
+    const said = (rows) => { const [a, b] = span(rows); return about(a) === about(b) ? `약 ${about(a)}` : `${about(a)}에서 ${about(b)}`; };
+    const tvVals = [...tvE, ...tvJ].flatMap(r => [r.now, r.next]);
+    const tvDomain = [10 ** Math.floor(Math.log10(Math.min(...tvVals)) - 0.15), 10 ** Math.ceil(Math.log10(Math.max(...tvVals)) + 0.05)];
+    p(`엔트리 작품을 빨리 돌려 주는 확장 프로그램으로는 tessvm이 먼저 나와 있고, 가속기는 tessvm에 맞춰 만든 작품도 그대로 돌게 만들었습니다. 그래서 tessvm ${TESSVM}(지금 웹스토어에 있는 판)과도 견주었습니다. 두 실행기를 크롬의 한 페이지 안에서 프레임마다 번갈아 돌리면서, 프레임이 끝날 때마다 변수와 리스트가 모두 같은지 확인했습니다.`);
+    fig({ key: 'tessvm', name: 'tessvm과 견준 것', title: `같은 ${frames}프레임을 계산하는 데 든 시간: tessvm과 견주면`, sub: '단위 ms. 가로축은 한 칸에 10배씩 커지는 눈금입니다. 왼쪽일수록 빠릅니다', tall: true,
+        legend: [{ cls: 's3', label: `tessvm ${TESSVM}` }, { cls: 's1', label: `엔트리 가속기 ${VERSION}` }],
+        body: dumbbell({ groups: [
+            { title: '엔트리 연산 (가속기의 기본값)', rows: tvE },
+            { title: 'JS 연산', rows: tvJ },
+        ], domain: tvDomain, unit: 'ms', label: '작품별 계산 시간: tessvm과 가속기', labelW: 190, nowName: `tessvm ${TESSVM}`, nextName: '가속기', nowCls: 's3' }),
+        table: { head: ['작품', `tessvm ${TESSVM} (ms)`, '가속기 엔트리 연산 (ms)', '배수 (낮은 쪽)'], rows: tvE.map(r => [r.label, n0(r.now), ms(r.next), times(r.ratio)]) },
+        note: `* 표는 $TESSVM 변수를 둔 작품입니다. tessvm은 확장이 쓰는 설정 그대로, 가속기는 tessvm에 맞춘 동작을 켜고 돌렸습니다. {fig:works}과는 재는 조건이 달라서 두 그림의 시간을 서로 견줄 수는 없습니다. 화면을 그리는 시간은 양쪽 모두 뺐습니다. 작품 ${tvAll.length}개를 돌려서 ${frames}프레임 내내 값이 같았고(소수는 10억분의 1까지 같으면 같다고 봄) tessvm에서 ${TV_MIN} ms 넘게 걸린 것만 그렸습니다. 중간에 값이 달라진 작품이 ${tvDiffer.length}개, 너무 가벼워서 뺀 작품이 ${tvLight.length}개입니다. 두 번 돌렸고, 시간은 tessvm 쪽이 더 빨랐던 번의 값이며 배수는 두 번 가운데 낮은 쪽입니다.` });
+    const tvFast = tvE.filter(r => r.fast), tvPlain = tvE.filter(r => !r.fast);
+    p(`tessvm은 작품에 $TESSVM이라는 변수가 있으면 더 빠른 방식으로 돕니다. 그 변수를 둔 작품 ${tvFast.length}개에서는 가속기가 ${said(tvFast)}, 그렇지 않은 작품 ${tvPlain.length}개에서는 ${said(tvPlain)} 빨랐습니다(엔트리 연산). JS 연산으로는 ${said(tvJ)}입니다. 곱하고 더하기({fig:mac})도 같은 모습입니다. 정수 계산에서 tessvm은 보통 작품이면 1초에 ${man(MAC.tessvm.var_int)}, $TESSVM 변수를 둔 작품이면 ${man(MAC.tessvmFast.var_int)}이고 가속기는 어느 쪽이든 약 ${man(MAC.entry.var_int)}입니다. 리스트에 담긴 정수의 곱하고 더하기는 $TESSVM 변수를 둔 작품에서 두 실행기가 같았습니다(둘 다 1초에 약 3.4억 번).`,
         '빨라지는 것은 프레임 하나를 계산하는 시간입니다. 반복이 한 바퀴마다 한 프레임을 쉬는 것, 기다리기, 신호가 전달되는 때 같은 박자는 엔트리와 같게 맞췄습니다. 그래서 게임이 빨리 감기처럼 되지 않습니다. 프레임 하나에 100 ms가 걸려 뚝뚝 끊기던 작품이 1 ms에 끝나서 부드러워지는 것입니다. 계산이 적어서 원래도 잘 돌던 작품은 차이가 보이지 않습니다.');
 
     // ---------- 3 ----------

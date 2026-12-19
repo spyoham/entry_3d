@@ -1,0 +1,17 @@
+in Chrome/147.0.7727.15
+same 엔트리 유체 시뮬레이터 v1.0.ent (281 variables and lists) [709 ms vs 1512 ms]
+same 이미지 생성 AI v1.0.ent (65 variables and lists) [1089 ms vs 1923 ms]
+same 블록 월드 v3.5.ent (2439 variables and lists) [472 ms vs 1304 ms]
+same 엔트리 레이트레이서 v1.3.1.ent (287 variables and lists) [248 ms vs 2834 ms]
+same F1 Online 3D v3.3.1.ent (1319 variables and lists) [87 ms vs 450 ms]
+same 엔트리 복소함수 그래퍼 v2.1.1.ent (227 variables and lists) [41 ms vs 942 ms]
+DIFF 엔트리 3D 물리 시뮬레이터 v1.0.ent: frame 1: var topText: "젤리 큐브 낙하   ·   정확: 유한요소 + Verlet, 강체 RK4\nt 0.002 s   ·   간격 2.083 ms × 16 = 한 장 1/30 s   ·   한 장 계산 0 s (지금 6%)\n에너지 61.03 J (운동 0, 위치 61.03, 탄성 -8.19e-16)   처음과 차이 0%\n연체 1개 · 사면체 320 · 마디 125 · 강체 0개 · 연체끼리 닿은 마디 0 · 강체 접촉 0" vs "젤리 큐브 낙하   ·   정확: 유한요소 + Verlet, 강체 RK4\nt 0.002 s   ·   간격 2.083 ms × 16 = 한 장 1/30 s   ·   한 장 계산 0 s (지금 6%)\n에너지 61.03 J (운동 0, 위치 61.03, 탄성 -7.63e-15)   처음과 차이 0%\n연체 1개 · 사면체 320 · 마디 125 · 강체 0개 · 연체끼리 닿은 마디 0 · 강체 접촉 0" [20 ms vs 45 ms]
+same 3D v5.ent (381 variables and lists) [17 ms vs 245 ms]
+same 엔트리 다양체 이징 v1.0.ent (187 variables and lists) [12 ms vs 99 ms]
+same 경계의 건축가 v1.0.ent (298 variables and lists) [17 ms vs 166 ms]
+same 엔트리 OBJ 렌더러 v1.0.ent (602 variables and lists) [9 ms vs 22 ms]
+same 3D 포탈 퍼즐 v2.ent (338 variables and lists) [10 ms vs 40 ms]
+same DOOM (Freedoom E1M1).ent (424 variables and lists) [5 ms vs 14 ms]
+DIFF 엔트리 배틀로얄 3D v1.3.ent: frame 1: list CT[721]: "#284657" vs "#294657" [40 ms vs 78 ms]
+same 엔트리 GMP v1.1.ent (190 variables and lists) [1 ms vs 2 ms]
+13 same, 2 different

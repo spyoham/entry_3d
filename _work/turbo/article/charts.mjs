@@ -17,8 +17,9 @@ const tickText = (v) => (v >= 1 ? v.toLocaleString('en-US') : String(+v.toPrecis
 const svg = (w, h, body, label) => `<svg class="chart" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
 
 // Two values a row on a log axis, joined by a line; the ratio is written at the right.
-// groups: [{ title, rows: [{ label, now, next }] }]
-export function dumbbell({ groups, domain, unit, label, labelW = 300, ratioW = 78, width = 760, nowName = '지금 엔진', nextName = '새 엔진', ref = null }) {
+// groups: [{ title, rows: [{ label, now, next }] }]; nowCls: the series class of the "now" dot (another one when
+// the thing compared with is another thing than in the figure before)
+export function dumbbell({ groups, domain, unit, label, labelW = 300, ratioW = 78, width = 760, nowName = '지금 엔진', nextName = '새 엔진', ref = null, nowCls = 's2' }) {
     const x0 = labelW + 12, x1 = width - ratioW - 14;
     const X = logScale(domain, [x0, x1]);
     const rowH = 24, groupH = 30, top = 34;
@@ -36,7 +37,7 @@ export function dumbbell({ groups, domain, unit, label, labelW = 300, ratioW = 7
 <rect x="0" y="${y}" width="${width}" height="${rowH}" fill="transparent"/>
 <text class="t lab" x="${labelW}" y="${cy + 4.5}" text-anchor="end">${esc(r.label)}</text>
 <line class="link" x1="${Math.min(a, b).toFixed(1)}" x2="${Math.max(a, b).toFixed(1)}" y1="${cy}" y2="${cy}"/>
-<circle class="s2 ring" cx="${a.toFixed(1)}" cy="${cy}" r="5.5"/><circle class="s1 ring" cx="${b.toFixed(1)}" cy="${cy}" r="5.5"/>
+<circle class="${nowCls} ring" cx="${a.toFixed(1)}" cy="${cy}" r="5.5"/><circle class="s1 ring" cx="${b.toFixed(1)}" cy="${cy}" r="5.5"/>
 <text class="t num" x="${width}" y="${cy + 4.5}" text-anchor="end">${same ? '<tspan class="t2">거의 같음</tspan>' : ratio >= 1 ? times(ratio) : '<tspan class="warn">' + times(1 / ratio) + ' 느림</tspan>'}</text></g>`);
             y += rowH;
         }
@@ -92,7 +93,9 @@ export function dotPanels({ rows, panels, domain, unit, label, labelW = 232, wid
             if (v == null) return;
             const y = top + k * rowH + rowH / 2 - 1, lo = Array.isArray(v) ? v[0] : v, hi = Array.isArray(v) ? v[1] : v, mid = Math.sqrt(lo * hi);
             const show = (n) => (Number.isInteger(n) ? String(n) : fmt(n));
-            const text = Array.isArray(v) ? `${show(lo)}~${show(hi)}` : show(v);
+            // the two ends of a range with the same number of decimals (4.9~5.0, not 4.90~5)
+            const dec = (n) => (String(n).split('.')[1] ?? '').length, d = Array.isArray(v) ? Math.max(dec(lo), dec(hi)) : 0;
+            const text = Array.isArray(v) ? (d && d <= 3 ? `${lo.toFixed(d)}~${hi.toFixed(d)}` : `${show(lo)}~${show(hi)}`) : show(v);
             body += `<g><title>${esc(rows[k].label)} · ${esc(p.title)}: ${text} ${unit}</title><rect x="${x0 - 6}" y="${y - rowH / 2}" width="${pw}" height="${rowH}" fill="transparent"/>
 <line class="stem" x1="${x0}" x2="${X(mid).toFixed(1)}" y1="${y}" y2="${y}"/><circle class="${rows[k].cls || 's1'} ring" cx="${X(mid).toFixed(1)}" cy="${y}" r="6"/>
 <text class="t num" x="${(X(mid) + 11).toFixed(1)}" y="${y + 4.5}">${text}</text></g>`;

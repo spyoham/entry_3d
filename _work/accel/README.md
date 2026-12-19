@@ -152,7 +152,7 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 | `node test/selfcheck.mjs 작품.ent … [--tessvm \| --entry]` | 실제 작품을 보통대로, 그리고 모든 계산을 bignumber.js로(`kernelsOnly`) 돌려 프레임마다 비교 | 14개 같음(40프레임), tessvm 설정을 켠 5개 같음(25프레임) |
 | `node test/spin.mjs` | 끝나지 않는 반복을 끊는 지킴이: 끝나지 않는 작품 9가지가 한도 직후에 멈추는지, 100만 바퀴를 넘는 반복 6가지의 답이 맞는지(두 계산 방식 × 올리기 × tessvm) | 통과 |
 | `node test/promote.mjs [작품.ent …]` | 전역 변수 올리기를 켠 것과 끈 것을 프레임마다 정확히 비교(무작위 작품 포함) | 무작위 3,000개 12,000회(반복 47,516개 고쳐 씀)와 저장소 작품 26개: 같음 |
-| `node test/diff.mjs 작품.ent … --tol 1e-9 [--src 폴더]` | tessvm 0.4.19(`--ref`로 다른 판)와 프레임마다 비교, 양쪽 스크립트 시간. `--tol` 없이는 끝자리 한 칸도 다르다고 함(블록 월드 v3.5가 그럼). `--src`: 다른 `src/` 사본(옛 판)을 같은 방법으로 잼 | 12개 중 10개 같음, 둘은 tessvm 자체 계산의 끝자리 |
+| `node test/diff.mjs 작품.ent … --tol 1e-9 [--src 폴더] [--ref 폴더] [--ref-kernel] [--browser]` | tessvm 0.4.19(`--ref`로 다른 판: 0.4.39는 `../tessvm/rel/0.4.39`)와 프레임마다 비교, 양쪽 스크립트 시간. `--browser`: Node 대신 화면 없는 Chromium의 한 페이지에서(시간을 잴 때는 이쪽). `--ref-kernel`: tessvm에 확장이 주는 커널 설정을 줌. `--tol` 없이는 끝자리 한 칸도 다르다고 함(블록 월드 v3.5가 그럼). `--src`: 다른 `src/` 사본(옛 판)을 같은 방법으로 잼 | 12개 중 10개 같음, 둘은 tessvm 자체 계산의 끝자리 |
 | `node test/bridge.mjs` | `window.tessvm`을 Entry Sync가 쓰는 순서대로 써 보기 | 통과 |
 | `node test/entrysync.mjs` | Entry Sync의 실제 페이지 스크립트를 넣고 방 서버를 흉내 | 통과 |
 | `node test/input.mjs [--mode js]` | 키보드·마우스·대답 상자(실제 브라우저 입력) | 통과 |
@@ -194,6 +194,7 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 |---|---|
 | `node article/shots.mjs [--software] [이름 …]` | 작품을 실행 화면에서 돌려 사진을 찍음(`article/shots/`, 막대와 설정 창도). 그래픽 카드를 쓰는 화면 없는 크롬으로 찍음 |
 | `node test/real/works.mjs --frames 150 --times 작품.ent … > article/out/works-times.N.txt` | 글의 작품 비교. 한 번 돌린 것이 파일 하나 |
+| `node test/diff.mjs --browser --frames 150 --tol 1e-9 --mode entry\|js --ref ../tessvm/rel/0.4.39 --ref-kernel 작품.ent … > article/out/tessvm-0.4.39.<방식>.N.txt` | 글의 tessvm 비교. tessvm의 판은 `data.mjs`의 `TESSVM` |
 | `node article/macentry.mjs` | 사이트의 엔진으로 곱하고 더하기를 잼(작품 실행 화면과 같은 방식의 페이지에서). `article/out/mac-entry.json` |
 | `node article/build.mjs [--no-shots]` | `content.mjs`의 글을 페이지(`article/index.html`, 사진을 잘라 내는 용도)로 만들고 사진, 글.txt, 도우미 페이지를 씀 |
 | `node article/boardcheck.mjs` | 글을 엔트리 사이트의 금칙어·금지 문자 검사에 물음(주소가 들어가는 세 경우 모두). 그 뒤 `build.mjs --no-shots`로 도우미 페이지에 표시 |
@@ -206,5 +207,8 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 - 엔트리 쪽 시간은 만들기 화면에서 다른 방법으로 잰 `엔트리 최적화 위키/05`의 18.4와 거의 같습니다(레이트레이서, F1, 3D v5, DOOM 등
   9개가 12% 안, 그 가운데 7개는 5% 안). 복소함수 그래퍼(여기 5.7초, 저기 49초)와 물리 시뮬레이터(85초, 52초)만 여러 배 다른데,
   까닭은 확인하지 않았습니다(여기서는 시계를 프레임에 묶습니다).
+- tessvm과 견줄 때는 먼저 웹스토어의 판을 확인합니다(크롬에 깔린 폴더, 또는 크롬 업데이트 서비스에 확장 id로 물음). 0.4.19와
+  0.4.39는 `$TESSVM` 작품에서 여러 배 차이가 납니다. tessvm의 곱하고 더하기는 `_work/tessvm/tsrv.mjs <포트> rel/<판>`을 띄우고
+  `_work/tessvm/macrun.mjs <작품> --port <포트>`(값은 `article/out/mac-tessvm-<판>.txt`에 적어 둠).
 - `--times`는 작품마다 브라우저를 새로 엽니다. Playwright의 시계는 한 번 넣으면 그 브라우저 컨텍스트의 모든 새 페이지에 처음부터
   들어가서(performance, Date, 이벤트 시각 모두) 실제 시간을 따로 챙겨 둘 틈이 없기 때문입니다.

@@ -48,7 +48,7 @@ const CSS = `
 :root{
   /* one reading column; every figure is a ruled block with a numbered title, the plot or picture, and one reading note */
   --bg:#ffffff; --panel:#f5f6f8; --ink:#191919; --ink2:#666666; --rule:#e7e7e7; --axis:#c2c2c2;
-  --accent:#1a5fb4; --s1:#257de0; --s2:#f47230; --ctx:#8a9099; --good:#0b7a3e; --bad:#c0392b;
+  --accent:#1a5fb4; --s1:#257de0; --s2:#f47230; --s3:#00b894; --ctx:#8a9099; --good:#0b7a3e; --bad:#c0392b;
   --font-body:"IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
   --font-mono:"IBM Plex Mono",Consolas,"Malgun Gothic",monospace;
   color-scheme:light;
@@ -93,8 +93,8 @@ svg .num{font-family:var(--font-mono);font-size:12.5px;font-variant-numeric:tabu
 svg .warn{fill:var(--bad)} svg .halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
 svg .grid{stroke:var(--rule);stroke-width:1} svg .axis{stroke:var(--axis);stroke-width:1} svg .link{stroke:var(--axis);stroke-width:2}
 svg .stem{stroke:var(--rule);stroke-width:2} svg .mark{stroke:var(--axis);stroke-width:1;stroke-dasharray:3 3}
-svg .s1{fill:var(--s1)} svg .s2{fill:var(--s2)} svg .ctx{fill:var(--ctx)} svg .ring{stroke:var(--bg);stroke-width:2}
-.s1{background:var(--s1)} .s2{background:var(--s2)} .ctx{background:var(--ctx)}
+svg .s1{fill:var(--s1)} svg .s2{fill:var(--s2)} svg .s3{fill:var(--s3)} svg .ctx{fill:var(--ctx)} svg .ring{stroke:var(--bg);stroke-width:2}
+.s1{background:var(--s1)} .s2{background:var(--s2)} .s3{background:var(--s3)} .ctx{background:var(--ctx)}
 table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.55}
 th{font-weight:600;color:var(--ink2);font-size:13px;text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--axis);vertical-align:bottom}
 td{padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}

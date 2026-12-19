@@ -1,0 +1,17 @@
+tessvm 0.4.39 (the copy Chrome had installed), multiply-add, 2026-12-19, headless Chrome 147
+  cd _work/tessvm && node tsrv.mjs 3139 rel/0.4.39      (serves that build to ext/harness/index.html)
+  node macrun.mjs <bench work> --port 3139              (M MAC/s, best of three rounds; each line is one run)
+
+the bench work as it is (_work/accel/test/data/macbench.ent, no $TESSVM variable):
+  var_int 20.1 | list_int 17.1 | list_int_u8 16.8 | list_flt 4.9
+  var_int 20.2 | list_int 16.8 | list_int_u8 16.5 | list_flt 5.0
+  var_int 20.3 | list_int 16.9 | list_int_u8 17.0 | list_flt 4.9
+
+the same work with a $TESSVM variable declared (node _work/tessvm/macbench.mjs out.ent --tess), which turns on
+tessvm's fast paths:
+  var_int 359.3 | list_int 341.3 | list_int_u8 660.6 | list_flt 10.5
+  var_int 372.4 | list_int 347.1 | list_int_u8 660.6 | list_flt 10.4
+
+the accelerator 1.6 with its tessvm setting on (node test/macbench.mjs --browser --tessvm), the same Chromium:
+  entry: var_int 930.9 | list_int 347.1 | list_int_u8 660.6 | list_flt 15.6      js: 890.4 | 538.9 | 1365.3 | 602.4
+  entry: var_int 930.9 | list_int 341.3 | list_int_u8 620.6 | list_flt 15.6      js: 930.9 | 512.0 | 1575.4 | 568.9
