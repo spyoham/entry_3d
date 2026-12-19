@@ -88,6 +88,14 @@ node article/rehearse.mjs && node article/rehearse.mjs plain
 - 목록(글머리표)은 꺼져 있다. 첨부 파일은 ent, eo, hwp, ppt(x), doc(x), png, jpg, pdf를 10 MB까지.
 - 확인하지 못한 것: 실제 편집기 서비스가 굵은 글씨와 글자 크기를 어떻게 옮기는지(로그인한 화면에서만 볼 수 있음). 이상하면 도우미의 "글자만"을 쓴다.
   `rehearse.mjs`의 변환은 흉내라서 클립보드에 담기는 것과 들어가는 순서만 본다.
+- 다른 글도 같은 도구로 올린다(둘째 글: `_work/accel/article/`, 엔트리 가속기 소개). 그 글부터 생긴 것:
+  - 올릴 때에야 정해지는 주소: 글의 조각에 `only: ['S', 'SG']`처럼 경우를 달고, `addr` 조각의 주소를 `{STORE}` 같은 표시로 둔다.
+    `writeHelper(doc, dest, { allText: {경우: 글}, choice })`가 도우미 페이지에 주소 칸과 스위치를 만들고, 복사할 때 표시를 넣은 주소로 바꾼다.
+    `choice`가 없으면 예전과 똑같은 페이지가 나온다(첫 글의 조각이 한 글자도 다르지 않음을 확인함).
+  - `steps` 조각(번호 붙은 줄), `pdf: false`(PDF 안내 빼기).
+  - `sitecheck.mjs`: 사이트 검사를 묻는 부분을 따로 뺀 것. 두 글의 `boardcheck.mjs`가 같이 쓴다.
+  - `rehearse.mjs --helper <도우미 파일> [--set 칸id=값] [--off 스위치id] [plain]`: 다른 글의 도우미로, 경우를 바꿔 가며 예행연습.
+  - `macrun.mjs --out <파일>`: 결과를 `out/mac.json`이 아닌 곳에(첫 글의 값을 덮어쓰지 않게).
 
 ## 알아 둘 것
 

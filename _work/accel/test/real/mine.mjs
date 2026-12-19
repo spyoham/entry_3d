@@ -27,7 +27,7 @@ function stateOf(vm) {
     return { vars, lists, objects, errors: vm.errors.map((e) => String(e.message)), unknown: vm.unknown.map(([type]) => type) };
 }
 
-/** Makes the machine, runs `ticks` frames and gives the state. Self-contained as well. */
+/** Makes the machine, runs `ticks` frames and gives the state (and `ms`, the time the frames took). Self-contained as well. */
 function runIn(Machine, project, ticks, opts, state) {
     // tessvm: false — these runs are compared with Entry itself, also for a work that carries $TESSVM
     const options = { mode: opts.mode ?? 'entry', clock: 'frame', tessvm: opts.tessvm ?? false };
@@ -44,8 +44,14 @@ function runIn(Machine, project, ticks, opts, state) {
     }
     const vm = new Machine(project, options);
     vm.start();
+    // (the page keeps the real clock aside: Playwright's clock, once Entry's page has it, is the whole browser context's)
+    const now = globalThis.__realNow ?? (() => performance.now());
+    const t0 = now();
     for (let i = 0; i < ticks; i++) vm.tick();
-    return state(vm);
+    const ms = now() - t0;
+    const out = state(vm);
+    out.ms = ms;
+    return out;
 }
 
 export function runInNode(project, ticks, opts = {}) {
@@ -74,6 +80,7 @@ export async function openMine(context) {
     page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
     await page.goto(served.base + '/test/real/mine.html');
     await page.waitForFunction(() => window.accelReady === true, null, { timeout: 30000 });
+    await page.evaluate(() => { window.__realNow = performance.now.bind(performance); });
     return {
         problems,
         run: (project, ticks, opts = {}) => page.evaluate(({ project, ticks, opts, runSrc, stateSrc }) => {

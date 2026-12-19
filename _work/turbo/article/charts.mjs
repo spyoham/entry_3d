@@ -30,7 +30,7 @@ export function dumbbell({ groups, domain, unit, label, labelW = 300, ratioW = 7
         for (const r of g.rows) {
             const cy = y + rowH / 2;
             const a = X(Math.max(r.now, domain[0])), b = X(Math.max(r.next, domain[0]));
-            const ratio = r.now / r.next;
+            const ratio = r.ratio ?? r.now / r.next;      // a row may bring its own (say the lowest of several runs)
             const same = ratio < 1.15 && ratio > 0.87;
             rowsOut.push(`<g><title>${esc(r.label)}: ${nowName} ${fmt(r.now)} ${unit} → ${nextName} ${fmt(r.next)} ${unit}</title>
 <rect x="0" y="${y}" width="${width}" height="${rowH}" fill="transparent"/>

@@ -1,6 +1,8 @@
 // Runs whole works on the real Entry engine and on the accelerator (mode 'entry') for a number of
 // frames and compares every variable, list and object.
-//   node test/real/works.mjs [--frames 30] [--seed 3] [--show] [--node] work.ent ...
+//   node test/real/works.mjs [--frames 30] [--seed 3] [--show] [--node] [--times] work.ent ...
+// --times: also says how long the frames took on each side (the engine's own work for a frame, no
+// drawing on either side), and runs the accelerator's other arithmetic (JS) for its time.
 // Both run at speed 50 (a frame every 20 ms) on a clock that moves only with the frames: Entry's
 // page gets Playwright's clock, the accelerator its frame clock set to the same moment. So waits,
 // the timer and the calendar agree, and whatever still differs is a difference in what the blocks
@@ -16,6 +18,7 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i
 const frames = Number(opt('frames', 30));
 const seed = Number(opt('seed', 3));
 const show = args.includes('--show');
+const times = args.includes('--times');
 const limit = Number(opt('timeout', 240)) * 1000; // for one work on the real engine
 const files = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--frames', '--seed', '--timeout'].includes(args[i - 1])));
 const within = (promise, ms, what) => {
@@ -34,14 +37,18 @@ async function reopen() {
 }
 let bad = 0;
 let skipped = 0;
+let ran = 0;
 for (const file of files) {
+    // (timing: once Entry's page has had the test's clock, every later page of that browser has it from its first
+    // moment, with no real clock left to keep aside; so every work gets a browser of its own)
+    if (times && ran++ > 0) await reopen();
     const project = await loadProjectWithPictures(file);
     project.speed = 50;
     // Entry keeps the last 5000 items of a list and drops the rest, the accelerator keeps them all
     const long = (project.variables ?? []).find((v) => v.variableType === 'list' && (v.array?.length ?? 0) > 5000);
     if (long) { console.log(`skip ${path.basename(file)}: the list "${long.name}" has ${long.array.length} items, Entry itself cuts it to 5000`); skipped++; continue; }
     let want;
-    try { want = await within(real.runVirtual(JSON.parse(JSON.stringify(project)), frames, { seed, stepMs: 20 }), limit, 'real Entry'); } catch (err) {
+    try { want = await within(real.runVirtual(JSON.parse(JSON.stringify(project)), frames, { seed, stepMs: 20, timed: times }), limit, 'real Entry'); } catch (err) {
         console.log(`ERROR ${path.basename(file)}: ${String(err).split('\n')[0].slice(0, 200)}`);
         bad++;
         await reopen();
@@ -83,7 +90,14 @@ for (const file of files) {
     if (want.state !== 'run' || want.ticks !== frames) notes.push(`entry ${want.state} after ${want.ticks}`);
     if (mine.unknown.length) notes.push(`unknown blocks: ${mine.unknown.join(',')}`);
     if (diffs.length) bad++;
-    console.log(`${diffs.length ? 'DIFF' : 'same'} ${path.basename(file)}: ${checked} values, ${diffs.length} differ${notes.length ? ' | ' + notes.join(' | ') : ''}`);
+    let timing = '';
+    if (times) {
+        // the best of three for the accelerator (its frames take a moment, the first run also warms the code up)
+        const again = async (o) => { let best = Infinity; for (let i = 0; i < 3; i++) best = Math.min(best, (browser ? await browser.run(project, frames, o) : runInNode(project, frames, o)).ms); return best; };
+        const mineMs = Math.min(mine.ms, await again(opts)), jsMs = await again({ ...opts, mode: 'js' });
+        timing = ` | ${frames} frames: entry ${want.ms.toFixed(0)} ms, accelerator ${mineMs.toFixed(1)} ms (${(want.ms / mineMs).toFixed(0)}x), js ${jsMs.toFixed(1)} ms (${(want.ms / jsMs).toFixed(0)}x)`;
+    }
+    console.log(`${diffs.length ? 'DIFF' : 'same'} ${path.basename(file)}: ${checked} values, ${diffs.length} differ${notes.length ? ' | ' + notes.join(' | ') : ''}${timing}`);
     for (const d of diffs.slice(0, show ? 60 : 6)) console.log('   ' + d.slice(0, 300));
 }
 await within(real.close(), 8000, 'closing the browser').catch(() => {});

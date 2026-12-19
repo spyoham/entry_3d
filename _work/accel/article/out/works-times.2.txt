@@ -1,0 +1,12 @@
+same 엔트리 복소함수 그래퍼 v2.1.1.ent: 15272 values, 0 differ | 150 frames: entry 5659 ms, accelerator 19.0 ms (298x), js 3.3 ms (1715x)
+same F1 Online 3D v3.3.1.ent: 326616 values, 0 differ | 150 frames: entry 79712 ms, accelerator 152.1 ms (524x), js 47.5 ms (1678x)
+same 엔트리 3D 물리 시뮬레이터 v1.0.ent: 466813 values, 0 differ | 150 frames: entry 84721 ms, accelerator 27.7 ms (3059x), js 16.7 ms (5073x)
+same 3D v5.ent: 31085 values, 0 differ | 150 frames: entry 15705 ms, accelerator 44.7 ms (351x), js 4.9 ms (3205x)
+same 엔트리 다양체 이징 v1.0.ent: 4959 values, 0 differ | 150 frames: entry 2465 ms, accelerator 2.5 ms (986x), js 2.7 ms (913x)
+same 경계의 건축가 v1.0.ent: 17845 values, 0 differ | 150 frames: entry 3177 ms, accelerator 2.6 ms (1222x), js 3.3 ms (963x)
+same 엔트리 OBJ 렌더러 v1.0.ent: 26566 values, 0 differ | 150 frames: entry 1149 ms, accelerator 3.6 ms (319x), js 2.6 ms (442x)
+same DOOM (Freedoom E1M1).ent: 218233 values, 0 differ | 150 frames: entry 813 ms, accelerator 0.8 ms (1016x), js 2.1 ms (387x)
+same 3D 포탈 퍼즐 v2.ent: 102253 values, 0 differ | 150 frames: entry 957 ms, accelerator 1.9 ms (504x), js 1.6 ms (598x)
+same 엔트리 배틀로얄 3D v1.3.ent: 4196 values, 0 differ | 150 frames: entry 395 ms, accelerator 0.9 ms (439x), js 0.7 ms (564x)
+same 엔트리 레이트레이서 v1.3.1.ent: 130804 values, 0 differ | 150 frames: entry 561017 ms, accelerator 209.4 ms (2679x), js 176.8 ms (3173x)
+all the same

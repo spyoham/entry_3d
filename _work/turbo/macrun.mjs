@@ -1,15 +1,17 @@
 // Multiply-and-add throughput (the work of _work/accel/test/macbench.mjs, the same one tessvm's own bench uses)
 // on the real Entry engine: each phase does N multiply-adds inside one tick; the tick is timed.
-//   node macrun.mjs [config,config...]  -> out/mac.json   (M MAC/s per phase)
+//   node macrun.mjs [config,config...] [--out file.json]  -> out/mac.json   (M MAC/s per phase)
+// --out: another file for the result (out/mac.json holds the values of the write-up on the new engine)
 import fs from 'node:fs';
 import path from 'node:path';
 import { openEditor, loadEnt, prepare, HERE } from './lib.mjs';
 import { CONFIGS } from './configs.mjs';
 const file = path.join(HERE, '..', 'accel', 'test', 'data', 'macbench.ent');
 const meta = JSON.parse(fs.readFileSync(file.replace(/\.ent$/, '.json'), 'utf8'));
-const which = (process.argv.slice(2).find(a => !a.startsWith('--')) || 'release,dev-block,dev-turbo,dev-fastmath').split(',');
+const argv = process.argv.slice(2), outAt = argv.indexOf('--out');
+const which = (argv.find((a, i) => !a.startsWith('--') && i !== outAt + 1) || 'release,dev-block,dev-turbo,dev-fastmath').split(',');
 fs.mkdirSync(path.join(HERE, 'out'), { recursive: true });
-const outFile = path.join(HERE, 'out', 'mac.json');
+const outFile = outAt >= 0 ? path.resolve(argv[outAt + 1]) : path.join(HERE, 'out', 'mac.json');
 const all = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : {};
 for (const c of which) {
     const { browser, page, errors } = await openEditor({ engine: CONFIGS[c].engine });

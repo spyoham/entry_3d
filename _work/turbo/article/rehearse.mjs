@@ -1,12 +1,15 @@
 // A full rehearsal of the helper page against the local write box: press the helper's button, paste into the box,
 // 27 times, then compare what the box holds with the helper's list. The markup conversion is a local stand-in
 // (the real one is the editor platform's service), so this shows the clipboard work and the order, not the styling.
-// usage: node article/rehearse.mjs [plain]      (plain: the helper's letters-only setting)
+// usage: node article/rehearse.mjs [plain] [--helper <file>] [--set id=text ...] [--off id ...]
+//   plain: the helper's letters-only setting; --helper: another post's helper page;
+//   --set, --off: what to type into a field and which switch to untick first, on a helper page that has them
 import fs from 'node:fs';
 import path from 'node:path';
 import { openEditor } from './writebox.mjs';
 import { HERE } from './data.mjs';
-const HELPER = 'file:///' + path.join(HERE, '..', '..', '..', '노하우 팁', '새 엔진', '올리기 도우미.html').replace(/\\/g, '/');
+const after = (flag) => process.argv.flatMap((a, i) => (a === flag && process.argv[i + 1] ? [process.argv[i + 1]] : []));
+const HELPER = 'file:///' + path.resolve(after('--helper')[0] || path.join(HERE, '..', '..', '..', '노하우 팁', '새 엔진', '올리기 도우미.html')).replace(/\\/g, '/');
 const plainMode = process.argv.includes('plain');
 // a headless browser keeps its own clipboard, so the computer's clipboard is left alone; it needs the permission that
 // a real browser gives a page on a click
@@ -17,7 +20,11 @@ hp.on('pageerror', e => console.log('[helper error]', String(e).slice(0, 200)));
 hp.on('console', m => { if (m.type() === 'error') console.log('[helper console]', m.text().slice(0, 200)); });
 await hp.goto(HELPER);
 console.log('helper: secure context', await hp.evaluate(() => window.isSecureContext), '| clipboard api', await hp.evaluate(() => !!(navigator.clipboard && window.ClipboardItem)));
-const items = await hp.evaluate(() => JSON.parse(document.getElementById('items').textContent).map(i => ({ kind: i.kind, no: i.no, first: i.text ? i.text.split('\n')[0] : '', last: i.text ? i.text.split('\n').pop() : '', paras: i.text ? i.text.split('\n').length : 0 })));
+for (const kv of after('--set')) { const k = kv.indexOf('='); await hp.fill('#f-' + kv.slice(0, k), kv.slice(k + 1)); }
+for (const id of after('--off')) await hp.uncheck('#s-' + id);
+if (await hp.locator('#choice-now').count()) console.log('helper says:', await hp.textContent('#choice-now'));
+// (a piece that has variants: the one chosen now, with what was typed filled in)
+const items = await hp.evaluate(() => JSON.parse(document.getElementById('items').textContent).map(i => (i.v ? { ...i, text: fill(cur(i).text) } : i)).map(i => ({ kind: i.kind, no: i.no, first: i.text ? i.text.split('\n')[0] : '', last: i.text ? i.text.split('\n').pop() : '', paras: i.text ? i.text.split('\n').length : 0 })));
 if (plainMode) await hp.check('input[name=fmt][value=plain]');
 // the title
 const act = async (f) => { const before = await hp.textContent('#status'); await f(); await hp.waitForFunction((b) => document.getElementById('status').textContent !== b, before, { timeout: 5000 }).catch(() => {}); };

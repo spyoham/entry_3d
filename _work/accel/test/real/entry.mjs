@@ -58,14 +58,23 @@ export async function pageStart() {
     await window.Entry.engine.toggleRun();
 }
 
-/** One frame (or none when the work has stopped). `sync`: bring the timer's value up to the clock first. */
+/**
+ * One frame (or none when the work has stopped). `sync`: bring the timer's value up to the clock first.
+ * Where the page kept the real clock (window.__realNow, see runVirtual's `timed`), the time the engine
+ * took for the frame is added to window.__tickMs.
+ */
 function pageTick({ keys, sync }) {
     const E = window.Entry;
     if (!E.engine.isState('run')) return false;
     for (const code of keys || []) E.container.mapEntityIncludeCloneOnScene(E.engine.raiseKeyEvent, ['keyPress', code]);
     if (sync && E.engine.projectTimer && E.engine.projectTimer.isInit) E.engine.updateProjectTimer();
+    const now = window.__realNow;
+    const t0 = now ? now() : 0;
     window.__gate.open = true;
-    try { E.engine.update(); } finally { window.__gate.open = false; }
+    try { E.engine.update(); } finally {
+        window.__gate.open = false;
+        if (now) window.__tickMs = (window.__tickMs || 0) + (now() - t0);
+    }
     return true;
 }
 
@@ -187,12 +196,22 @@ export async function openRealEntry({ headed = false } = {}) {
      * The same on a clock that only moves when told to: `stepMs` of it pass before every frame,
      * the way the accelerator's frame clock does. Waits, the timer and the calendar all follow it,
      * so a work that reads the clock gives the same values every time. Uses a page of its own.
+     * opts.timed: the result's `ms` is the time the engine took for the frames (Entry.engine.update
+     * alone, by the real clock, which is kept aside before the page's clock is replaced). Only the
+     * first run of a browser can be timed: the clock, once installed, is there for every later page
+     * of the browser from its first moment (performance, Date and event times alike).
      */
+    let clockInstalled = false;
     async function runVirtual(project, ticks, opts = {}) {
         const stepMs = opts.stepMs ?? 20;
         const { page, frame } = await enginePage();
         try {
             await frame.evaluate(pagePrepare, { project, seed: opts.seed ?? null });
+            if (opts.timed) {
+                if (clockInstalled) throw new Error('runVirtual: only the first run of a browser can be timed');
+                await frame.evaluate(() => { window.__realNow = performance.now.bind(performance); window.__tickMs = 0; });
+            }
+            clockInstalled = true;
             await page.clock.install();
             await page.clock.pauseAt(new Date(Date.now() + 60000));
             // what waits on a timer inside the page only goes on while the clock is pushed
@@ -216,6 +235,7 @@ export async function openRealEntry({ headed = false } = {}) {
             const out = await frame.evaluate(pageCollect);
             out.ticks = done;
             out.clockBase = clockBase;
+            if (opts.timed) out.ms = await frame.evaluate(() => window.__tickMs);
             return out;
         } finally {
             await page.close();

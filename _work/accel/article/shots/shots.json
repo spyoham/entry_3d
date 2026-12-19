@@ -1,0 +1,102 @@
+{
+ "bar": {
+  "w": 968,
+  "h": 40,
+  "parts": {
+   "run": {
+    "x": 8,
+    "y": 6,
+    "w": 68,
+    "h": 28
+   },
+   "mode": {
+    "x": 84,
+    "y": 6,
+    "w": 106,
+    "h": 28
+   },
+   "turbo": {
+    "x": 198,
+    "y": 10.90625,
+    "w": 44,
+    "h": 18.1875
+   },
+   "info": {
+    "x": 784.796875,
+    "y": 10.90625,
+    "w": 134,
+    "h": 18.1875
+   },
+   "full": {
+    "x": 926.796875,
+    "y": 6,
+    "w": 33.203125,
+    "h": 28
+   }
+  }
+ },
+ "ray": {
+  "name": "레이트레이서",
+  "file": "엔트리 레이트레이서 v1.3.1.ent",
+  "tps": 62,
+  "ms": 3.97,
+  "frames": 569,
+  "compileMs": 98.69999980926514,
+  "errors": [],
+  "unknown": [],
+  "info": "62 프레임/초 · 3.97 ms",
+  "software": false
+ },
+ "fluid": {
+  "name": "유체 시뮬레이터",
+  "file": "엔트리 유체 시뮬레이터 v1.0.ent",
+  "tps": 60,
+  "ms": 4.26,
+  "frames": 552,
+  "compileMs": 110.7000002861023,
+  "errors": [],
+  "unknown": [],
+  "info": "60 프레임/초 · 4.26 ms",
+  "software": false
+ },
+ "graph": {
+  "name": "복소함수 그래퍼",
+  "file": "엔트리 복소함수 그래퍼 v2.1.1.ent",
+  "tps": 62,
+  "ms": 0.06,
+  "frames": 551,
+  "compileMs": 81.09999990463257,
+  "errors": [],
+  "unknown": [],
+  "info": "62 프레임/초 · 0.06 ms",
+  "software": false
+ },
+ "f1": {
+  "name": "F1 Online 3D",
+  "file": "F1 Online 3D v3.3.1.ent",
+  "tps": 60,
+  "ms": 1.3,
+  "frames": 954,
+  "compileMs": 241.5,
+  "errors": [],
+  "unknown": [],
+  "info": "60 프레임/초 · 1.30 ms",
+  "software": false
+ },
+ "physics": {
+  "name": "3D 물리 시뮬레이터",
+  "file": "엔트리 3D 물리 시뮬레이터 v1.0.ent",
+  "tps": 62,
+  "ms": 0.79,
+  "frames": 378,
+  "compileMs": 91,
+  "errors": [],
+  "unknown": [],
+  "info": "62 프레임/초 · 0.79 ms",
+  "software": false
+ },
+ "popup": {
+  "w": 328,
+  "h": 531.21875
+ }
+}

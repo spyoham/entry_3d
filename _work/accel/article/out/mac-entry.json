@@ -1,0 +1,28 @@
+[
+ {
+  "when": "2026-12-19T14:21:23.707Z",
+  "engine": null,
+  "finished": false,
+  "rounds": {
+   "var_int": 2,
+   "list_int": 2,
+   "list_int_u8": 2,
+   "list_flt": 2
+  },
+  "stopped": null,
+  "seconds": 206,
+  "N": 2048000,
+  "mps": {
+   "var_int": 0.0825,
+   "list_int": 0.0733,
+   "list_int_u8": 0.1767,
+   "list_flt": 0.0615
+  },
+  "results": [
+   43008000,
+   22000,
+   22000,
+   891.9387570457156
+  ]
+ }
+]
