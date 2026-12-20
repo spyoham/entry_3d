@@ -35,6 +35,7 @@
 <script type="module">
 import { Player } from './src/player.js';
 import { readEnt, findAsset } from './src/ent.js';
+import { ownAssetPath } from './src/site.js';
 
 const params = new URLSearchParams(location.search);
 const drop = document.getElementById('drop');
@@ -45,13 +46,33 @@ const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'i
     mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg' };
 let player = null;
 
+/**
+ * Entry's own default pictures and sound (the Entry-bot, its bark). A work file made by the offline
+ * Entry names them but does not carry them. This page is sandboxed and may not read anything from
+ * the site, so the extension's file.html fetches them and hands them over in the window's name
+ * (ea-own=name:type:base64;…), which also outlives a reload. (This page must not change its own
+ * address, not even the part after #: Chrome then refuses to load it again.)
+ */
+function ownFiles() {
+    const text = String(window.name).startsWith('ea-own=') ? window.name.slice(7) : '';
+    const files = new Map();
+    for (const part of text.split(';')) {
+        const [name, type, data] = part.split(':');
+        if (!data || !/^[\w.-]+$/.test(name)) continue;
+        try { files.set(name, new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: type || '' })); } catch { /* not base64 */ }
+    }
+    return files;
+}
+const own = ownFiles();
+const ownAsset = (asset) => own.get((ownAssetPath(asset) ?? '').replace(/^images\/media\//, '')) ?? null;
+
 async function open(file) {
     title.textContent = `${file.name} 여는 중…`;
     try {
         const { project, files } = await readEnt(new Uint8Array(await file.arrayBuffer()));
         const resolve = (asset, kind) => {
             const hit = findAsset(files, asset, kind);
-            if (!hit) return null;
+            if (!hit) return ownAsset(asset);
             const ext = (hit.path.match(/\.(\w+)$/) ?? [, ''])[1].toLowerCase();
             return new Blob([hit.bytes], { type: TYPES[ext] ?? '' });
         };

@@ -16,7 +16,8 @@ $('open').addEventListener('click', async (event) => {
     event.preventDefault();
     const s = await api.storage.local.get(DEFAULTS);
     const query = new URLSearchParams({ mode: s.mode === 'js' ? 'js' : 'entry', tessvm: ['auto', 'on', 'off'].includes(s.tessvm) ? s.tessvm : 'auto', ...(s.turbo === true ? { turbo: '1' } : {}) });
-    api.tabs.create({ url: api.runtime.getURL('player.html') + '?' + query });
+    // file.html fetches Entry's default pictures and sound and goes on to player.html with them
+    api.tabs.create({ url: api.runtime.getURL('file.html') + '?' + query });
 });
 for (const radio of document.querySelectorAll('input[name=mode]')) {
     radio.addEventListener('change', () => { if (radio.checked) api.storage.local.set({ mode: radio.value }); });

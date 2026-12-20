@@ -132,16 +132,25 @@ export function signedInUser(doc = document) {
 /** Entry's stored file names are plain letters and digits; anything else is not pasted into an address. */
 const safe = (name) => (/^[A-Za-z0-9]+$/.test(String(name ?? '')) ? String(name) : '');
 
+/**
+ * Entry's own pictures and sounds (the Entry-bot and its bark of a new work) are named by the folder
+ * of the Entry that made the work: /lib/entry-js/images/media/… on the site, ./bower_components/entry-js/…
+ * in the offline Entry. Gives the part after entry-js/ ("images/media/bark.mp3"), or null for any other file.
+ */
+export function ownAssetPath(asset) {
+    const own = String(asset?.fileurl ?? '').replace(/\\/g, '/').match(/(?:^|\/)entry-js\/(images\/[A-Za-z0-9_./-]+)$/);
+    return own && !own[1].includes('..') ? own[1] : null;
+}
+
 /** Where Entry itself gets a picture or a sound from: the address it carries, or one made from its file name. */
 export function assetUrls(asset, kind, origin = location.origin) {
     const urls = [];
     if (asset.fileurl) {
         try { urls.push(new URL(String(asset.fileurl).replace(/^\.\//, '/'), origin).href); } catch { /* not an address */ }
     }
-    // Entry's own pictures and sounds (the Entry-bot and its bark of a new work), named by the folder of
-    // another Entry (the offline one says ./bower_components/entry-js/…): the site keeps them under /lib
-    const own = String(asset.fileurl ?? '').replace(/\\/g, '/').match(/(?:^|\/)entry-js\/(images\/[A-Za-z0-9_./-]+)$/);
-    if (own && !own[1].includes('..')) urls.push(`${origin}/lib/entry-js/${own[1]}`);
+    // Entry's own pictures and sounds, named by the folder of another Entry: the site keeps them under /lib
+    const own = ownAssetPath(asset);
+    if (own) urls.push(`${origin}/lib/entry-js/${own}`);
     const name = safe(asset.filename);
     if (name) {
         const dir = `${origin}/uploads/${name.slice(0, 2)}/${name.slice(2, 4)}`;

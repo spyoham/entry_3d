@@ -155,7 +155,7 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 | `node test/diff.mjs 작품.ent … --tol 1e-9 [--src 폴더] [--ref 폴더] [--ref-kernel] [--browser]` | tessvm 0.4.19(`--ref`로 다른 판: 0.4.39는 `../tessvm/rel/0.4.39`)와 프레임마다 비교, 양쪽 스크립트 시간. `--browser`: Node 대신 화면 없는 Chromium의 한 페이지에서(시간을 잴 때는 이쪽). `--ref-kernel`: tessvm에 확장이 주는 커널 설정을 줌. `--tol` 없이는 끝자리 한 칸도 다르다고 함(블록 월드 v3.5가 그럼). `--src`: 다른 `src/` 사본(옛 판)을 같은 방법으로 잼 | 12개 중 10개 같음, 둘은 tessvm 자체 계산의 끝자리 |
 | `node test/bridge.mjs` | `window.tessvm`을 Entry Sync가 쓰는 순서대로 써 보기 | 통과 |
 | `node test/entrysync.mjs` | Entry Sync의 실제 페이지 스크립트를 넣고 방 서버를 흉내 | 통과 |
-| `node test/input.mjs [--mode js]` | 키보드·마우스·대답 상자(실제 브라우저 입력) | 통과 |
+| `node test/input.mjs [--mode js]` | 키보드·마우스·대답 상자(실제 브라우저 입력). 엔트리 목록 밖의 키(F1, Home, Delete, 숫자판; tessvm의 번호), 작품이 읽지 않는 키는 페이지에 남는지, 마우스 버튼 동시 누름, tessvm 방식의 숫자판 | 통과 |
 | `node test/assets.mjs` | 그림·소리 불러오기: 벡터라고 적힌 그림에 PNG가 온 경우, 종류 표시 없는 SVG, 사이트가 404 안내 페이지를 200으로 준 소리(`sound/` 폴더에서 다시 찾음), 못 불러온 것의 종류·이름·까닭 | 통과 |
 | `node test/sound.mjs [--mode js]` | 소리 재생·끝까지 기다리기·음량·모두 멈추기(출력을 분석기로 들음) | 통과 |
 | `node test/browser.mjs [--mode js] [--turbo] 작품.ent …` | 실행 화면에서 돌려 오류·모르는 블록을 보고 `test/shots/`에 그림 저장 | 오류 없음 |
@@ -170,6 +170,15 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 - 함수가 낀 박자 시험(`conformance.mjs`의 `…functions…`)은 실제 엔진 페이지의 `requestAnimationFrame`을 시험이 쥐고
   작품의 프레임마다 한 번 부릅니다(`pageHoldFrames`). 브라우저에 맡기면 작품의 프레임과 시험의 요청 사이에 화면
   프레임이 끼어드는 때가 있어서, 엔트리 쪽 값이 한 프레임 앞서 나오곤 했습니다(전체를 돌릴 때만 보였음).
+- **`player.html`은 격리된(sandbox) 확장 페이지다**(번역한 코드를 `new Function`으로 돌리려면 그래야 함). 그래서 (1) 호스트 권한이 있어도
+  사이트에서 아무것도 읽지 못하고(출처가 없는 페이지라 CORS에 걸림), 확장의 다른 페이지를 프레임으로 넣어도 격리가 물려 내려가 소용없다.
+  `엔트리 가속기/file.html`(격리 안 됨)이 엔트리의 기본 그림·소리 셋을 받아 `window.name`에 담고 `player.html`로 넘어간다(v1.7).
+  (2) **이 페이지는 제 주소를 바꾸면 안 된다**: `history.replaceState`나 `location.hash`를 한 번이라도 쓰면 그 뒤의 새로 고침을 크롬이
+  `ERR_BLOCKED_BY_CLIENT`로 막는다. 주소(`#…`)로 넘기고 지우는 방식을 먼저 만들었다가 `ext.mjs`의 새로 고침 단계에서 드러났다.
+  `file.html`·`file.js`·`popup.*`·`content.js`·`manifest.json`은 `엔트리 가속기/`에만 있다(`build.mjs`가 만들지 않음).
+- **키 번호**(v1.7): `src/player.js`의 `keyCodeOf(event, tessvm)`. tessvm 방식이면 tessvm 0.4.39의 표(`vendor/tessvm/web/boot.js`의
+  `KEY_CODES`, 없는 키는 `event.keyCode`), 아니면 엔트리의 표를 먼저 보고 없는 키만 tessvm의 번호. 둘이 다른 것은 숫자판 0~9뿐이다.
+  엔트리 목록 밖의 키는 작품이 읽을 때만(`vm.keysRead`) 페이지에서 가로챈다: 안 그러면 작품이 도는 동안 F5·F12가 죽는다.
 - **그림·소리를 불러오는 쪽을 고쳤으면 실제 사이트의 작품 여럿으로 확인할 것**(v1.6.1, 2026-12-20). 벡터 그림이 사이트에서 하나도
   안 나오는 버그가 v1.0부터 있었는데, `.ent` 파일(안에 SVG가 들어 있음)과 직접 만든 작품(그림이 거의 없음)으로만 시험해서 몰랐다.
   `ext.mjs`는 막대의 "못 불러온" 알림이 있어도 통과로 치므로 출력의 `message`를 볼 것. 사이트는 벡터 그림의 주소

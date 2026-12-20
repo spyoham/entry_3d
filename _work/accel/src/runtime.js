@@ -141,6 +141,37 @@ export class Entity {
     }
 }
 
+/**
+ * The keys a work asks about: the numbers of its "when key pressed" heads and of its "is key
+ * pressed" blocks. any: one of those blocks takes its key from another block, so it may be any key.
+ * (The player lets the page keep a key the work never asks about, if Entry has no number for it.)
+ */
+function keysRead(model, hats) {
+    const codes = new Set();
+    let any = false;
+    for (const [, event, key] of hats) if (event === 'key') codes.add(Number(key));
+    const seen = new Set();
+    const walk = (node) => {
+        if (!node || typeof node !== 'object' || seen.has(node)) return;
+        seen.add(node);
+        if (Array.isArray(node)) { for (const item of node) walk(item); return; }
+        if (node.type === 'is_press_some_key') {
+            const key = node.params?.[0];
+            if (key && typeof key === 'object') any = true;
+            else codes.add(Number(key));
+        }
+        walk(node.params);
+        walk(node.statements);
+    };
+    for (const target of model.targets) walk(target.scripts);
+    for (const fn of model.functions ?? []) {
+        let content = fn.content;
+        if (typeof content === 'string') { try { content = JSON.parse(content); } catch { content = null; } }
+        walk(content);
+    }
+    return { codes, any };
+}
+
 function lookup(items, key) {
     if (key === null || key === undefined || key === '') return null;
     for (const item of items) if (item.id === key) return item;
@@ -307,6 +338,7 @@ export class Vm {
         this.hats = [];
         // eslint-disable-next-line no-new-func
         new Function('R', compiled.source)(this);
+        this.keysRead = keysRead(model, this.hats);
         for (const [ti, event, key, fn] of this.hats) {
             const hats = this.targets[ti].hats;
             if (event === 'key' || event === 'message') {

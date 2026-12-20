@@ -82,12 +82,70 @@ for (let i = 0; i < 26; i++) {
 }
 for (let i = 0; i < 10; i++) KEY_CODES[String(i)] = 48 + i;
 
-export function keyCodeOf(event) {
+/** The key's number as Entry gives it, or null for a key Entry does not know (F1, Home, the number pad's + …). */
+function entryKeyCode(event) {
     let code = event.code === undefined || event.code === '' ? event.key : event.code;
     if (!code) return null;
     code = code.replace('Digit', '').replace('Numpad', '');
     if (code.indexOf('Shift') > -1) code = code.replace('Left', '').replace('Right', '');
     return KEY_CODES[code] ?? null;
+}
+/** The numbers Entry itself gives: the page always loses these keys to a running work, as on Entry. */
+const ENTRY_KEYS = new Set(Object.values(KEY_CODES));
+
+/**
+ * tessvm's key numbers: the old keyCode of every key, by where the key sits (KeyboardEvent.code).
+ * Where Entry has a number it is the same one, but for the number pad: Entry reads its digits as the
+ * digits of the top row (49 for both 1s), tessvm keeps them apart (97 for the pad's 1).
+ */
+const TESSVM_KEY_CODES = {
+    Backspace: 8, Tab: 9, Enter: 13, ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17, ControlRight: 17, AltLeft: 18, AltRight: 18,
+    CapsLock: 20, Escape: 27, Space: 32, PageUp: 33, PageDown: 34, End: 35, Home: 36,
+    ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Insert: 45, Delete: 46,
+    Semicolon: 186, Equal: 187, Comma: 188, Minus: 189, Period: 190, Slash: 191, Backquote: 192,
+    BracketLeft: 219, Backslash: 220, BracketRight: 221, Quote: 222,
+};
+for (let i = 0; i < 26; i++) TESSVM_KEY_CODES['Key' + String.fromCharCode(65 + i)] = 65 + i;
+for (let i = 0; i < 10; i++) {
+    TESSVM_KEY_CODES['Digit' + i] = 48 + i;
+    TESSVM_KEY_CODES['Numpad' + i] = 96 + i;
+}
+for (let i = 1; i <= 12; i++) TESSVM_KEY_CODES['F' + i] = 111 + i;
+
+/** The key's number as tessvm gives it: from the table, else the browser's own old number for the key. */
+function tessvmKeyCode(event) {
+    const mapped = TESSVM_KEY_CODES[event.code];
+    if (mapped !== undefined) return mapped;
+    const code = event.keyCode;
+    // 229: a key the input method has taken (typing Korean); there is no key to tell of
+    return code > 0 && code !== 229 ? code : null;
+}
+
+/**
+ * The number a work knows the key by, or null for no key at all.
+ * tessvm: true for a work run the tessvm way: tessvm's numbers. Otherwise Entry's, and for the keys
+ * Entry has no number for (F1 to F12, Home, End, Delete, the number pad's signs …) tessvm's as well,
+ * so that every key of the keyboard can be asked about.
+ */
+export function keyCodeOf(event, tessvm = false) {
+    if (!tessvm) {
+        const code = entryKeyCode(event);
+        if (code !== null) return code;
+    }
+    return tessvmKeyCode(event);
+}
+
+/**
+ * Whether the page loses the key to the running work (no scrolling on Space, no reload on F5).
+ * The keys Entry knows: always, as Entry does it. Any other key only when the work asks about it,
+ * so that F5, F11 and F12 stay the browser's in a work that never reads them. A chord with Ctrl or ⌘
+ * stays the browser's either way.
+ */
+function claimsKey(vm, event, code) {
+    if (event.ctrlKey || event.metaKey) return false;
+    if (ENTRY_KEYS.has(code)) return true;
+    const read = vm.keysRead;
+    return !read || read.any || read.codes.has(code);
 }
 
 function el(tag, className, parent, text) {
@@ -642,16 +700,16 @@ export class Player {
         on(win, 'keydown', (event) => {
             const vm = this.vm;
             if (!vm || typing(event)) return;
-            const code = keyCodeOf(event);
+            const code = keyCodeOf(event, vm.tessvm);
             if (code === null) return;
             if (vm.running) {
                 // the page must not scroll or act on the keys the work is played with
-                if (!event.ctrlKey && !event.metaKey) event.preventDefault();
+                if (claimsKey(vm, event, code)) event.preventDefault();
                 vm.keyDown(code);
             } else vm.keys.add(code);
         }, true);
         on(win, 'keyup', (event) => {
-            const code = keyCodeOf(event);
+            const code = keyCodeOf(event, this.vm?.tessvm);
             if (code !== null) this.vm?.keyUp(code);
         }, true);
         on(win, 'blur', () => { this.vm?.keys.clear(); });

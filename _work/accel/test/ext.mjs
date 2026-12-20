@@ -209,6 +209,7 @@ try {
     const fileProblems = [];
     filePage.on('pageerror', (e) => fileProblems.push(e.message));
     filePage.on('console', (m) => { if (m.type() === 'error') fileProblems.push(m.text().slice(0, 300)); });
+    await filePage.waitForURL(/\/player\.html/, { timeout: 20000 }); // file.html goes on to it with Entry's default files
     await filePage.waitForFunction(() => window.openProject, null, { timeout: 20000 });
     ok(filePage.url().includes('/player.html?') && filePage.url().includes('mode=' + other.mode), 'the popup opens the page for .ent files with the chosen settings', filePage.url().replace(extId, '<id>'));
     await filePage.setInputFiles('#file', path.resolve(here, '../../../3D v5.ent'));
@@ -220,6 +221,27 @@ try {
     ok(local.frames > 60 && local.errors === 0 && local.ticker === 'worker' && local.mode === other.mode, 'a work file runs in it', local);
     ok(fileProblems.length === 0, 'no errors on that page', fileProblems.slice(0, 3));
     await filePage.screenshot({ path: path.join(shots, 'ext-file-page.png') });
+    // a work file that names Entry's default pictures and sound without carrying them (as the offline Entry writes it):
+    // file.html has fetched the three from the site (these three reads of public files are all the test asks of it)
+    const loaded = () => filePage.evaluate(() => {
+        const all = window.player.vm.model.targets.flatMap((t) => [...t.pictures.map((p) => [p.name, !!p.source]), ...t.sounds.map((s) => [s.name, !!s.buffer])]);
+        return { message: document.querySelector('.ea-bar [title]')?.textContent ?? '', notice: [...document.querySelectorAll('.ea-bad')].map((e) => e.textContent).join(' '),
+            total: all.length, missing: all.filter(([, has]) => !has).map(([name]) => name) };
+    });
+    const openDefaults = async () => {
+        const before = await filePage.evaluate(() => document.querySelector('#name').textContent);
+        await filePage.setInputFiles('#file', path.resolve(here, '../../../3D 포탈 퍼즐 v2.ent'));
+        // the name of the work stands there once it is loaded ("… 여는 중…" until then)
+        await filePage.waitForFunction((before) => { const t = document.querySelector('#name').textContent; return t !== before && !/여는 중/.test(t) && !!window.player?.vm; }, before, { timeout: 60000 });
+        return loaded();
+    };
+    const withDefaults = await openDefaults();
+    ok(withDefaults.total >= 4 && withDefaults.missing.length === 0 && !/못 불러온/.test(withDefaults.notice), "Entry's default pictures and sound that a work file does not carry are there", withDefaults);
+    await filePage.reload();
+    await filePage.waitForFunction(() => window.openProject, null, { timeout: 20000 });
+    const afterReload = await openDefaults();
+    ok(afterReload.missing.length === 0 && !/못 불러온/.test(afterReload.notice), 'and after the page is loaded again', afterReload);
+    ok(fileProblems.length === 0, 'still no errors on that page', fileProblems.slice(0, 3));
     if (problems.length) console.log('page problems:', problems.slice(0, 5));
 } finally {
     await ctx.close();

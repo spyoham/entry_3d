@@ -218,6 +218,11 @@ export class Extras {
             on(view, 'pointerdown', set);
             on(window, 'pointerup', set);
             on(view, 'pointermove', (event) => { if (event.buttons !== this.buttons) set(event); });
+            // a second button pressed while one is held, or one of two let go, is no pointerdown and no
+            // pointerup; the mouse events tell of each button (the release also away from the stage)
+            on(view, 'mousedown', set);
+            on(window, 'mouseup', (event) => { if (this.buttons) set(event); });
+            on(view, 'pointercancel', () => { this.buttons = 0; this.write('buttons', 0); });
             on(window, 'blur', () => { this.buttons = 0; this.write('buttons', 0); });
             on(view, 'contextmenu', (event) => event.preventDefault());
         }
