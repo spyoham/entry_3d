@@ -413,8 +413,16 @@ export class Player {
         this.draw();
         const notes = [];
         if (vm.unknown.length) notes.push(`지원하지 않는 블록 ${vm.unknown.length}종: ${vm.unknown.slice(0, 4).map(([type]) => type).join(', ')}${vm.unknown.length > 4 ? ' …' : ''}`);
-        if (missing.length) notes.push(`못 불러온 그림·소리 ${missing.length}개`);
-        this.setMessage(notes.join(' · '), notes.length > 0);
+        let detail = '';
+        if (missing.length) {
+            const count = (kind) => missing.filter((m) => m.kind === kind).length;
+            const parts = [[count('image'), '그림'], [count('sound'), '소리']].filter(([n]) => n).map(([n, word]) => `${word} ${n}개`);
+            notes.push(`못 불러온 ${parts.join(', ')}`);
+            // which ones: shown when the pointer rests on the line
+            const names = missing.slice(0, 12).map((m) => `${m.kind === 'sound' ? '소리' : '그림'} "${m.name}"${m.why ? ` (${m.why})` : ''}`);
+            detail = `\n못 불러온 것: ${names.join(', ')}${missing.length > 12 ? ` 외 ${missing.length - 12}개` : ''}`;
+        }
+        this.setMessage(notes.join(' · '), notes.length > 0, detail);
         this.showCover(null);
         this.sync();
         document.fonts?.ready.then(() => { if (this.vm === vm) this.fontsReady(); });
@@ -571,9 +579,9 @@ export class Player {
         if (progress !== null) this.progressBar.style.width = `${Math.round(progress * 100)}%`;
     }
 
-    setMessage(text, bad = false) {
+    setMessage(text, bad = false, detail = '') {
         this.message.textContent = text;
-        this.message.title = text;
+        this.message.title = text + detail;
         this.message.classList.toggle('ea-bad', bad);
     }
 

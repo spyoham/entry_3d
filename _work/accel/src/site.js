@@ -138,18 +138,33 @@ export function assetUrls(asset, kind, origin = location.origin) {
     if (asset.fileurl) {
         try { urls.push(new URL(String(asset.fileurl).replace(/^\.\//, '/'), origin).href); } catch { /* not an address */ }
     }
+    // Entry's own pictures and sounds (the Entry-bot and its bark of a new work), named by the folder of
+    // another Entry (the offline one says ./bower_components/entry-js/…): the site keeps them under /lib
+    const own = String(asset.fileurl ?? '').replace(/\\/g, '/').match(/(?:^|\/)entry-js\/(images\/[A-Za-z0-9_./-]+)$/);
+    if (own && !own[1].includes('..')) urls.push(`${origin}/lib/entry-js/${own[1]}`);
     const name = safe(asset.filename);
     if (name) {
         const dir = `${origin}/uploads/${name.slice(0, 2)}/${name.slice(2, 4)}`;
         if (kind === 'sound') {
             const ext = /^\.?[A-Za-z0-9]{1,8}$/.test(String(asset.ext ?? '')) ? String(asset.ext) : '.mp3';
-            urls.push(`${dir}/${name}${ext.startsWith('.') ? ext : '.' + ext}`);
+            const file = `${name}${ext.startsWith('.') ? ext : '.' + ext}`;
+            // Entry asks for the first; some sounds of old works are kept only in the folder of the second
+            urls.push(`${dir}/${file}`, `${dir}/sound/${file}`);
         } else {
             urls.push(`${dir}/image/${name}.png`);
             if (asset.imageType === 'svg') urls.push(`${dir}/image/${name}.svg`);
         }
     }
     return [...new Set(urls)];
+}
+
+/**
+ * The site answers for some files it does not have with a page that says "404 Not Found", under
+ * status 200 and the type of the file asked for. Such an answer is no picture and no sound.
+ */
+async function isErrorPage(blob) {
+    const head = await blob.slice(0, 64).text().catch(() => '');
+    return /^\uFEFF?\s*<(!doctype\s+html|html[\s>])/i.test(head);
 }
 
 /** (asset, kind) => Blob | null, for loadAssets. */
@@ -159,7 +174,9 @@ export function siteResolver(origin = location.origin) {
             try {
                 const same = new URL(url).origin === origin;
                 const response = await fetch(url, same ? { credentials: 'same-origin' } : { mode: 'cors', credentials: 'omit' });
-                if (response.ok) return await response.blob();
+                if (!response.ok) continue;
+                const blob = await response.blob();
+                if (!(await isErrorPage(blob))) return blob;
             } catch { /* try the next address */ }
         }
         return null;
