@@ -43,6 +43,10 @@ await gaps('started', 5000);
 if (process.argv.includes('--profile')) { var cdp = await ctx.newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.start'); }
 { const mv = (async () => { await page.waitForTimeout(300); for (let i = 0; i < 12; i++) { await page.mouse.move(...at(0.5 + 0.002 * i, 0.5)); await page.waitForTimeout(40); } })(); await gaps('a mouse move', MANY ? 40000 : 8000); await mv; }
 await gaps('resting', 4000);
+if (MANY) { // 오래 움직였다 멈춤: 숨어 있던 그림들이 다시 나타날 때
+  const mv = (async () => { for (let i = 0; i < 140; i++) { await page.mouse.move(...at(0.5 + 0.02 * Math.sin(i / 4), 0.5)); await page.waitForTimeout(50); } })();
+  await gaps('moving 7 s', 7000); await mv; await gaps('after moving', 20000);
+}
 if (!MANY) { const mv = (async () => { for (let i = 0; i < 70; i++) { await page.mouse.move(...at(0.5 + 0.02 * Math.sin(i / 4), 0.5)); await page.waitForTimeout(50); } })(); await gaps('mouse moving', 3500); await mv; }
 if (!MANY) { await gaps('after it', 3000);
 await page.keyboard.down('w'); await gaps('W held', 3000); await page.keyboard.up('w'); await gaps('after W', 3000);

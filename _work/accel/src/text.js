@@ -22,28 +22,45 @@ export function fontOf(e, scale = 1) {
     return `${e.fontItalic ? 'italic ' : ''}${e.fontBold ? 'bold ' : ''}${e.fontSize * scale}px ${family}${FALLBACK_FONTS}`;
 }
 
-/** Lines longer than this are painted without the blanks at their ends (see `paintLine`). */
+/** Lines longer than this are measured and painted without their long runs of blanks (see `pieces`). */
 const LONG_LINE = 64;
 
 /**
- * Paints one line. A long line that begins or ends with a run of one blank character (a row of
- * a picture made of em spaces and blocks) is painted without those runs, moved by their width:
- * the same pixels, without shaping thousands of glyphs that leave no mark.
+ * A long line as pieces: [[text, x], ...] and the width of the whole line. Runs of eight or more
+ * of one blank character (the empty parts of a picture's row, made of em spaces) are left out and
+ * only counted: a blank has the same width wherever it stands, and thousands of them cost as much
+ * to shape as visible glyphs do.
  */
+const BLANK_RUN = /(\s)\1{7,}/g;
+function pieces(ctx, line) {
+    const out = [];
+    let x = 0;
+    let from = 0;
+    BLANK_RUN.lastIndex = 0;
+    for (let m; (m = BLANK_RUN.exec(line)); ) {
+        if (m.index > from) { const part = line.slice(from, m.index); out.push([part, x]); x += ctx.measureText(part).width; }
+        x += m[0].length * ctx.measureText(m[1]).width;
+        from = m.index + m[0].length;
+    }
+    if (from === 0) return null; // no long blank run: the line as it is
+    if (from < line.length) { const part = line.slice(from); out.push([part, x]); x += ctx.measureText(part).width; }
+    return { parts: out, width: x };
+}
+
+function longWidth(ctx, line) {
+    const p = pieces(ctx, line);
+    return p ? p.width : ctx.measureText(line).width;
+}
+
+/** Paints one line; a long one piece by piece (see `pieces`), the same pixels for a fraction of the time. */
 function paintLine(ctx, line, x, y) {
-    if (line.length <= LONG_LINE) { ctx.fillText(line, x, y); return; }
-    let end = line.length;
-    const last = line[end - 1];
-    let trail = 0;
-    if (/\s/.test(last)) { while (end > 0 && line[end - 1] === last) end--; trail = (line.length - end) * ctx.measureText(last).width; }
-    if (end === 0) return;
-    let start = 0;
-    const first = line[0];
-    let lead = 0;
-    if (/\s/.test(first)) { while (line[start] === first) start++; lead = start * ctx.measureText(first).width; }
-    if (start === 0 && end === line.length) { ctx.fillText(line, x, y); return; }
-    const shift = ctx.textAlign === 'left' ? lead : ctx.textAlign === 'right' ? -trail : (lead - trail) / 2;
-    ctx.fillText(line.slice(start, end), x + shift, y);
+    const p = line.length > LONG_LINE ? pieces(ctx, line) : null;
+    if (!p) { ctx.fillText(line, x, y); return; }
+    const align = ctx.textAlign;
+    const left = align === 'left' ? x : align === 'right' ? x - p.width : x - p.width / 2;
+    ctx.textAlign = 'left';
+    for (const [part, dx] of p.parts) ctx.fillText(part, left + dx, y);
+    ctx.textAlign = align;
 }
 
 /** Lines of a text box: hard lines, and wrapped ones when the box breaks lines. */
@@ -59,7 +76,7 @@ export function linesOf(e, ctx = context()) {
         if (line.length > LONG_LINE) {
             seen ??= new Map();
             let fits = seen.get(line);
-            if (fits === undefined) seen.set(line, fits = ctx.measureText(line).width <= limit);
+            if (fits === undefined) seen.set(line, fits = longWidth(ctx, line) <= limit);
             if (fits) { out.push(line); continue; }
         } else if (ctx.measureText(line).width <= limit) { out.push(line); continue; }
         // by words first, by letters when one word is wider than the box
