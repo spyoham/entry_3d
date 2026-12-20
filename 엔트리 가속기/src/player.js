@@ -816,6 +816,7 @@ export class Player {
     draw() {
         if (!this.vm || !this.renderer) return;
         this.renderer.draw();
+        if (this.renderer.textWaiting) this.dirty = true; // text boxes left for the next frame
         this.overlay?.update();
         this.tableWindow?.update();
     }

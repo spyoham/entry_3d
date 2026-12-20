@@ -12,6 +12,9 @@
  */
 import { paintTextBox, boxOrigin } from './text.js';
 
+/** Text boxes are repainted in one frame until this much time went into it; the rest wait (see `textTexture`). */
+const TEXT_BUDGET_MS = 10;
+
 const STAGE_W = 480;
 const STAGE_H = 270;
 
@@ -350,6 +353,12 @@ export class Renderer {
             this.texts.set(item, rec);
         }
         if (rec.version !== item.textVersion || rec.epoch !== this.fontEpoch || rec.raster !== raster || rec.w !== item.width || rec.h !== item.height) {
+            // Painting a very long text takes tens of milliseconds. When many of them are due in one
+            // frame (a work that shows dozens of pictures written as text at once) the rest wait for
+            // the next frames, so that the page does not stand still: a box waits with what it showed
+            // before, a new one comes a few frames late.
+            if (this.textSpent > TEXT_BUDGET_MS) { this.textWaiting++; return rec.tex ? rec : null; }
+            const began = performance.now();
             rec.info = paintTextBox(rec.canvas, item, raster);
             const gl = this.gl;
             if (!rec.tex) rec.tex = gl.createTexture();
@@ -366,6 +375,7 @@ export class Renderer {
             rec.w = item.width;
             rec.h = item.height;
             this.stats.uploads++;
+            this.textSpent += performance.now() - began;
         }
         rec.used = this.frame;
         return rec;
@@ -456,6 +466,7 @@ export class Renderer {
         if (item.alpha !== undefined && item.alpha <= 0) return;
         if (item.type === 'textBox') {
             const rec = this.textTexture(item);
+            if (!rec) return;
             const [ox, oy] = boxOrigin(item);
             this.drawQuad(item, rec.tex, rec.info.width, rec.info.height, ox + rec.info.pad, oy + rec.info.pad);
             return;
@@ -547,6 +558,8 @@ export class Renderer {
         if (this.lost) return;
         const gl = this.gl;
         this.frame++;
+        this.textSpent = 0;
+        this.textWaiting = 0;
         this.stats.draws = 0;
         this.stats.segments = 0;
         this.stats.triangles = 0;

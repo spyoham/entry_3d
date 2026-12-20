@@ -22,6 +22,30 @@ export function fontOf(e, scale = 1) {
     return `${e.fontItalic ? 'italic ' : ''}${e.fontBold ? 'bold ' : ''}${e.fontSize * scale}px ${family}${FALLBACK_FONTS}`;
 }
 
+/** Lines longer than this are painted without the blanks at their ends (see `paintLine`). */
+const LONG_LINE = 64;
+
+/**
+ * Paints one line. A long line that begins or ends with a run of one blank character (a row of
+ * a picture made of em spaces and blocks) is painted without those runs, moved by their width:
+ * the same pixels, without shaping thousands of glyphs that leave no mark.
+ */
+function paintLine(ctx, line, x, y) {
+    if (line.length <= LONG_LINE) { ctx.fillText(line, x, y); return; }
+    let end = line.length;
+    const last = line[end - 1];
+    let trail = 0;
+    if (/\s/.test(last)) { while (end > 0 && line[end - 1] === last) end--; trail = (line.length - end) * ctx.measureText(last).width; }
+    if (end === 0) return;
+    let start = 0;
+    const first = line[0];
+    let lead = 0;
+    if (/\s/.test(first)) { while (line[start] === first) start++; lead = start * ctx.measureText(first).width; }
+    if (start === 0 && end === line.length) { ctx.fillText(line, x, y); return; }
+    const shift = ctx.textAlign === 'left' ? lead : ctx.textAlign === 'right' ? -trail : (lead - trail) / 2;
+    ctx.fillText(line.slice(start, end), x + shift, y);
+}
+
 /** Lines of a text box: hard lines, and wrapped ones when the box breaks lines. */
 export function linesOf(e, ctx = context()) {
     const hard = String(e.text).split(/\r\n|\r|\n/);
@@ -29,8 +53,15 @@ export function linesOf(e, ctx = context()) {
     const limit = Math.ceil(e.width);
     ctx.font = fontOf(e);
     const out = [];
+    // A picture written as text has hundreds of long lines and many of them are the same (blank) line.
+    let seen = null;
     for (const line of hard) {
-        if (ctx.measureText(line).width <= limit) { out.push(line); continue; }
+        if (line.length > LONG_LINE) {
+            seen ??= new Map();
+            let fits = seen.get(line);
+            if (fits === undefined) seen.set(line, fits = ctx.measureText(line).width <= limit);
+            if (fits) { out.push(line); continue; }
+        } else if (ctx.measureText(line).width <= limit) { out.push(line); continue; }
         // by words first, by letters when one word is wider than the box
         const words = line.split(/(\s)/);
         let current = '';
@@ -117,7 +148,7 @@ export function paintTextBox(canvas, e, scale) {
     for (let i = 0; i < lines.length; i++) {
         const y = firstY + i * lineHeight;
         if (e.lineBreak && y - lineHeight / 2 > pad + boxH) break;
-        ctx.fillText(lines[i], anchorX, y);
+        paintLine(ctx, lines[i], anchorX, y);
         if (e.underLine || e.strike) {
             const width = ctx.measureText(lines[i]).width;
             const left = ctx.textAlign === 'left' ? anchorX : ctx.textAlign === 'right' ? anchorX - width : anchorX - width / 2;
