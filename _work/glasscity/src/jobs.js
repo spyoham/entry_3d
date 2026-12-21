@@ -137,7 +137,9 @@ function setDown(ax, az) {
   let c = C_POL0 + 1;
   if (plCar > 0) carLeave();
   plX = ax * 1; plZ = az * 1; plVX = 0; plVZ = 0; plHP = 100; plHurt = 9;
-  IX[I_PLAYER] = plX; IZ[I_PLAYER] = plZ; IMS[I_PLAYER] = MESH_MAN_S;
+  plY = 0; plVY = 0; plGnd = 1; plSw = 0; plChute = 0;
+  xtOff(1);
+  IX[I_PLAYER] = plX; IY[I_PLAYER] = 0; IZ[I_PLAYER] = plZ; IMS[I_PLAYER] = MESH_MAN_S;
   tgX = plX; tgZ = plZ; tgVX = 0; tgVZ = 0; tgSp = 0;
   heat = 0; offence = 0; escT = 0; bustT = 0;
   while (c <= C_POL0 + NPOL) {
@@ -149,6 +151,7 @@ function setDown(ax, az) {
 // ---------------- the jobs ----------------
 function msEnd() {
   bkOff(1); bkOff(2); bkOff(3);
+  rgOn = 0; rgAll(ST_TARGET);
   if (QST[NPED] == 5 || QST[NPED] == 6) { QST[NPED] = 0; IMS[NCAR + NPED] = 0; }
   msKind = 0; msStage = 0; msCool = 3; msFreeze = 0; msArm = 0;
   markers();
@@ -279,7 +282,7 @@ function msStep(adt) {
     // free: into a beacon to take its job
     while (k <= 5) {
       dx = tgX - JX[k]; dz = tgZ - JZ[k];
-      if (dx * dx + dz * dz < 16) at = k;
+      if (dx * dx + dz * dz < 16 && plY < 3) at = k;
       k++;
     }
     if (at == 0) msArm = 1;
@@ -356,7 +359,8 @@ function msStep(adt) {
     } else if (msKind == 4) {
       if (heat > 0) msSeen = 1;
       if (msSeen == 1 && heat == 0) msWin(450 + 70 * heatTop, '경찰을 모두 따돌렸습니다');
-    } else if (msKind == 5) {
+    } else if (msKind >= 6) extraJobs(dt, d2);
+    else if (msKind == 5) {
       if (VHP[C_S2] <= 0) msFail('차가 망가졌습니다');
       else if (msStage == 1) {
         if (plCar == C_S2) {
@@ -418,6 +422,7 @@ function garageStep(adt) {
 function fateStep(adt) {
   let dt = adt * 1, fine = 0;
   if (evHurt > 0) { plHP -= evHurt * 2.6; say('차에 치였습니다!', 1.5); }
+  else if (evFall > 12) { plHP -= (evFall - 12) * 5.5; plHurt = 0; shake = 0.4; say('높은 데서 떨어져 다쳤습니다', 1.5); }
   else if (plHurt > 6 && plHP < 100) { plHP += 2 * dt; if (plHP > 100) plHP = 100; }
   if (bustT > 3) {
     fine = Math.round(money * 0.15);
@@ -427,7 +432,11 @@ function fateStep(adt) {
     msFail('검거되었습니다');
     setDown(304, 202.5);
     yaw = 90;
-    say2(str('검거되었습니다. 벌금 ₩', fine), '경찰서 앞에서 풀려났습니다', 4.5);
+    // (what he carried is taken from him)
+    if (WOWN[1] + WOWN[2] + WOWN[3] > 0) {
+      WOWN[1] = 0; WOWN[2] = 0; WOWN[3] = 0; WAMMO[1] = 0; WAMMO[2] = 0; WAMMO[3] = 0; wpn = 0;
+      say2(str('검거되었습니다. 벌금 ₩', fine), '총을 모두 압수당하고 경찰서 앞에서 풀려났습니다', 4.5);
+    } else say2(str('검거되었습니다. 벌금 ₩', fine), '경찰서 앞에서 풀려났습니다', 4.5);
   } else if (plHP <= 0) {
     fine = Math.round(money * 0.1);
     money -= fine;

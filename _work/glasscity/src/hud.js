@@ -16,6 +16,9 @@ let mkN = 0;
 // the beacons' colours on the maps (styles 23 .. 30)
 let BKC = [0xff3a2a, 0xff4fa0, 0x30e0ff, 0xffd428, 0x46e060, 0x5a8cff, 0xff8a20, 0xffffff];
 
+const C_SITE = 0x7a6248;
+// the colours of the rooms' dots on the maps, by kind
+let RMC = [0x7dff8a, 0xff9a3c, 0xffe060, 0xff7ad0, 0xffffff, 0xc890ff, 0x40e8ff, 0x6aa0ff];
 const C_SEA = 0x1d3f63, C_PROM = 0xb4ad9f, C_ROAD = 0x8b9099, C_PAVE = 0x5d6169, C_BLD = 0x2a2f38, C_PLAZA = 0x6a645c, C_PARK = 0x2f6b36, C_WATER = 0x2d6a9c, C_FRAME = 0x0c0f15;
 
 // a whole number with a comma at the thousands
@@ -51,6 +54,8 @@ function M_MAPC(col, wx, wz) {
       else if (bt == 3) col = C_WATER;
       else if (bt == 4) { col = C_PLAZA; if (Math.abs(lx - 48) < 20 && Math.abs(lz - 48) < 20) col = C_WATER; }
       else if (bt == 5) { col = C_PARK; if ((lx - 48) * (lx - 48) + (lz - 48) * (lz - 48) < 380) col = C_WATER; }
+      else if (bt == 6) { col = C_SITE; if (lx > 20 && lx < 50 && lz > 38 && lz < 62) col = C_BLD; }
+      else if (bt == 7) { if (lx < 34 && lz > 26 && lz < 46) col = C_PLAZA; }
     }
   }
 }
@@ -76,6 +81,10 @@ function marksNow() {
     }
   }
   mkAdd(JX[6], JZ[6], BKC[5], 0); mkAdd(JX[7], JZ[7], BKC[5], 0);
+  // the corner shop, the gun shop, home, the helicopters
+  mkAdd(406, 497, 0xa8ffb0, 0); mkAdd(426, 497, 0xc890ff, 0); mkAdd(408, 529, 0xffffff, 0);
+  mkAdd(IX[C_X0 + 1], IZ[C_X0 + 1], 0xb8c0c8, 0); mkAdd(IX[C_X0 + 2], IZ[C_X0 + 2], 0xb8c0c8, 0);
+  if (phOn == 1) mkAdd(phX, phZ, 0x3060ff, 0);
   col = 0x3060ff;
   if (mod(Math.floor(gT * 4), 2) == 0) col = 0xff3030;
   while (c <= C_POL0 + NPOL) {
@@ -114,6 +123,21 @@ function miniDraw(acx, acz) {
     }
     py++;
   }
+  // the rooms near by: a dot each, in its kind's colour
+  k = 1;
+  while (k <= nRm) {
+    dx = RMX[k] - cx; dz = RMZ[k] - cz;
+    if (dx < 160 && dx > -160 && dz < 160 && dz > -160) {
+      u = (dz * cy - dx * sy) / pp; v = (dx * cy + dz * sy) / pp;
+      if (u < half - 2 && u > 2 - half && v < half - 2 && v > 2 - half) {
+        x0 = Math.floor(pad + half + u); y0 = Math.floor(top + half - v);
+        $SCREEN[(mmY + y0) * w + x0 + 1] = RMC[RMK[k]];
+        if (S >= 40) { $SCREEN[(mmY + y0) * w + x0 + 2] = RMC[RMK[k]]; $SCREEN[(mmY + y0 + 1) * w + x0 + 1] = RMC[RMK[k]]; $SCREEN[(mmY + y0 + 1) * w + x0 + 2] = RMC[RMK[k]]; }
+      }
+    }
+    k++;
+  }
+  k = 1;
   // the marks
   if (S >= 40) sz = 2;
   while (k <= mkN) {
@@ -172,6 +196,14 @@ function mapDraw() {
     }
     py++;
   }
+  // the rooms: a dot each
+  while (k <= nRm) {
+    mx = Math.floor(x0 + RMX[k] / pp); my = Math.floor(y0 + RMZ[k] / pp);
+    col = RMC[RMK[k]];
+    $SCREEN[my * w + mx + 1] = col; $SCREEN[my * w + mx + 2] = col; $SCREEN[(my + 1) * w + mx + 1] = col; $SCREEN[(my + 1) * w + mx + 2] = col;
+    k++;
+  }
+  k = 1;
   marksNow();
   while (k <= mkN) {
     mx = Math.floor(x0 + MKX[k] / pp); my = Math.floor(y0 + MKZ[k] / pp);
@@ -208,12 +240,15 @@ function mapDraw() {
 }
 
 function helpText() {
-  let s = '유리 도시 v0.1  —  조작\n';
-  s = str(s, 'W A S D  걷기 · 운전 (W 가속, S 브레이크·후진, A D 핸들)\n');
-  s = str(s, 'Shift 달리기  ·  Space 사이드 브레이크  ·  F 차 타기·내리기\n');
+  let s = '유리 도시 v0.2  —  조작\n';
+  s = str(s, 'W A S D  걷기 · 운전 (W 가속, S 브레이크·후진, A D 핸들)  ·  Shift 달리기\n');
+  s = str(s, 'Space 뛰기(떨어지는 중엔 낙하산) · 사이드 브레이크  ·  F 타기·내리기·쓰기(승강기, 계산대, 침대)\n');
+  s = str(s, '총: 1 맨손(주먹) 2 권총 3 기관단총 4 산탄총 · 왼쪽 버튼(E) 쏘기·치기 · 오른쪽 버튼(Q) 조준\n');
+  s = str(s, '헬기: W S 앞뒤 · A D 돌기 · Space 올라가기 · Shift 내려가기\n');
   s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)나 방향키: 둘러보기\n');
   s = str(s, 'V 시점  ·  M 지도  ·  P 사진 모드(멈추고 다듬기)  ·  R 차를 길 위로\n');
-  s = str(s, 'Z X 반사 횟수  ·  T 시간 넘기기  ·  G 날씨 바꾸기  ·  Backspace 일 그만두기  ·  H 도움말\n');
+  s = str(s, 'K L 화질(30장 · 15장 · 8장 · 4장/초: 느릴수록 크고 세밀)  ·  Z X 반사 횟수  ·  T 시간 넘기기  ·  G 날씨\n');
+  s = str(s, '간판이 켜진 유리문 가게는 들어갈 수 있습니다(지도 M에 점으로 표시)  ·  Backspace 일 그만두기  ·  H 도움말\n');
   s = str(s, '빛기둥에 들어가면 일을 맡습니다: 노랑 퀵 배달 · 주황 택시 · 하늘 경주\n');
   s = str(s, '빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소(수리, 수배 풀기)');
   return s;
@@ -235,7 +270,15 @@ function hudStep(adt) {
     s = str(s, k, '시 ');
     if (rain > 0.3) s = str(s, '  ·   비 ');
     else if (cloud > 0.6) s = str(s, '  ·   흐림 ');
-    if (plCar == 0) s2 = str(' 체력 ', Math.round(plHP), ' ');
+    if (gemN > 0) s = str(s, '  ·   조각 ', gemN, '/', nGem, ' ');
+    if (plCar == 0) {
+      s2 = str(' 체력 ', Math.round(plHP), ' ');
+      if (armor > 0) s2 = str(s2, ' ·  방탄 ', Math.round(armor), ' ');
+      if (rgOn == 1) s2 = str(s2, ' ·  사격장 권총 ');
+      else if (wpn > 0) s2 = str(s2, ' ·  ', WNM[wpn], ' ', WAMMO[wpn], '발 ');
+      if (plSw == 1) s2 = str(s2, ' ·  수영 ');
+      if (cafT > 0) s2 = str(s2, ' ·  커피 ', Math.floor(cafT), '초 ');
+    }
     else s2 = str(' ', TYNM[VTY[plCar]], ' · 차체 ', Math.round(VHP[plCar]), '% ');
     if (heat > 0) {
       s2 = str(s2, '  ·   수배 ');
@@ -254,8 +297,9 @@ function hudStep(adt) {
         if (msKind == 1 && msStage == 2) s2 = str(s2, '  ·  물건 상태 ', Math.round(msCargo), '%');
         if (msKind == 2 && msStage == 2) s2 = str(s2, '  ·  손님 기분 ', Math.round(msCargo), '%');
         if (msKind == 3) s2 = str(s2, '  ·  기록 ', Math.floor(msClock), '초 (금메달 ', msPar, '초)');
+        if (msKind == 6) s2 = str(s2, '  ·  맞힌 과녁 ', msN);
         d = Math.sqrt((tgX - msTX) * (tgX - msTX) + (tgZ - msTZ) * (tgZ - msTZ));
-        if (msKind != 4) s2 = str(s2, '  ·  ', Math.round(d), ' m');
+        if (msKind != 4 && msKind != 6) s2 = str(s2, '  ·  ', Math.round(d), ' m');
       }
       if (heat > 0 && bustT > 0.5) s2 = '경찰이 붙었습니다! 움직이세요';
     } else if (heat > 0) {
@@ -264,8 +308,13 @@ function hudStep(adt) {
       if (bustT > 0.5) s2 = '경찰이 붙었습니다! 움직이세요';
     } else if (plCar == 0) {
       c = carAtHand();
-      if (c > 0) s = str('F: ', TYNM[VTY[c]], ' 타기');
-    } else if (VHP[plCar] <= 0) s = '차가 고장났습니다. F로 내려 다른 차를 구하세요';
+      if (useI > 0) s = useText();
+      else if (c > 0) s = str('F: ', TYNM[VTY[c]], ' 타기');
+      else if (plChute == 1) s = '낙하산: W A S D 로 방향을 잡습니다';
+      else if (plGnd == 0 && plVY < -9) s = 'Space: 낙하산 펴기';
+    } else if (VBT[plCar] > 0) s = '차에 불이 붙었습니다! F로 내려서 멀리 떨어지세요';
+    else if (VHP[plCar] <= 0) s = '고장났습니다. F로 내려 다른 탈것을 구하세요';
+    if (msKind != 0 && plCar == 0 && useI > 0) { if (UK[useI] == U_LIFT) s2 = useText(); }
     if (s == '' && msKind == 0) {
       k = 1;
       while (k <= 7) {
@@ -278,7 +327,10 @@ function hudStep(adt) {
     if (s != tB1 || s2 != tB2) { tB1 = s; tB2 = s2; tBn++; }
     // bottom right: the speed
     s = '';
-    if (plCar > 0) s = str(' ', Math.round(Math.abs(VSP[plCar]) * 3.6), ' km/h ');
+    if (plCar > 0) {
+      s = str(' ', Math.round(Math.abs(VSP[plCar]) * 3.6), ' km/h ');
+      if (VTY[plCar] == T_HELI) s = str(' 높이 ', Math.round(VY[plCar]), ' m  · ', s);
+    } else if (plY > 2.5) s = str(' 높이 ', Math.round(plY), ' m ');
     if (s != tD) { tD = s; tDn++; }
   }
 }

@@ -12,6 +12,13 @@ let DXV = [1, 0, -1, 0], DZV = [0, 1, 0, -1];
 
 // what hitWorld found: where the circle may be, which way it was pushed, how deep it was in, whether at all
 let hwX = 0, hwZ = 0, hwNX = 0, hwNZ = 0, hwPen = 0, hwHit = 0;
+// hwPond 1: the pond of the park is a wall (to cars), 0: it is not (to a swimmer)
+let hwPond = 1;
+// what floorAt found: the floor's height, the lowest thing overhead, 1 when the floor is water
+let flY = 0, flC = 1000, flW = 0;
+// how deep a swimmer's feet are; how high a step can be taken (two treads of a stair: a walker's
+// circle is wider than a tread is deep)
+const SWIM = -1.25, STEP = 0.62;
 // a place at a kerb (rndKerb): where, and the direction of the cars that pass it
 let rkX = 0, rkZ = 0, rkD = 0;
 
@@ -43,10 +50,11 @@ function M_HCIRC(ccx, ccz, rr) {
   }
 }
 
-// A circle on the ground (x, z, radius r, of something h high) against everything that stands
-// there: it is pushed out of walls, posts, statues and the pond -> hw..
-function hitWorld(ax, az, ar, ah) {
-  let x = ax * 1, z = az * 1, r = ar * 1, h = ah * 1, r2 = r * r;
+// A circle (x, z, radius r) of something that reaches from the height lo to h, against everything
+// that stands there: it is pushed out of walls, posts, statues and the pond -> hw..
+// (what ends below lo is stepped on, what begins above h is walked under)
+function hitWorld(ax, az, ar, ah, alo) {
+  let x = ax * 1, z = az * 1, r = ar * 1, h = ah * 1, lo = alo * 1, r2 = r * r;
   let cx0 = Math.floor((x - r) / CS), cx1 = Math.floor((x + r) / CS), cz0 = Math.floor((z - r) / CS), cz1 = Math.floor((z + r) / CS);
   let cx = 0, cz = 0, c = 0, k = 0, ke = 0, p = 0, ty = 0, qx = 0, qz = 0, dx = 0, dz = 0, d2 = 0, d = 0, m = 0, nx = 0, nz = 0, pn = 0;
   let nxs = 0, nzs = 0, pen = 0, hit = 0, bt = 0;
@@ -63,7 +71,7 @@ function hitWorld(ax, az, ar, ah) {
       while (k < ke) {
         p = GI[k]; ty = PT[p];
         if (ty == 1) {
-          if (PC[p] < h && PD[p] > 0.25) {
+          if (PC[p] < h && PD[p] > lo) {
             qx = x;
             if (qx < PA[p]) qx = PA[p];
             if (qx > PB[p]) qx = PB[p];
@@ -87,12 +95,12 @@ function hitWorld(ax, az, ar, ah) {
           }
         } else if (ty == 2) {
           // a ball: as wide as it is at the height h (or at its middle, when that is lower)
-          if (PB[p] - PD[p] < h) {
+          if (PB[p] - PD[p] < h && PB[p] + PD[p] > lo) {
             m = PE[p];
             if (PB[p] > h) m = PE[p] - (PB[p] - h) * (PB[p] - h);
             if (m > 0) { m = Math.sqrt(m); M_HCIRC(PA[p], PC[p], m); }
           }
-        } else if (PD[p] < h && PE[p] > 0.25) {
+        } else if (PD[p] < h && PE[p] > lo) {
           M_HCIRC(PA[p], PB[p], PC[p]);
         }
         k++;
@@ -104,13 +112,61 @@ function hitWorld(ax, az, ar, ah) {
   // the pond in the park is nothing a ray meets (the ground is painted as water there)
   if (x > 0 && x < WORLD && z > 0 && z < WORLD) {
     bt = BTY[Math.floor(z / PITCH) * NBLK + Math.floor(x / PITCH) + 1];
-    if (bt == 5) { M_HCIRC(Math.floor(x / PITCH) * PITCH + 48, Math.floor(z / PITCH) * PITCH + 48, 19.4); }
+    if (bt == 5 && hwPond == 1) { M_HCIRC(Math.floor(x / PITCH) * PITCH + 48, Math.floor(z / PITCH) * PITCH + 48, 19.4); }
   }
   if (x < 1) { x = 1; hit = 1; nxs = 1; nzs = 0; }
   if (x > WORLD - 1) { x = WORLD - 1; hit = 1; nxs = -1; nzs = 0; }
   if (z < 1) { z = 1; hit = 1; nxs = 0; nzs = 1; }
   if (z > WORLD - 1) { z = WORLD - 1; hit = 1; nxs = 0; nzs = -1; }
   hwX = x; hwZ = z; hwNX = nxs; hwNZ = nzs; hwPen = pen; hwHit = hit;
+}
+
+// Is there water at (x, z) of the ground? -> o (the canal, the pool of the square, the pond)
+function M_WET(o, x, z) {
+  o = 0;
+  if (x > 12 && x < WORLD - 12 && z > 12 && z < WORLD - 12) {
+    wlx = mod(x, PITCH); wlz = mod(z, PITCH);
+    if (wlx > 12.7 && wlx < 83.3 && wlz > 12.7 && wlz < 83.3) {
+      wbt = BTY[Math.floor(z / PITCH) * NBLK + Math.floor(x / PITCH) + 1];
+      if (wbt == 3) o = 1;
+      else if (wbt == 4) { if (Math.abs(wlx - 48) < 20 && Math.abs(wlz - 48) < 20) o = 1; }
+      else if (wbt == 5) { if ((wlx - 48) * (wlx - 48) + (wlz - 48) * (wlz - 48) < 380) o = 1; }
+    }
+  }
+}
+
+// What is under and over the feet at (x, z, y): the highest top of anything that can be stepped on
+// from y (no more than STEP above it) -> flY; the lowest underside above the head -> flC; flW 1
+// when that floor is water (the feet are then SWIM deep).
+function floorAt(ax, az, ay) {
+  let x = ax * 1, z = az * 1, y = ay * 1, top = y + STEP, f = 0, cl = 1000, w = 0;
+  let cx = Math.floor(x / CS), cz = Math.floor(z / CS), c = 0, k = 0, ke = 0, p = 0, ty = 0, dx = 0, dz = 0;
+  let wlx = 0, wlz = 0, wbt = 0;
+  if (cx >= 0 && cx < GW && cz >= 0 && cz < GW) {
+    c = cz * GW + cx + 1;
+    k = GS[c]; ke = k + GN[c];
+    while (k < ke) {
+      p = GI[k]; ty = PT[p];
+      if (ty == 1) {
+        if (x >= PA[p] && x <= PB[p] && z >= PE[p] && z <= PF[p]) {
+          if (PD[p] <= top) { if (PD[p] > f) f = PD[p]; }
+          else if (PC[p] > y + 1 && PC[p] < cl) cl = PC[p];
+        }
+      } else if (ty == 3) {
+        dx = x - PA[p]; dz = z - PB[p];
+        if (dx * dx + dz * dz <= PF[p]) {
+          if (PE[p] <= top) { if (PE[p] > f) f = PE[p]; }
+          else if (PD[p] > y + 1 && PD[p] < cl) cl = PD[p];
+        }
+      }
+      k++;
+    }
+  }
+  if (f == 0) {
+    M_WET(w, x, z);
+    if (w == 1) f = SWIM;
+  }
+  flY = f; flC = cl; flW = w;
 }
 
 // A place at the kerb of a street, away from the crossings: between dmin and dmax metres from (ax, az).
@@ -142,6 +198,15 @@ function rndKerb(ax, az, admin, admax) {
 function bkSet(ak, ax, az, astyle, asize) {
   let i = I_BK0 + ak * 1, sc = asize * 1;
   IX[i] = ax * 1; IY[i] = 0; IZ[i] = az * 1; ISC[i] = sc; IIS[i] = 1 / sc; IST[i] = astyle * 1; IMS[i] = MESH_BEACON;
+}
+// ---- the game's other own instances (k from 1 to NXT): a parachute, rotors ----
+function xtSet(ak, amesh, ax, ay, az, ayaw, astyle) {
+  let i = I_XT0 + ak * 1;
+  IX[i] = ax * 1; IY[i] = ay * 1; IZ[i] = az * 1; ICS[i] = cosd(ayaw); ISN[i] = sind(ayaw); IST[i] = astyle * 1; IMS[i] = amesh * 1;
+}
+function xtOff(ak) {
+  let i = I_XT0 + ak * 1;
+  IMS[i] = 0;
 }
 function bkOff(ak) {
   let i = I_BK0 + ak * 1;

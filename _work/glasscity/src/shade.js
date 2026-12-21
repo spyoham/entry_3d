@@ -58,6 +58,9 @@ let wt = 0, pixA = 0.003;
 let skyQ = 0, cheapR = 0, rFar = 100000;
 // the weather: how wet the ground is (0 dry, up to a half puddles, 1 wet all over), how hard it rains (0 to 1)
 let wet = 0.22, rain = 0;
+// the light of a room on what is in it, and of the lamps in its ceiling (so that a room is as
+// bright on the screen at any hour)
+let roomI = 1, roomL = 4;
 // the traffic lights' clock; the police bars (1: flashing); the cars' lamps (0 to 1); the player's head lamps
 let sgT = 0, barOn = 0, lightsI = 0, hlOn = 0, hlX = 0, hlY = 0, hlZ = 0, hlDX = 1, hlDZ = 0;
 // Light handed on from pixel to pixel (the game's pictures: render.js). hA .. hD: pixels near the
@@ -406,6 +409,87 @@ function M_GRAVEL() {
   ar = 0.46 * k; ag = 0.41 * k; ab = 0.33 * k; f0 = 0;
 }
 
+// the bare earth of a building site: lumps, the ruts of lorries, puddles in its hollows
+function M_DIRT() {
+  M_NOISE(n1, px * 0.33 + 3, pz * 0.33 + 9);
+  M_NOISE(n2, px * 2.2 + 40, pz * 2.2 + 11);
+  k = 0.72 + 0.34 * n1 + 0.22 * n2;
+  M_NEAR(w1, 0.05);
+  if (w1 > 0) { M_HASH(hh, Math.floor(px * 43), Math.floor(pz * 43), 5); k += (hh - 0.5) * 0.3 * w1; }
+  M_NEAR(w2, 0.5);
+  if (w2 > 0) { if (mod(px + n1 * 2.6, 2.3) < 0.36) k -= 0.2 * w2; }
+  ar = 0.34 * k * (1 - 0.3 * wet); ag = 0.255 * k * (1 - 0.3 * wet); ab = 0.165 * k * (1 - 0.32 * wet); f0 = 0;
+  if (n1 < 0.26 + 0.2 * wet) {
+    k2 = (0.26 + 0.2 * wet - n1) * 14;
+    if (k2 > 1) k2 = 1;
+    ar += (0.1 - ar) * k2; ag += (0.085 - ag) * k2; ab += (0.065 - ab) * k2; f0 = (0.05 + 0.45 * wet) * k2; gl = k2;
+  }
+}
+
+// What is in a room. It is lit by the room's own lamps: the same at any hour.
+//   SMW  0 plain  1 tiles  2 planks  3 shelves of goods  4 a lamp  5 a target  6 a mat of stripes
+function M_ROOM() {
+  ar = SAR[st]; ag = SAG[st]; ab = SAB[st]; f0 = SF0[st];
+  m = SMW[st]; k = 1;
+  if (m == 1) {
+    if (mod(Math.floor(px / 0.6) + Math.floor(pz / 0.6), 2) == 0) k = 0.8;
+    if (fp < 0.05) { if (mod(px, 0.6) < 0.02 || mod(pz, 0.6) < 0.02) k = 0.5; }
+  } else if (m == 2) {
+    i = Math.floor(pz / 0.14);
+    M_HASH(hh, i, Math.floor((px + i * 0.37) / 1.9), 7);
+    k = 0.78 + 0.4 * hh;
+    if (fp < 0.03) { if (mod(pz, 0.14) < 0.008) k = 0.55; }
+  } else if (m == 3) {
+    if (side == 1) {
+      h2 = mod(v, 0.42); i = Math.floor(u / 0.17); f = Math.floor(v / 0.42);
+      if (h2 > 0.05) {
+        if (h2 > 0.35) k = 0.12;
+        else {
+          M_HASH(hh, i, f, sd); ar = 0.05 + 0.85 * hh * hh;
+          M_HASH(hh, i + 31, f, sd); ag = 0.05 + 0.8 * hh * hh;
+          M_HASH(hh, i + 77, f, sd); ab = 0.04 + 0.75 * hh * hh;
+          if (h2 > 0.15 && h2 < 0.22) { ar = ar * 0.4 + 0.42; ag = ag * 0.4 + 0.42; ab = ab * 0.4 + 0.4; }
+          if (fp < 0.04) { if (mod(u, 0.17) < 0.014) k = 0.3; }
+        }
+      }
+    }
+  } else if (m == 5) {
+    if (side == 1) {
+      d2 = Math.sqrt((u - wd * 0.5) * (u - wd * 0.5) + (v - ht * 0.5) * (v - ht * 0.5)) / wd;
+      if (d2 < 0.09) { ar = 0.85; ag = 0.08; ab = 0.06; }
+      else if (d2 < 0.47) { if (mod(Math.floor(d2 / 0.095), 2) == 1) { ar = 0.06; ag = 0.06; ab = 0.065; } }
+    }
+  } else if (m == 6) {
+    if (mod(Math.floor((px + pz) / 0.3), 2) == 0) k = 0.6;
+  }
+  ar = ar * k; ag = ag * k; ab = ab * k;
+  k = roomI;
+  if (m == 4) k = roomL;
+  else if (m == 7) k = roomI * 2.4;
+  // (out of doors: a house's wall, lit as any other)
+  if (sd == face && m == 0) { ar = 0.52; ag = 0.5; ab = 0.47; k = 0; }
+  er = ar * k; eg = ag * k; eb = ab * k;
+}
+
+// A lattice of steel: the chords along its edges, a rung at every bay, a brace across each bay;
+// between them the ray goes on. SMW: a bay's length, SFU: how thick the steel is.
+function M_TRUSS() {
+  ar = SAR[st]; ag = SAG[st]; ab = SAB[st]; f0 = 0;
+  m = SMW[st]; k = SFU[st];
+  if (fp * 0.8 > k) k = fp * 0.8;
+  if (side == 0) { wd = x1 - x0; ht = z1 - z0; }
+  // (the longer way of the face is the way the bays run)
+  if (wd > ht) { h2 = u; u = v; v = h2; h2 = wd; wd = ht; ht = h2; }
+  if (u > k && u < wd - k) {
+    h2 = mod(v, m);
+    if (h2 > k && h2 < m - k) {
+      d2 = Math.abs(u / wd - h2 / m) * wd;
+      if (mod(Math.floor(v / m), 2) == 1) d2 = Math.abs(u / wd + h2 / m - 1) * wd;
+      if (d2 > k * 0.8) thru = 1;
+    }
+  }
+}
+
 // the ground at (px, pz)
 function M_GROUND() {
   // how much ground a pixel covers there: more the flatter the ray comes in
@@ -434,6 +518,7 @@ function M_GROUND() {
         else if (Math.abs(lx - 48) < 1.8 || Math.abs(lz - 48) < 1.8) { M_GRAVEL(); }
         else { M_GRASS(); }
       } else if (bt == 3) { M_WATER(0.035); }
+      else if (bt == 6) { M_DIRT(); }
       else { M_SLABS(0.8, 0.37, 0.365, 0.36, 23); }
     }
   }
@@ -702,6 +787,44 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
           else { ar = 0.01; ag = 0.1; ab = 0.05; if (f == 0) { er = 0.2; eg = 6; eb = 2.2; } }
         }
       }
+    } else if (kind == K_ROOM) { M_ROOM(); }
+    else if (kind == K_GLASS) {
+      // a pane in its frame, a bar across it every SMW metres; through the glass the ray goes on, a little dimmer
+      ar = 0.07; ag = 0.075; ab = 0.08; f0 = 0.2;
+      if (side == 1) {
+        k = 0.05;
+        if (fp * 0.7 > k) k = fp * 0.7;
+        if (u > k && u < wd - k && v > k && v < ht - k) {
+          if (mod(u, SMW[st]) > k) { thru = 2; sr = SAR[st]; sg = SAG[st]; sb = SAB[st]; er = skHR * 0.04; eg = skHG * 0.04; eb = skHB * 0.04; }
+        }
+      }
+    } else if (kind == K_TRUSS) { M_TRUSS(); }
+    else if (kind == K_PANEL) {
+      // ribbed sheet, with a band of white along its top (SFU high) when it is a fence
+      ar = SAR[st]; ag = SAG[st]; ab = SAB[st]; f0 = SF0[st];
+      if (side == 1) {
+        k = 0.9;
+        if (fp < 0.1) k = 0.82 + 0.18 * sind(u * SMW[st]);
+        if (v > ht - SFU[st]) { ar = 0.82; ag = 0.82; ab = 0.8; }
+        ar = ar * k; ag = ag * k; ab = ab * k;
+      }
+    } else if (kind == K_STRIPE) {
+      // slanting stripes of two colours, SMW wide
+      ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
+      if (side == 0) v = 0;
+      if (mod(Math.floor((u + v) / SMW[st]), 2) == 1) { ar = STR[st]; ag = STG[st]; ab = STB[st]; }
+    } else if (kind == K_MARK) {
+      // a landing place: a ring and an H painted on its top
+      ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
+      if (face == 4) {
+        u = px - (x0 + x1) * 0.5; v = pz - (z0 + z1) * 0.5;
+        d2 = Math.sqrt(u * u + v * v);
+        if (Math.abs(d2 - SMW[st]) < 0.22) { ar = 0.8; ag = 0.62; ab = 0.05; }
+        else {
+          u = Math.abs(u); v = Math.abs(v);
+          if ((u > 0.9 && u < 1.45 && v < 1.9) || (u < 1.2 && v < 0.28)) { ar = 0.85; ag = 0.85; ab = 0.82; }
+        }
+      }
     } else {
       ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
       er = STR[st] * lampI; eg = STG[st] * lampI; eb = STB[st] * lampI;
@@ -723,8 +846,11 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
         // what glows
         if (cl == 7) {
           // a beacon: light that hangs in the air, fainter the higher up; the ray goes on through it
-          k = (0.5 + 0.16 * sind(wt * 300 + i * 47)) * (1 - 0.92 * py / (40 * ISC[i]));
+          k = (0.5 + 0.16 * sind(wt * 300 + i * 47)) * (1 - 0.92 * (py - IY[i]) / (40 * ISC[i]));
+          if (k < 0) k = 0;
+          // (a flame: as bright on the screen at any hour)
           er = STR[st] * k; eg = STG[st] * k; eb = STB[st] * k; thru = 1;
+          if (IMS[i] == MESH_FLAME) { k = k * 1.5 / expo; er = k * 1.3; eg = k * 0.42; eb = k * 0.04; }
         }
         else if (cl == 8) { er = lightsI * 6; eg = lightsI * 5.6; eb = lightsI * 4.6; }
         else if (cl == 9) { k = 0.2 + lightsI * 1.6; er = k; eg = k * 0.05; eb = k * 0.04; }
@@ -783,9 +909,13 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
       px = SF[1]; py = SF[2]; pz = SF[3]; nx = SF[4]; ny = SF[5]; nz = SF[6];
       ar = SF[7]; ag = SF[8]; ab = SF[9]; er = SF[10]; eg = SF[11]; eb = SF[12];
       f0 = SF[13]; spr = SF[14]; spg = SF[15]; spb = SF[16]; gl = SF[17];
-      if (SF[18] == 1 && nthru < 8) {
+      if (SF[18] >= 1 && nthru < 8) {
         cr += tr * er; cg += tg * eg; cb += tb * eb;
-        ox = px + dx * 0.02; oy = py + dy * 0.02; oz = pz + dz * 0.02; dist += t; nthru++;
+        tr = tr * spr; tg = tg * spg; tb = tb * spb;
+        // (a pane of glass, 6 cm thick: the ray goes on from behind it)
+        k = 0.02;
+        if (SF[18] == 2) { k = 0.064 / (Math.abs(dx * nx + dy * ny + dz * nz) + 0.02); if (k > 0.5) k = 0.5; }
+        ox = px + dx * k; oy = py + dy * k; oz = pz + dz * k; dist += t; nthru++;
       } else {
       dn = dx * nx + dy * ny + dz * nz;
       // how much is mirrored: more the flatter the ray comes in

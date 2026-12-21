@@ -18,13 +18,13 @@ const require = createRequire(new URL('../../entry-vibe-coding/package.json', im
 const acorn = require('acorn');
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '0.1';
+export const VERSION = '0.2';
 export const NAME = '유리 도시';
 // Frames a second. A frame of this work is 25 ms of work (FRAME in render.js): at 60 a second the
 // accelerator's timer would call for frames faster than they are done, and the page would stop answering.
 const SPEED = 30;
 export const OUT = path.join(HERE, '..', '..', `${NAME} v${VERSION}.ent`);
-export const FILES = ['scene.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'jobs.js', 'hud.js', 'render.js', 'main.js'];
+export const FILES = ['scene.js', 'site.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'heli.js', 'guns.js', 'use.js', 'rooms.js', 'fx.js', 'jobs.js', 'hud.js', 'render.js', 'main.js'];
 
 const read = (f) => fs.readFileSync(path.join(HERE, 'src', f), 'utf8');
 
@@ -84,11 +84,11 @@ export function sources({ brute = false, tie = false, debug = false } = {}) {
     let raw = [
         mesh.src,
         `let TL = [${toneTable().join(',')}];`,
-        read('scene.js'), read('trace.js'),
+        read('scene.js'), read('site.js'), read('trace.js'),
         `function M_FIND(ANY) { ${brute ? 'M_BRUTE' : 'M_WALK'}(ANY); }`,
         // --debug: every ray of a picture leaves what it met in the list DBG (for test/brute.mjs)
         debug ? 'let DBG = [];\nfunction M_DBG() { if (depth == 0) DBG.push(-999999); DBG.push(hitP); DBG.push(hitK); DBG.push(t); DBG.push(ox); DBG.push(oy); DBG.push(oz); DBG.push(dx); DBG.push(dy); DBG.push(dz); DBG.push(tG); }' : 'function M_DBG() { }',
-        ...FILES.slice(2).map(read),
+        ...FILES.slice(3).map(read),
     ].join('\n');
     if (tie) {
         const n = raw.split('ta > EPS && ta < best').length - 1;

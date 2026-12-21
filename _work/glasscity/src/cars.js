@@ -6,28 +6,37 @@
 // that can be in its way (TYN of them, TYR across their half, the outermost TYO from the middle).
 //
 //   kind (VKD)  0 nobody's (parked or left standing)   1 traffic   2 police   3 the player's   4 not there
-//   numbers     1 .. NPARK parked ones, then NTRAF of the traffic, NPOL police, 2 for the jobs
+//   numbers     1 .. NPARK parked ones, then NTRAF of the traffic, NPOL police, NSPC that have
+//               their own places (two helicopters, three two-wheelers: heli.js), 2 for the jobs
+// A motorbike and a bicycle are cars with two wheels: the mesh with a rider (TYM2) while somebody
+// rides one. A helicopter (heli.js) is as high as VY says.
 // ============================================================
-const T_SPORT = 1, T_SALOON = 2, T_TAXI = 3, T_POLICE = 4, T_VAN = 5, T_LORRY = 6, T_BUS = 7;
+const T_SPORT = 1, T_SALOON = 2, T_TAXI = 3, T_POLICE = 4, T_VAN = 5, T_LORRY = 6, T_BUS = 7, T_BIKE = 8, T_CYCLE = 9, T_HELI = 10;
+const NSPC = 5;
 const CK_FREE = 0, CK_TRAF = 1, CK_POL = 2, CK_PLAY = 3, CK_NONE = 4;
 const NPARK = 64, NTRAF = 40, NPOL = 6;
-const C_TRAF0 = NPARK, C_POL0 = NPARK + NTRAF, C_S1 = NCAR - 1, C_S2 = NCAR;
+const C_TRAF0 = NPARK, C_POL0 = NPARK + NTRAF, C_X0 = NPARK + NTRAF + NPOL, C_S1 = NCAR - 1, C_S2 = NCAR;
 
 // a kind of car: its mesh; how hard it pulls (m/s2); its top speed (m/s); its tyres' grip; its weight
 // (a saloon is about 1); from axle to axle; how far behind it and how high the eye follows
-let TYM = [MESH_SPORT, MESH_SALOON, MESH_TAXI, MESH_POLICE, MESH_VAN, MESH_LORRY, MESH_BUS];
-let TYA = [9.5, 6, 6.2, 8.8, 4.6, 3.6, 3];
-let TYV = [52, 42, 43, 50, 35, 29, 26];
-let TYG = [9.5, 8, 8, 9, 7, 6.5, 6];
-let TYW = [1, 1.1, 1.1, 1.25, 1.6, 3, 5];
-let TYB = [2.6, 2.7, 2.7, 2.7, 2.95, 4, 6.2];
-let TYC = [6.2, 6.4, 6.4, 6.4, 7.6, 10, 14.5];
-let TYK = [1.2, 1.45, 1.5, 1.5, 1.9, 2.6, 2.9];
+let TYM = [MESH_SPORT, MESH_SALOON, MESH_TAXI, MESH_POLICE, MESH_VAN, MESH_LORRY, MESH_BUS, MESH_BIKE, MESH_CYCLE, MESH_HELI];
+let TYM2 = [0, 0, 0, 0, 0, 0, 0, MESH_BIKER, MESH_CYCLER, 0];
+let TYA = [9.5, 6, 6.2, 8.8, 4.6, 3.6, 3, 12.5, 3.4, 9];
+let TYV = [52, 42, 43, 50, 35, 29, 26, 56, 11.5, 55];
+let TYG = [9.5, 8, 8, 9, 7, 6.5, 6, 10, 9, 5];
+let TYW = [1, 1.1, 1.1, 1.25, 1.6, 3, 5, 0.3, 0.12, 2.5];
+let TYB = [2.6, 2.7, 2.7, 2.7, 2.95, 4, 6.2, 1.45, 1.08, 4];
+let TYC = [6.2, 6.4, 6.4, 6.4, 7.6, 10, 14.5, 5, 4.6, 13];
+let TYK = [1.2, 1.45, 1.5, 1.5, 1.9, 2.6, 2.9, 1.4, 1.45, 2.7];
 // (worked out from the meshes when the work starts: half its length, the circles)
 let TYL = [], TYR = [], TYO = [], TYN = [];
-let TYNM = ['스포츠카', '승용차', '택시', '경찰차', '승합차', '화물차', '버스'];
+let TYNM = ['스포츠카', '승용차', '택시', '경찰차', '승합차', '화물차', '버스', '오토바이', '자전거', '헬리콥터'];
 
 let VYAW = [], VVX = [], VVZ = [], VSTE = [], VHP = [], VKD = [], VTY = [], VSP = [], VAW = [];
+// how high it is (a car: 0) and how fast it rises
+let VY = [], VVY = [];
+// burning: the seconds until it blows up (0: not burning, -1: burnt out; fx.js)
+let VBT = [];
 // who drives the others: the direction it follows, the crossing it heads for, the turn it will take
 // there (0 on, 1 right, 2 back, 3 left), its cruising speed, how fast what is in its way lets it go,
 // how long it has been held up, knocked about, stuck, backing; police: 1 after the player, 1 steering straight at him
@@ -43,17 +52,20 @@ let spOk = 0;
 
 function carsInit() {
   let c = 1, t = 1, m = 0, r = 0, o = 0;
-  while (t <= 7) {
+  while (t <= 10) {
     m = TYM[t];
     r = MLZ[m] + 0.04; o = MLX[m] - r;
-    TYL.push(MLX[m] * 1); TYR.push(r); TYO.push(o);
+    // (a helicopter: its cabin and skids, without the tail)
+    if (t == T_HELI) { TYL.push(2.2); r = 1.2; o = 1.3; }
+    else TYL.push(MLX[m] * 1);
+    TYR.push(r); TYO.push(o);
     if (o > r * 1.7) TYN.push(5); else TYN.push(3);
     t++;
   }
   while (c <= NCAR) {
     VYAW.push(0); VVX.push(0); VVZ.push(0); VSTE.push(0); VHP.push(100); VKD.push(CK_NONE); VTY.push(T_SALOON); VSP.push(0); VAW.push(0);
     VDR.push(0); VNI.push(1); VNJ.push(1); VTN.push(0); VTV.push(10); VOB.push(99); VBLK.push(0); VKO.push(0); VSTK.push(0); VREV.push(0); VPU.push(0); VMD.push(0);
-    NRC.push(0); VNR.push(0);
+    NRC.push(0); VNR.push(0); VY.push(0); VVY.push(0); VBT.push(0);
     c++;
   }
 }
@@ -61,9 +73,10 @@ function carsInit() {
 function carPlace(ac, ax, az, ayaw, atype, akind, astyle) {
   let c = ac * 1, ty = atype * 1, yw = ayaw * 1;
   IX[c] = ax * 1; IY[c] = 0; IZ[c] = az * 1; ICS[c] = cosd(yw); ISN[c] = sind(yw); ISC[c] = 1; IIS[c] = 1;
-  IMS[c] = TYM[ty]; IST[c] = astyle * 1; IDM[c] = 1;
+  IMS[c] = TYM[ty]; IST[c] = astyle * 1; IDM[c] = 1; VY[c] = 0; VVY[c] = 0;
+  if (TYM2[ty] > 0 && akind * 1 == CK_TRAF) IMS[c] = TYM2[ty];
   VYAW[c] = yw; VVX[c] = 0; VVZ[c] = 0; VSTE[c] = 0; VHP[c] = 100; VKD[c] = akind * 1; VTY[c] = ty; VSP[c] = 0; VAW[c] = 0;
-  VOB[c] = 99; VBLK[c] = 0; VKO[c] = 0; VSTK[c] = 0; VREV[c] = 0; VPU[c] = 0; VMD[c] = 0;
+  VOB[c] = 99; VBLK[c] = 0; VKO[c] = 0; VSTK[c] = 0; VREV[c] = 0; VPU[c] = 0; VMD[c] = 0; VBT[c] = 0;
 }
 
 function carHide(ac) {
@@ -74,6 +87,7 @@ function carHide(ac) {
 // a kind of car for the traffic, and a paint for a kind
 function rndType() {
   let r = rnd(), t = T_SALOON;
+  if (r < 0.08) t = T_BIKE;
   if (r > 0.44) t = T_SPORT;
   if (r > 0.56) t = T_TAXI;
   if (r > 0.7) t = T_VAN;
@@ -163,7 +177,7 @@ function carWorld(ac) {
   while (k < n) {
     off = o * (2 * k / (n - 1) - 1);
     px = IX[c] + cs * off; pz = IZ[c] + sn * off;
-    hitWorld(px, pz, r, 1.5);
+    hitWorld(px, pz, r, 1.5, 0.25);
     if (hwHit == 1) {
       dx = hwX - px; dz = hwZ - pz;
       IX[c] += dx; IZ[c] += dz;
@@ -274,7 +288,7 @@ function carPairs() {
       b = NRC[j];
       if (VAW[a] == 1 || VAW[b] == 1) {
         dx = IX[b] - IX[a]; dz = IZ[b] - IZ[a];
-        if (dx < 9.5 && dx > -9.5 && dz < 9.5 && dz > -9.5) carPair(a, b);
+        if (dx < 9.5 && dx > -9.5 && dz < 9.5 && dz > -9.5 && Math.abs(VY[a] - VY[b]) < 2.4) carPair(a, b);
       }
       j++;
     }
@@ -573,6 +587,9 @@ function parkInit() {
     }
     ty = rndType();
     if (ty == T_BUS) ty = T_VAN;
+    if (rnd() < 0.07) ty = T_CYCLE;
+    // (two wheels stand close to the kerb)
+    if (ty >= T_BIKE) { rkX += DZV[rkD + 1] * 0.9; rkZ -= DXV[rkD + 1] * 0.9; }
     carPlace(c, rkX, rkZ, rkD * 90, ty, CK_FREE, rndPaint(ty));
     c++;
   }

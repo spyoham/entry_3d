@@ -4,18 +4,26 @@
 // The work's speed is 30 frames a second, and no frame takes much more than FRAME seconds of it:
 // the accelerator's timer calls for a frame every thirtieth of a second whether or not the last
 // one is done, and frames that take longer than that leave the page no time to answer.
-// A frame: the keys; then, when the last picture has been shown, one step of the world (with the
-// time that has passed since the last step) and the start of a new picture; then rays until the
-// frame's time is up. The picture has as many pixels as can be done in a frame.
+// A frame: the keys; then, when the last picture has been shown, the world's steps (for the time
+// that has passed since, a thirtieth of a second each) and the start of a new picture; then rays
+// until the frame's time is up. The picture has as many pixels as can be done in a frame - or,
+// when the player asks for finer pictures (qual), in two, four or eight frames: the world keeps
+// its pace, the pictures come less often, each larger and (from qual 2 on) made with all that
+// the photo mode's first picture has.
 //
 //   gMode   0 the title (the eye circles, the town lives)   1 the game   2 the map (the game waits)
 //           3 the photo mode (the game waits, the eye flies free, the picture is refined)
 // ============================================================
 // the keys that do something once when pressed: KP 1 while held, KQ 1 when pressed since the last frame
-let KP = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], KQ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+let jmpL = 0;
+let KP = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], KQ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 let gMode = 0, gT = 0, frameN = 0, todH = 10, exact = 0;
 // mirror bounces in the game and in the photo mode; the photo's size; the view (0 behind, 1 far behind, 2 on the roof)
 let userD = 1, photoD = 8, resI = 2, viewM = 0;
+// how fine the game's pictures are: 0 one a frame, 1 one in two frames, 2 in four, 3 in eight
+let qual = 0;
+let QFR = [1, 2, 4, 8];
+let QNM = ['빠름 · 1초에 30장', '선명 · 1초에 15장쯤', '고화질 · 1초에 8장쯤', '최고 · 1초에 4장쯤'];
 // the eye behind the player: how far it is now, how long the player has left it alone, the car it
 // follows and that car's heading at the last step, how much a knock still shakes it
 let camD = 5, camIdle = 9, camC = 0, camCY = 0, shake = 0;
@@ -120,6 +128,8 @@ function setLight(ah) {
     // (the lamps come on in a dark rain)
     if (lampI < 2.5 * cloud * rain) lampI = 2.5 * cloud * rain;
   }
+  // (a room's own light: as bright on the screen at any hour)
+  roomI = 0.4 / expo; roomL = 2.6 / expo;
   // (the street lamps come on when it gets dim, and the cars' lamps with them)
   if (lampI < 1.2) lampI = 0;
   lightsI = lampI / 4;
@@ -157,7 +167,8 @@ function worldInit() {
   // the player's own car at the kerb, and he beside it
   carPlace(1, 398, 486.5, 0, T_SPORT, CK_FREE, ST_PAINT);
   parkInit();
-  plX = 404; plZ = 490.5; plYaw = -90; plCar = 0; plHP = 100;
+  specInit();
+  plX = 404; plZ = 490.5; plYaw = -90; plCar = 0; plHP = 100; plY = 0; plVY = 0; plGnd = 1;
   IX[i] = plX; IY[i] = 0; IZ[i] = plZ; ICS[i] = cosd(plYaw); ISN[i] = sind(plYaw); ISC[i] = 1; IIS[i] = 1;
   IST[i] = ST_CLOTH + 7; IMS[i] = MESH_MAN_S; IDM[i] = 1;
   tgX = plX; tgZ = plZ;
@@ -200,10 +211,12 @@ function carReset() {
 function useCar() {
   let c = 0, k = 0;
   if (plCar > 0) {
-    if (Math.abs(VSP[plCar]) < 4) { carLeave(); camIdle = 0; }
-    else say('차가 거의 멈춰야 내릴 수 있습니다', 1.5);
+    if (Math.abs(VSP[plCar]) < 4 || VTY[plCar] == T_HELI) { carLeave(); camIdle = 0; }
+    else say('거의 멈춰야 내릴 수 있습니다', 1.5);
   } else {
     c = carAtHand();
+    // (a counter, a lift, a bed at hand comes before a car)
+    if (useI > 0 && useT <= 0) { useDo(); c = 0; }
     if (c > 0) {
       k = VKD[c];
       // (somebody else's car with its driver in it: that is seen)
@@ -216,17 +229,23 @@ function useCar() {
 }
 
 // One step of the world: dt seconds; thr ste hb for the car, mx mz run for the feet.
-function gameStep(adt, athr, aste, ahb, amx, amz, arun) {
+function gameStep(adt, athr, aste, ahb, amx, amz, arun, ajump, afire, aaim) {
   let dt = adt * 1, k = 0.02, c = 0;
-  evCrash = 0; evPolHit = 0; evCarHit = 0; evPed = 0; evHurt = 0;
+  evCrash = 0; evPolHit = 0; evCarHit = 0; evPed = 0; evHurt = 0; evHeli = 0; evFall = 0;
   gT += dt; wt += dt; sgT += dt; frameN++;
   nearCars(tgX, tgZ);
-  if (plCar > 0) driveStep(athr, aste, ahb, dt); else footStep(amx, amz, arun, dt);
+  gunStep(afire, aaim, dt);
+  if (plCar > 0) driveStep(athr, aste, ahb, arun, dt); else footStep(amx, amz, arun, ajump, dt);
+  helisStep(dt);
+  useStep(dt);
+  if (evHeli > 3) { shake = evHeli * 0.05; if (shake > 0.6) shake = 0.6; }
   carsStep(dt, frameN);
   carPairs();
+  burnStep(dt);
+  phStep(dt);
   pedsStep(dt, frameN);
   if (gMode == 1) {
-    heatStep(dt); msStep(dt); garageStep(dt); fateStep(dt);
+    heatStep(dt); polFire(dt); msStep(dt); garageStep(dt); fateStep(dt);
     if (evCrash > 4) { shake = evCrash * 0.035; if (shake > 0.6) shake = 0.6; }
   }
   weatherStep(dt);
@@ -250,12 +269,13 @@ function gameStep(adt, athr, aste, ahb, amx, amz, arun) {
 
 // The eye for the next picture: behind the player (or the car), nearer when a wall is in between.
 function camSet(adt) {
-  let dt = adt * 1, c = plCar, tx = plX, ty = 1.62, tz = plZ, dist = 5.8, t2 = 0, k = 0, t = 0, v = 0, i = 1, m = 0, lim = 0, roof = 0, w = 0.72;
+  let dt = adt * 1, c = plCar, tx = plX, ty = plY + 1.62, tz = plZ, dist = 5.8, t2 = 0, k = 0, t = 0, v = 0, i = 1, m = 0, lim = 0, roof = 0, w = 0.72, sx = 0;
+  if (ty < 0.95) ty = 0.95;
   camIdle += dt;
   if (gMode == 0) { yaw += 5 * dt; pitch = -15; dist = 26; ty = 4; }
   else if (c > 0) {
     t2 = VTY[c]; v = VSP[c];
-    tx = IX[c]; tz = IZ[c]; ty = TYK[t2]; dist = TYC[t2];
+    tx = IX[c]; tz = IZ[c]; ty = VY[c] + TYK[t2]; dist = TYC[t2];
     if (camC != c) { camC = c; camCY = VYAW[c]; }
     // the eye turns with the car, and swings back behind it when the mouse has been left alone
     k = 0.6;
@@ -271,7 +291,14 @@ function camSet(adt) {
     k = Math.abs(v) / 45;
     if (k > 1) k = 1;
     w = 0.72 + 0.14 * k;
-  } else camC = 0;
+  } else {
+    camC = 0;
+    // a gun in hand: the eye looks over his right shoulder, nearer still when he aims
+    if (wpn > 0 || rgOn == 1) {
+      dist = 3.4; ty += 0.12; sx = 0.62;
+      if (aimOn == 1) { dist = 2.3; w = 0.5; }
+    }
+  }
   if (viewM == 1) { dist = dist * 1.8 + 2; ty += 0.8; }
   k = 3 * dt;
   if (k > 1) k = 1;
@@ -279,9 +306,10 @@ function camSet(adt) {
   if (pitch > 40) pitch = 40;
   if (pitch < -70) pitch = -70;
   camBasis();
+  tx += rX * sx; tz += rZ * sx;
   if (roof == 1) {
     m = TYM[t2];
-    eyeX = tx + ICS[c] * MLX[m] * 0.15; eyeZ = tz + ISN[c] * MLX[m] * 0.15; eyeY = MHT[m] + 0.22;
+    eyeX = tx + ICS[c] * MLX[m] * 0.15; eyeZ = tz + ISN[c] * MLX[m] * 0.15; eyeY = VY[c] + MHT[m] + 0.22;
   } else {
     // (the game's own cars and people are never "in between": the next walk passes them by)
     while (i <= NOWN) { MBI[i] = rayN + 1; i++; }
@@ -296,6 +324,11 @@ function camSet(adt) {
       camD += (t - camD) * k;
     }
     eyeX = tx - fX * camD; eyeY = ty - fY * camD; eyeZ = tz - fZ * camD;
+    // (with a wall right behind him the eye is his own, and he is not in the picture)
+    if (c == 0 && gMode == 1 && t < 1.5) {
+      eyeX = plX + fX * 0.15; eyeY = ty; eyeZ = plZ + fZ * 0.15;
+      IMS[I_PLAYER] = 0;
+    }
   }
   if (shake > 0) {
     eyeY += shake * sind(gT * 2100) * 0.22;
@@ -306,10 +339,11 @@ function camSet(adt) {
 }
 
 function titleText() {
-  let s = '유 리   도 시   v0.1\n';
-  s = str(s, '광선으로 그린 도시에서 차를 몰고, 일을 맡고, 경찰을 따돌리는 게임\n\n');
-  s = str(s, 'W A S D 걷기·운전   ·   F 차 타기·내리기   ·   Space 사이드 브레이크\n');
-  s = str(s, '마우스나 방향키 둘러보기   ·   V 시점   ·   M 지도   ·   P 사진 모드   ·   H 도움말\n\n');
+  let s = '유 리   도 시   v0.2\n';
+  s = str(s, '광선으로 그린 도시에서 걷고, 타고, 날고, 일을 맡고, 경찰을 따돌리는 게임\n\n');
+  s = str(s, 'W A S D 걷기·운전   ·   F 타기·내리기·쓰기   ·   Space 뛰기·사이드 브레이크\n');
+  s = str(s, '마우스나 방향키 둘러보기   ·   V 시점   ·   M 지도   ·   P 사진 모드   ·   H 도움말\n');
+  s = str(s, 'K L 화질 (프레임을 낮추고 그림을 더 크고 세밀하게)\n\n');
   if (exact == 1) s = str(s, '※ 지금은 "엔트리 연산"이라 매우 느립니다. 가속기 막대에서 "JS 연산"을 골라 주세요.\n');
   s = str(s, 'Enter 키를 누르거나 화면을 누르면 시작합니다');
   return s;
@@ -329,7 +363,7 @@ function photoHud() {
 on('start', 'main', function () {
   let last = 0, now = 0, dt = 0, gdt = 0, e = 0, kn = 0, i = 0, rs = 12345, c = 0, k = 0;
   let lv = 10, ema = 0.003, ideal = 0, t0 = 0, mvT = 0, shownAt = 0, rateA = 30;
-  let thr = 0, ste = 0, hb = 0, mx = 0, mz = 0, my = 0, run = 0, moved = 0, idle = 0, stillOk = 0, sp = 0, cin = 0;
+  let thr = 0, ste = 0, hb = 0, mx = 0, mz = 0, my = 0, run = 0, moved = 0, idle = 0, stillOk = 0, sp = 0, cin = 0, jmp = 0, fire = 0, aim = 0;
   let mDown = 0, mX = 0, mY = 0, sYaw = 0, sPitch = 0, sTan = 0.72, hudAt = 0;
   if ($ACCEL != 1) {
     tipT = '이 작품은 크롬 확장 프로그램 "엔트리 가속기"에서만 움직입니다.\n화소마다 광선을 쏘아 그리는 게임이라, 엔트리만으로는 너무 느립니다.';
@@ -399,7 +433,9 @@ on('start', 'main', function () {
           gMode = 2; mvRound = 0;
           mapDraw();
           tB1 = '지도  ·  흰 점: 나  ·  노랑 퀵 배달 · 주황 택시 · 하늘 경주 · 빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소';
-          tB2 = 'M: 돌아가기'; tBn++;
+          tB2 = 'M: 돌아가기  ·  작은 점은 들어갈 수 있는 곳: 연두 편의점 · 주황 식당 · 노랑 카페 · 분홍 옷 · 흰 약국 · 보라 총포사 · 하늘 오락실 · 파랑 옥상 승강기'; tBn++;
+          tA1 = str(' 번 돈 ₩ ', fmtN(stEarn), '  ·  끝낸 일 ', stJobs, '  ·  유리 조각 ', gemN, '/', nGem, ' ');
+          tA2 = str(' 쏜 총알 ', stShots, '  ·  턴 계산대 ', stRob, '  ·  터진 차 ', stBoom, '  ·  붙잡힘 ', stBust, '  ·  가장 높았던 수배 ', heatTop, ' '); tAn++;
         } else if (gMode == 2) { gMode = 1; hudT = 0; }
       }
       M_EDGE(e, 80, 4);
@@ -423,10 +459,11 @@ on('start', 'main', function () {
         if (gMode == 3) { if (photoD < 32) photoD++; idle = 0; }
         else if (userD < 3) { userD++; say(str('반사 ', userD, '번'), 1.2); }
       }
-      M_EDGE(e, 49, 12); if (e == 1 && gMode == 3) { resI = 1; idle = 0; }
-      M_EDGE(e, 50, 13); if (e == 1 && gMode == 3) { resI = 2; idle = 0; }
-      M_EDGE(e, 51, 14); if (e == 1 && gMode == 3) { resI = 3; idle = 0; }
-      M_EDGE(e, 52, 15); if (e == 1 && gMode == 3) { resI = 4; idle = 0; }
+      M_EDGE(e, 49, 12); if (e == 1) { if (gMode == 3) { resI = 1; idle = 0; } else if (gMode == 1) wpnKey(1); }
+      M_EDGE(e, 50, 13); if (e == 1) { if (gMode == 3) { resI = 2; idle = 0; } else if (gMode == 1) wpnKey(2); }
+      M_EDGE(e, 51, 14); if (e == 1) { if (gMode == 3) { resI = 3; idle = 0; } else if (gMode == 1) wpnKey(3); }
+      M_EDGE(e, 52, 15); if (e == 1) { if (gMode == 3) { resI = 4; idle = 0; } else if (gMode == 1) wpnKey(4); }
+      M_EDGE(e, 32, 17); if (e == 1) jmpL = 1;
       M_EDGE(e, 70, 1); if (e == 1 && gMode == 1) useCar();
       M_EDGE(e, 86, 2);
       if (e == 1 && gMode == 1) {
@@ -448,9 +485,14 @@ on('start', 'main', function () {
         else { wxS = 3; wxT = 40; say('날씨: 비가 그칩니다', 1.8); }
       }
       M_EDGE(e, 82, 7);
-      if (e == 1 && gMode == 1 && plCar > 0) { if (Math.abs(VSP[plCar]) < 6) carReset(); }
+      if (e == 1 && gMode == 1 && plCar > 0) { if (Math.abs(VSP[plCar]) < 6 && VTY[plCar] != T_HELI) carReset(); }
       M_EDGE(e, 8, 10);
       if (e == 1 && gMode == 1) msFail('그만두었습니다');
+      // K L: coarser and finer pictures
+      M_EDGE(e, 75, 18);
+      if (e == 1 && gMode == 1 && qual > 0) { qual--; say2(str('화질: ', QNM[qual + 1]), 'K 낮춤 · L 높임 (높일수록 그림이 크고 세밀해지고, 덜 자주 바뀝니다)', 3); }
+      M_EDGE(e, 76, 19);
+      if (e == 1 && gMode == 1 && qual < 3) { qual++; say2(str('화질: ', QNM[qual + 1]), 'K 낮춤 · L 높임 (높일수록 그림이 크고 세밀해지고, 덜 자주 바뀝니다)', 3); }
       e = 0;
       if (redo == 1) { redo = 0; stillOk = 0; }
       if (gMode < 2) {
@@ -458,21 +500,40 @@ on('start', 'main', function () {
         gdt += dt;
         if (mvRound == 0) {
           t0 = timer();
-          thr = 0; ste = 0; hb = 0; mx = 0; mz = 0; run = 0;
+          thr = 0; ste = 0; hb = 0; mx = 0; mz = 0; run = 0; jmp = 0; fire = 0; aim = 0;
           if (gMode == 1) {
+            // the trigger: the left button while the page holds the mouse, or E; aiming: the right button, or Q
+            if (key(69)) fire = 1;
+            if ($M_LOCK == 1 && mod($M_BUTTONS, 2) == 1) fire = 1;
+            if (key(81)) aim = 1;
+            if (mod(Math.floor($M_BUTTONS / 2), 2) == 1) aim = 1;
             if (key(87)) { thr += 1; mz += 1; }
             if (key(83)) { thr -= 1; mz -= 1; }
             if (key(68)) { ste += 1; mx += 1; }
             if (key(65)) { ste -= 1; mx -= 1; }
             if (key(32)) hb = 1;
             if (key(16)) run = 1;
+            // (Space: a jump while it is held; pressed anew in the air, the parachute)
+            jmp = hb;
+            if (jmpL == 1) jmp = 2;
           }
-          if (gdt > 0.1) gdt = 0.1;
-          gameStep(gdt, thr, ste, hb, mx, mz, run);
+          jmpL = 0;
+          // (a picture that took several frames: as many steps of the world, none longer than a frame)
+          if (gdt > 0.4) gdt = 0.4;
+          k = Math.ceil(gdt / 0.035);
+          if (k < 1) k = 1;
+          i = 0;
+          while (i < k) {
+            gameStep(gdt / k, thr, ste, hb, mx, mz, run, jmp, fire, aim);
+            if (jmp == 2) jmp = hb;
+            i++;
+          }
           camSet(gdt);
           gdt = 0;
           instBucket();
-          maxD = userD; tMin = gTMin; lampSh = 0; skyQ = 1; cheapR = 1; rFar = gFar; thinSh = 0;
+          maxD = userD; tMin = gTMin; lampSh = 0; skyQ = 1; cheapR = 1; rFar = gFar; thinSh = 0; nearC = 40;
+          if (qual >= 2 && gMode == 1) { tMin = 0.02; skyQ = 0; cheapR = 0; rFar = 100000; thinSh = 1; nearC = 26; }
+          if (qual >= 3 && gMode == 1) lampSh = 1;
           if (lvFix > 0) lv = lvFix;
           moveStart(lv * 16, lv * 9, gMode);
           stepMs = (timer() - t0) * 1000;
@@ -484,13 +545,15 @@ on('start', 'main', function () {
         if (mvRound == 0) {
           if (mvT > 0) {
             ema = ema * 0.7 + mvT * 1000 / (lv * lv * 144) * 0.3;
-            // how large the next one can be: one that is done in a frame
-            ideal = Math.sqrt(FRAME * 880 / (ema * 144));
+            // how large the next one can be: one that is done in a frame (or in as many as were asked for)
+            k = 1;
+            if (gMode == 1) k = QFR[qual + 1];
+            ideal = Math.sqrt(FRAME * 880 * k / (ema * 144));
             if (ideal < lv - 0.2) lv = Math.floor(ideal);
             else if (ideal > lv + 1.3) lv = Math.floor(ideal - 0.3);
           }
           if (lv < 6) lv = 6;
-          if (lv > 60) lv = 60;
+          if (lv > 80) lv = 80;
           if (now > shownAt) rateA = rateA * 0.8 + 0.2 / (now - shownAt);
           shownAt = now;
           lvNow = lv; rateNow = rateA;
@@ -630,3 +693,5 @@ on('key:49', 'main', function () { keyHit(12); });
 on('key:50', 'main', function () { keyHit(13); });
 on('key:51', 'main', function () { keyHit(14); });
 on('key:52', 'main', function () { keyHit(15); });
+on('key:75', 'main', function () { keyHit(18); });
+on('key:76', 'main', function () { keyHit(19); });

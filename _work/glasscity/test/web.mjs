@@ -55,7 +55,8 @@ const listItem = (name, i) => page.evaluate(([name, i]) => { const vm = window.p
 const state = (name) => `(() => { const vm = window.player.vm; return vm.globalGet[vm.model.globals.findIndex((v) => v.name === '${name}')](); })()`;
 const until = (fn, timeout = 120000) => page.waitForFunction(fn, null, { timeout });
 const shot = (name) => page.locator('.ea-player').screenshot({ path: path.join(shots, `web_${name}.${mode}.png`) });
-const NAMES = ['gMode', '$SCREEN_W', '$SCREEN_H', 'userD', 'todH', 'exact', 'plX', 'plZ', 'plCar', 'tgX', 'tgZ', 'yaw', 'tA1', 'tA2', 'tB1', 'tB2', 'tC1', 'tD', 'tipT', 'money', 'lvNow', 'stepMs', '$M_LOCK', 'stW', 'stPhase', 'stN'];
+const NAMES = ['gMode', '$SCREEN_W', '$SCREEN_H', 'userD', 'todH', 'exact', 'plX', 'plZ', 'plCar', 'tgX', 'tgZ', 'yaw', 'tA1', 'tA2', 'tB1', 'tB2', 'tC1', 'tD', 'tipT', 'money', 'lvNow', 'stepMs', '$M_LOCK', 'stW', 'stPhase', 'stN',
+    'plY', 'plHP', 'wpn', 'stShots', 'plGnd', 'useI', 'msKind', 'qual', 'rateNow', 'cafT', 'nRm'];
 
 try {
     await page.goto(`${served.base}/player.html?${new URLSearchParams({ mode })}`);
@@ -169,6 +170,123 @@ try {
     await page.waitForTimeout(800);
     v = await vars(NAMES);
     check(v.$SCREEN_W < 960, `back in the game (${v.$SCREEN_W}x${v.$SCREEN_H})`);
+
+    // ---- v0.2: out of the car; the corner shop; a jump; the gun shop and a shot; the lift and the helicopter
+    await page.keyboard.down('s');
+    await page.waitForTimeout(2500);
+    await page.keyboard.up('s');
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(1200);
+    await page.keyboard.up(' ');
+    await page.keyboard.press('f');
+    await until(`${state('plCar')} === 0`, 5000);
+    await setVars({ plX: 411.6, plY: 0.08, plZ: 496.4, plVX: 0, plVZ: 0, plHP: 40, yaw: 200, pitch: -8 });
+    await until(`${state('useI')} > 0`, 5000);
+    await page.waitForTimeout(600);
+    v = await vars(NAMES);
+    check(String(v.tB1).includes('도시락'), `in the corner shop the bottom line says "${String(v.tB1).trim()}" (pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame)`);
+    await shot('store');
+    const m0 = v.money;
+    await page.keyboard.press('f');
+    await page.waitForTimeout(500);
+    v = await vars(NAMES);
+    check(v.plHP > 80 && v.money === m0 - 40, `F at the counter: lunch (health ${Math.round(v.plHP)}, money ${v.money})`);
+    await setVars({ plX: 404, plY: 0, plZ: 490.5 });
+    await page.waitForTimeout(300);
+    await page.keyboard.down(' ');
+    let top = 0;
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(50); top = Math.max(top, (await vars(['plY'])).plY); }
+    await page.keyboard.up(' ');
+    check(top > 0.5, `Space jumps (${top.toFixed(2)} m up)`);
+    await setVars({ plX: 428.7, plY: 0.08, plZ: 499, money: 3000 });
+    await until(`${state('useI')} > 0`, 5000);
+    await page.keyboard.press('1');
+    await until(`${state('wpn')} === 1`, 5000);
+    await setVars({ plX: 404, plY: 0, plZ: 490.5, yaw: -60, pitch: -6 });
+    await page.waitForTimeout(600);
+    await page.keyboard.down('e');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('e');
+    v = await vars(NAMES);
+    check(v.stShots >= 1 && String(v.tA2).includes('권총'), `a pistol bought and fired with E (${v.stShots} shots; "${String(v.tA2).trim()}")`);
+    await shot('gun');
+    // (the mouse's buttons: the right one aims)
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down({ button: 'right' });
+    await page.waitForTimeout(500);
+    const aimOn = await page.evaluate(state('aimOn'));
+    await page.mouse.up({ button: 'right' });
+    check(aimOn === 1, `the right button aims (aimOn ${aimOn})`);
+    await page.keyboard.press('1');
+    await setVars({ plX: 445.5, plY: 0.08, plZ: 520.2, useT: 0 });
+    await until(`${state('useI')} > 0`, 5000);
+    await page.keyboard.press('f');
+    await until(`${state('plY')} > 90`, 5000);
+    const hx = await listItem('IX', 110), hz = await listItem('IZ', 110), hy = await listItem('VY', 110), hcs = await listItem('ICS', 110), hsn = await listItem('ISN', 110);
+    await setVars({ plX: hx + hsn * 1.7, plY: hy, plZ: hz - hcs * 1.7, useT: 0, yaw: 150, pitch: -14 });
+    await page.waitForTimeout(600);
+    v = await vars(NAMES);
+    check(String(v.tB1).includes('헬리콥터'), `on the tower's roof (${Math.round(v.plY)} m) the bottom line says "${String(v.tB1).trim()}"`);
+    await shot('helipad');
+    await page.keyboard.press('f');
+    await until(`${state('plCar')} === 111`, 5000);
+    await page.keyboard.down(' ');
+    await page.keyboard.down('w');
+    await page.waitForTimeout(4000);
+    await page.keyboard.up(' ');
+    await page.keyboard.up('w');
+    const hy1 = await listItem('VY', 110);
+    v = await vars(NAMES);
+    check(hy1 > hy + 10 && String(v.tD).includes('높이'), `the helicopter flies: ${String(v.tD).trim()} (pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.tps.toFixed(0)} frames/s, ${v.ms.toFixed(1)} ms a frame)`);
+    await shot('heli');
+    await page.keyboard.press('f');
+    await until(`${state('plCar')} === 0`, 5000);
+
+    // ---- a room in one of the town's own houses: a café (found by its counter), and its coffee
+    const cafe = await page.evaluate(() => {
+        const vm = window.player.vm, L = (n) => vm.lists[vm.model.lists.findIndex((v) => v.name === n)];
+        const UK = L('UK'), UX = L('UX'), UZ = L('UZ');
+        const i = UK.indexOf(10);
+        return { n: UK.length, x: UX[i], z: UZ[i] };
+    });
+    await setVars({ plX: cafe.x, plY: 0.08, plZ: cafe.z, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, useT: 0, money: 500, pitch: -6 });
+    await until(`${state('useI')} > 0`, 5000);
+    await page.waitForTimeout(600);
+    v = await vars(NAMES);
+    check(v.nRm >= 80 && String(v.tB1).includes('커피'), `${v.nRm} rooms in the town's houses; in a café the bottom line says "${String(v.tB1).trim()}"`);
+    await page.keyboard.press('f');
+    await page.waitForTimeout(500);
+    v = await vars(NAMES);
+    check(v.cafT > 80 && v.money === 475, `a coffee (works for ${Math.round(v.cafT)} s, money ${v.money})`);
+    await shot('cafe');
+
+    // ---- finer pictures: L twice (a picture in four frames), K back
+    const w0 = v.$SCREEN_W;
+    await page.keyboard.press('l');
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('l');
+    await page.waitForTimeout(3500);
+    v = await vars(NAMES);
+    check(v.qual === 2 && v.$SCREEN_W > w0 * 1.6 && v.rateNow < 12 && v.rateNow > 5, `L L: pictures of ${v.$SCREEN_W}x${v.$SCREEN_H} (were ${w0} wide), ${v.rateNow.toFixed(1)} a second, ${v.tps.toFixed(0)} frames/s, ${v.ms.toFixed(1)} ms a frame`);
+    await shot('fine');
+    // (the world keeps its pace: he walks as far in two seconds as he would)
+    const px0 = v.plX, pz0 = v.plZ;
+    await setVars({ plX: 404, plY: 0, plZ: 490.5, yaw: 0, pitch: -8 });
+    await page.waitForTimeout(600);
+    await page.keyboard.down('w');
+    await page.waitForTimeout(2000);
+    await page.keyboard.up('w');
+    v = await vars(NAMES);
+    check(Math.abs(Math.hypot(v.plX - 404, v.plZ - 490.5) - 5.2) < 1.3, `walking with fine pictures: ${Math.hypot(v.plX - 404, v.plZ - 490.5).toFixed(1)} m in 2 s (2.6 m/s)`);
+    await page.keyboard.press('l');
+    await page.waitForTimeout(4000);
+    v = await vars(NAMES);
+    check(v.qual === 3 && v.$SCREEN_W >= 880, `L again: ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.rateNow.toFixed(1)} pictures a second`);
+    await shot('finest');
+    for (let i = 0; i < 3; i++) { await page.keyboard.press('k'); await page.waitForTimeout(250); }
+    await page.waitForTimeout(1500);
+    v = await vars(NAMES);
+    check(v.qual === 0 && v.$SCREEN_W < 520 && v.rateNow > 20, `K K K: back to ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.rateNow.toFixed(0)} pictures a second`);
     check(v.errors.length === 0 && problems.length === 0, `no errors${v.errors.length ? ': ' + v.errors.join('; ') : ''}${problems.length ? ' | ' + problems.slice(0, 3).join(' | ') : ''}`);
 } finally {
     await browser.close();

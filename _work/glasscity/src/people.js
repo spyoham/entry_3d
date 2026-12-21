@@ -14,6 +14,9 @@ let QST = [], QBI = [], QBJ = [], QCQ = [], QPV = [], QGX = [], QGZ = [], QSP = 
 // the player: where, heading, speed; health; the car driven (0: on foot); how far walked (for the
 // stride); how long since a car last hurt him
 let plX = 0, plZ = 0, plYaw = 0, plVX = 0, plVZ = 0, plHP = 100, plCar = 0, plPh = 0, plHurt = 9;
+// how high his feet are and how fast he rises; plGnd 1 on a floor, plSw 1 swimming, plChute 1 under
+// the parachute; evFall: how hard he has just landed; plTop: the height he began to fall from
+let plY = 0, plVY = 0, plGnd = 1, plSw = 0, plChute = 0, evFall = 0, plAir = 0;
 // this step: 1 when the player's car knocked somebody down; how hard a car hit the player on foot
 let evPed = 0, evHurt = 0;
 
@@ -131,7 +134,7 @@ function pedStep(ak, adt) {
       v = VSP[b];
       if (v > 2 || v < -2) {
         dx = x - IX[b]; dz = z - IZ[b];
-        if (dx < 16 && dx > -16 && dz < 16 && dz > -16) {
+        if (dx < 16 && dx > -16 && dz < 16 && dz > -16 && VY[b] < 1.5) {
           al = dx * ICS[b] + dz * ISN[b]; sd = dz * ICS[b] - dx * ISN[b];
           if (v < 0) { al = 0 - al; v = 0 - v; }
           hl = TYL[VTY[b]]; hw = TYR[VTY[b]];
@@ -178,7 +181,7 @@ function pedStep(ak, adt) {
       if (QWI[k] < 1 || QWI[k] > 9 || QWJ[k] < 1 || QWJ[k] > 9) st = 1;
     } else if (st == 3) {
       x += QFX[k] * 4.4 * dt; z += QFZ[k] * 4.4 * dt;
-      hitWorld(x, z, 0.3, 1.7);
+      hitWorld(x, z, 0.3, 1.7, 0.25);
       x = hwX; z = hwZ;
       yw = ang(QFX[k], QFZ[k]);
       QPH[k] += 4.4 * dt;
@@ -207,26 +210,60 @@ function pedsStep(adt, aframe) {
 
 // ---------------- the player on foot ----------------
 // mx, mz: where the keys point (right, ahead), as the eye looks; run: 1 running
-function footStep(amx, amz, arun, adt) {
-  let mx = amx * 1, mz = amz * 1, run = arun * 1, dt = adt * 1, i = I_PLAYER;
+function footStep(amx, amz, arun, ajump, adt) {
+  let mx = amx * 1, mz = amz * 1, run = arun * 1, jump = ajump * 1, dt = adt * 1, i = I_PLAYER;
   let sp = 2.6, k = 0, cy = cosd(yaw), sy = sind(yaw), wx = 0, wz = 0, n = 1, b = 0, dx = 0, dz = 0, al = 0, sd = 0, hl = 0, hw = 0, v = 0, m = 0, pose = MESH_MAN_S;
+  let yb = plY, ny = 0;
   if (run == 1) sp = 6.4;
+  // (after a coffee)
+  if (run == 1 && cafT > 0) sp = 7.8;
+  if (plSw == 1) { sp = 1.7; if (run == 1) sp = 2.7; }
+  if (plChute == 1) sp = 7.5;
+  if (aimOn == 1 && plGnd == 1) sp = 2.2;
   if (mx != 0 || mz != 0) {
     k = sp / Math.sqrt(mx * mx + mz * mz);
     wx = (cy * mz - sy * mx) * k; wz = (sy * mz + cy * mx) * k;
   }
   k = 10 * dt;
+  // (in the air he keeps most of the way he had; under the parachute he steers slowly)
+  if (plGnd == 0) { k = 1.2 * dt; if (plChute == 1) k = 2.2 * dt; }
   if (k > 1) k = 1;
-  plVX += (wx - plVX) * k; plVZ += (wz - plVZ) * k;
+  if (plGnd == 1 || mx != 0 || mz != 0) { plVX += (wx - plVX) * k; plVZ += (wz - plVZ) * k; }
   plX += plVX * dt; plZ += plVZ * dt;
-  hitWorld(plX, plZ, 0.35, 1.7);
+  // (a swimmer gets out over what is no higher than the canal's wall)
+  if (plSw == 1) yb = 0.65;
+  hwPond = 0;
+  hitWorld(plX, plZ, 0.35, yb + 1.7, yb + STEP);
+  hwPond = 1;
   plX = hwX; plZ = hwZ;
+  floorAt(plX, plZ, yb);
+  evFall = 0;
+  if (plGnd == 1) {
+    if (jump >= 1 && plSw == 0) { plVY = 6.2; plGnd = 0; plAir = plY; }
+    else if (flY < plY - STEP - 0.05) { plGnd = 0; plVY = 0; plAir = plY; }
+    else plY = flY;
+  }
+  if (plGnd == 0) {
+    plVY -= 16 * dt;
+    if (plChute == 1) { if (plVY < -4.2) plVY += (-4.2 - plVY) * 6 * dt; }
+    else if (jump == 2 && plVY < -8 && plY - flY > 7) { plChute = 1; say('낙하산을 폈습니다', 1.5); }
+    ny = plY + plVY * dt;
+    if (plVY > 0 && ny + 1.75 > flC) { ny = flC - 1.75; plVY = 0; }
+    if (ny <= flY) {
+      ny = flY;
+      if (flW == 0) evFall = 0 - plVY;
+      plVY = 0; plGnd = 1; plChute = 0;
+    }
+    plY = ny;
+  }
+  plSw = 0;
+  if (flW == 1 && plGnd == 1) plSw = 1;
   // the cars: he cannot walk through one, and a fast one hurts
   plHurt += dt;
   while (n <= nNear) {
     b = NRC[n];
     dx = plX - IX[b]; dz = plZ - IZ[b];
-    if (dx < 8 && dx > -8 && dz < 8 && dz > -8) {
+    if (dx < 8 && dx > -8 && dz < 8 && dz > -8 && plY < VY[b] + 1.6 && plY > VY[b] - 1.7) {
       al = dx * ICS[b] + dz * ISN[b]; sd = dz * ICS[b] - dx * ISN[b];
       hl = TYL[VTY[b]] + 0.35; hw = TYR[VTY[b]] + 0.3;
       if (al < hl && al > 0 - hl && sd < hw && sd > 0 - hw) {
@@ -256,7 +293,11 @@ function footStep(amx, amz, arun, adt) {
     pose = MESH_MAN_A;
     if (mod(Math.floor(plPh / 0.8), 2) == 1) pose = MESH_MAN_B;
   }
-  IX[i] = plX; IY[i] = 0; IZ[i] = plZ; ICS[i] = cosd(plYaw); ISN[i] = sind(plYaw); IMS[i] = pose;
+  if (plGnd == 0) pose = MESH_MAN_A;
+  if (aimOn == 1) { pose = MESH_MAN_G; plYaw = yaw; }
+  IX[i] = plX; IY[i] = plY; IZ[i] = plZ; ICS[i] = cosd(plYaw); ISN[i] = sind(plYaw); IMS[i] = pose;
+  // the parachute over him
+  if (plChute == 1) { xtSet(1, MESH_CHUTE, plX, plY + 1.9, plZ, plYaw, ST_PAINT + 6); } else xtOff(1);
   tgX = plX; tgZ = plZ; tgVX = plVX; tgVZ = plVZ; tgSp = v;
 }
 
@@ -266,7 +307,7 @@ function carAtHand() {
   while (n <= nNear) {
     b = NRC[n];
     dx = plX - IX[b]; dz = plZ - IZ[b];
-    if (dx < 9 && dx > -9 && dz < 9 && dz > -9) {
+    if (dx < 9 && dx > -9 && dz < 9 && dz > -9 && Math.abs(plY - VY[b]) < 1.2) {
       al = dx * ICS[b] + dz * ISN[b]; sd = dz * ICS[b] - dx * ISN[b];
       hl = TYL[VTY[b]] + 1.5; hw = TYR[VTY[b]] + 1.5;
       if (al < hl && al > 0 - hl && sd < hw && sd > 0 - hw) {
@@ -287,28 +328,42 @@ function carEnter(ac) {
   }
   plCar = c; VKD[c] = CK_PLAY; VAW[c] = 1; VPU[c] = 0; VKO[c] = 0;
   IMS[I_PLAYER] = 0;
-  plVX = 0; plVZ = 0;
+  if (TYM2[VTY[c]] > 0) IMS[c] = TYM2[VTY[c]];
+  plVX = 0; plVZ = 0; plSw = 0; plChute = 0; plGnd = 1; plVY = 0; aimOn = 0;
+  xtOff(1);
 }
 
 // out of the car, to its left when there is room (else to its right)
 function carLeave() {
-  let c = plCar, hw = TYR[VTY[c]] + 0.75, x = IX[c] + ISN[c] * hw, z = IZ[c] - ICS[c] * hw;
-  hitWorld(x, z, 0.35, 1.7);
-  if (hwHit == 1) { x = IX[c] - ISN[c] * hw; z = IZ[c] + ICS[c] * hw; hitWorld(x, z, 0.35, 1.7); x = hwX; z = hwZ; }
-  plX = x; plZ = z; plYaw = VYAW[c]; plVX = 0; plVZ = 0;
+  let c = plCar, hw = TYR[VTY[c]] + 0.75, x = IX[c] + ISN[c] * hw, z = IZ[c] - ICS[c] * hw, y = VY[c];
+  hitWorld(x, z, 0.35, y + 1.7, y + 0.55);
+  if (hwHit == 1) { x = IX[c] - ISN[c] * hw; z = IZ[c] + ICS[c] * hw; hitWorld(x, z, 0.35, y + 1.7, y + 0.55); x = hwX; z = hwZ; }
+  // (out of a helicopter in the air he falls: there is the parachute)
+  plX = x; plZ = z; plYaw = VYAW[c]; plVX = VVX[c]; plVZ = VVZ[c]; plY = y; plVY = 0; plGnd = 0; plAir = y; plSw = 0; plChute = 0;
   VKD[c] = CK_FREE; VAW[c] = 1;
+  IMS[c] = TYM[VTY[c]];
   plCar = 0;
-  IMS[I_PLAYER] = MESH_MAN_S; IX[I_PLAYER] = plX; IZ[I_PLAYER] = plZ; IY[I_PLAYER] = 0;
+  IMS[I_PLAYER] = MESH_MAN_S; IX[I_PLAYER] = plX; IZ[I_PLAYER] = plZ; IY[I_PLAYER] = plY;
 }
 
 // the player's car, one step (in pieces short enough for walls)
-function driveStep(athr, aste, ahb, adt) {
-  let c = plCar, dt = adt * 1, n = Math.floor(dt / 0.034) + 1, h = dt / n, k = 0;
+function driveStep(athr, aste, ahb, arun, adt) {
+  let c = plCar, dt = adt * 1, n = Math.floor(dt / 0.034) + 1, h = dt / n, k = 0, ty = VTY[c], imp = 0;
   while (k < n) {
-    carStep(c, athr, aste, ahb, h);
-    carWorld(c);
+    if (ty == T_HELI) heliStep(c, athr, aste, ahb * 1 - arun * 1, h);
+    else { carStep(c, athr, aste, ahb, h); carWorld(c); }
     k++;
   }
   tgX = IX[c]; tgZ = IZ[c]; tgVX = VVX[c]; tgVZ = VVZ[c]; tgSp = Math.sqrt(tgVX * tgVX + tgVZ * tgVZ);
-  plX = tgX; plZ = tgZ;
+  plX = tgX; plZ = tgZ; plY = VY[c];
+  // a hard knock throws a rider off his two wheels
+  if (ty == T_BIKE || ty == T_CYCLE) {
+    imp = evCrash;
+    if (evCarHit > imp) imp = evCarHit;
+    if (imp > 7.5) {
+      carLeave();
+      plHP -= (imp - 5) * 2.2; plHurt = 0; plGnd = 1;
+      say('넘어졌습니다!', 1.6);
+    }
+  }
 }

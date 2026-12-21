@@ -10,6 +10,9 @@
 //    8  a van             9  a lorry with a box                10  a bus
 //   11  a person standing, 12 and 13 in mid-stride (left foot forward, right foot forward), 14 lying
 //   15  a beacon: a tall thin column of light on a flat ring
+//   16  a person aiming a gun   17  a parachute (it hangs from the origin)
+//   18  a motorbike, 19 with its rider   20  a bicycle, 21 with its rider
+//   22  a helicopter (without its rotor), 23 its rotor   24  a digger
 //
 // A triangle's class says what it is made of (shade.js, the lists KA.. KE):
 //    0 3  the instance's paint       1 glass          2 tyre            4 skin
@@ -46,6 +49,10 @@ function builder(scale = 1) {
     };
     // a side view (x, y; counter-clockwise) with a thickness: from z = -w to z = +w
     b.extrude = (prof, w, cls, { bottom = true } = {}) => {
+        // (an outline given clockwise is taken the other way round)
+        let area2 = 0;
+        for (let i = 0; i < prof.length; i++) { const j = (i + 1) % prof.length; area2 += prof[i][0] * prof[j][1] - prof[j][0] * prof[i][1]; }
+        if (area2 < 0) prof = [...prof].reverse();
         const front = prof.map(([x, y]) => P(x, y, w)), back = prof.map(([x, y]) => P(x, y, -w));
         for (const [a, c, d] of earClip(prof)) { tri(front[a], front[c], front[d], cls); tri(back[a], back[d], back[c], cls); }
         for (let i = 0; i < prof.length; i++) {
@@ -264,7 +271,7 @@ function bus() {
 }
 
 // ---- 11 to 14: a person (1.74 tall); swing: how far the legs and arms are from straight down, in degrees ----
-function person(swing, lying = false) {
+function person(swing, lying = false, aim = false) {
     const b = builder(1);
     // legs (the left one is at z < 0), with a shoe each
     for (const s of [-1, 1]) {
@@ -275,10 +282,12 @@ function person(swing, lying = false) {
     b.box(-0.13, 0.13, 0.84, 1.42, -0.2, 0.2, 0);
     // arms swing against the legs; a hand at the end of each
     for (const s of [-1, 1]) {
-        const a = -s * swing * 0.8, sh = [0, 1.38, a];
-        b.box(-0.06, 0.06, 0.9, 1.42, s * 0.26 - 0.055, s * 0.26 + 0.055, 0, sh);
-        b.box(-0.05, 0.05, 0.78, 0.9, s * 0.26 - 0.045, s * 0.26 + 0.045, 4, sh);
+        // (aiming: both arms straight out in front, the gun in the hands)
+        const a = aim ? 84 : -s * swing * 0.8, sh = [0, 1.38, a], z = aim ? s * 0.17 : s * 0.26;
+        b.box(-0.06, 0.06, 0.9, 1.42, z - 0.055, z + 0.055, 0, sh);
+        b.box(-0.05, 0.05, 0.78, 0.9, z - 0.045, z + 0.045, 4, sh);
     }
+    if (aim) { b.box(0.5, 0.82, 1.36, 1.44, -0.03, 0.03, 15); b.box(0.5, 0.58, 1.22, 1.36, -0.03, 0.03, 15); }
     b.box(-0.1, 0.1, 1.45, 1.68, -0.095, 0.095, 4);
     b.box(-0.115, 0.1, 1.62, 1.74, -0.105, 0.105, 6);
     if (lying) for (const v of b.V) { const [x, y] = v; v[0] = y - 0.87; v[1] = 0.14 - x; }
@@ -304,7 +313,163 @@ function beacon() {
     return b;
 }
 
-export const MESH_NAMES = ['SPORT', 'KNIGHT', 'TOP', 'PYR', 'SALOON', 'TAXI', 'POLICE', 'VAN', 'LORRY', 'BUS', 'MAN_S', 'MAN_A', 'MAN_B', 'MAN_D', 'BEACON'];
+// ---- 25: a flame: a cone 40 tall and 26 across at its foot, of the beacon's light (drawn small)
+function flame() {
+    const b = builder(1);
+    const SEG = 6, foot = [];
+    for (let j = 0; j < SEG; j++) { const a = j * 2 * Math.PI / SEG; foot.push(b.P(13 * Math.cos(a), 0, 13 * Math.sin(a))); }
+    const tip = b.P(0, 40, 0), mid = b.P(0, 0, 0);
+    for (let j = 0; j < SEG; j++) { const j1 = (j + 1) % SEG; b.tri(foot[j], tip, foot[j1], 7); b.tri(mid, foot[j1], foot[j], 7); }
+    return b;
+}
+
+// ---- 17: a parachute: a canopy 5.6 across, 3.4 above the origin, on eight lines ----
+function chute() {
+    const b = builder(1);
+    const SEG = 8, rim = [], mid = [];
+    for (let j = 0; j < SEG; j++) {
+        const a = j * 2 * Math.PI / SEG;
+        rim.push(b.P(2.8 * Math.cos(a), 2.5, 2.8 * Math.sin(a)));
+        mid.push(b.P(1.7 * Math.cos(a), 3.25, 1.7 * Math.sin(a)));
+    }
+    const top = b.P(0, 3.5, 0), o = b.P(0, 0, 0);
+    for (let j = 0; j < SEG; j++) {
+        const j1 = (j + 1) % SEG, cls = j % 2 ? 14 : 0;
+        b.quad(rim[j], mid[j], mid[j1], rim[j1], cls);
+        b.tri(mid[j], top, mid[j1], cls);
+        // a line: a sliver from the rim down to the harness
+        b.tri(rim[j], b.P(2.74 * Math.cos(j * 2 * Math.PI / SEG + 0.03), 2.5, 2.74 * Math.sin(j * 2 * Math.PI / SEG + 0.03)), o, 15);
+    }
+    return b;
+}
+
+// a wheel as thin as a bicycle's or a motorbike's: a disc about (x, r), w half its thickness
+function disc(b, x, r, w, cls = 2, SEG = 8) {
+    const prof = [];
+    for (let j = 0; j < SEG; j++) { const a = (j + 0.5) * 2 * Math.PI / SEG; prof.push([x + r * Math.cos(a), r + r * Math.sin(a)]); }
+    b.extrude(prof, w, cls);
+}
+// somebody sitting on a saddle at (sx, sy), leaning forward to bars at (hx, hy): cls the jacket, helmet the helmet
+function rider(b, sx, sy, hx, hy, footY, cls, helmet) {
+    const lean = Math.atan2(hx - sx - 0.18, 0.62) * 180 / Math.PI * 0.55;
+    // the trunk, turned forward about the hips
+    b.box(sx - 0.11, sx + 0.13, sy, sy + 0.6, -0.19, 0.19, cls, [sx, sy, -lean]);
+    const c = Math.cos(lean * Math.PI / 180), sn = Math.sin(lean * Math.PI / 180);
+    const shx = sx + 0.56 * sn, shy = sy + 0.56 * c;
+    // the head in its helmet
+    b.box(shx - 0.02, shx + 0.22, shy + 0.04, shy + 0.3, -0.12, 0.12, helmet);
+    b.box(shx + 0.2, shx + 0.23, shy + 0.1, shy + 0.22, -0.09, 0.09, 1);
+    for (const s of [-1, 1]) {
+        // an arm from the shoulder to the bar
+        const al = Math.hypot(hx - shx, hy - shy), aa = Math.atan2(hy - shy, hx - shx) * 180 / Math.PI;
+        b.box(shx, shx + al, shy - 0.05, shy + 0.05, s * 0.2 - 0.05, s * 0.2 + 0.05, cls, [shx, shy, aa]);
+        // the thigh forward, the shin down to the foot rest
+        b.box(sx, sx + 0.42, sy - 0.02, sy + 0.12, s * 0.17 - 0.07, s * 0.17 + 0.07, 5, [sx, sy + 0.05, -12]);
+        b.box(sx + 0.36, sx + 0.48, footY, sy + 0.04, s * 0.17 - 0.06, s * 0.17 + 0.06, 5);
+        b.box(sx + 0.34, sx + 0.58, footY - 0.07, footY, s * 0.17 - 0.06, s * 0.17 + 0.06, 6);
+    }
+}
+
+// ---- 18, 19: a motorbike (2.1 long), alone or with its rider ----
+function motorbike(withRider) {
+    const b = builder(1);
+    disc(b, 0.72, 0.32, 0.06); disc(b, -0.72, 0.32, 0.07);
+    disc(b, 0.72, 0.15, 0.065, 16, 6); disc(b, -0.72, 0.15, 0.075, 16, 6);
+    // the engine and frame, the tank, the saddle and tail
+    b.box(-0.38, 0.36, 0.26, 0.64, -0.12, 0.12, 13);
+    b.extrude([[-0.08, 0.62], [0.36, 0.62], [0.44, 0.78], [0.3, 0.92], [0.02, 0.9], [-0.1, 0.8]], 0.14, 0);
+    b.extrude([[-0.78, 0.74], [-0.08, 0.66], [-0.08, 0.8], [-0.5, 0.84], [-0.8, 0.86]], 0.12, 15);
+    b.box(-0.84, -0.78, 0.74, 0.84, -0.07, 0.07, 9);
+    // the fork up from the front axle, the bars, the lamp
+    b.extrude([[0.69, 0.32], [0.76, 0.32], [0.5, 1.04], [0.43, 1.04]], 0.1, 13);
+    b.box(0.4, 0.47, 1.02, 1.07, -0.34, 0.34, 15);
+    b.box(0.52, 0.62, 0.78, 0.96, -0.09, 0.09, 8);
+    // the exhaust on the right
+    b.box(-0.86, 0.0, 0.3, 0.4, 0.13, 0.22, 16);
+    if (withRider) rider(b, -0.34, 0.8, 0.43, 1.07, 0.36, 15, 0);
+    return b;
+}
+
+// ---- 20, 21: a bicycle (1.75 long), alone or with its rider ----
+function bicycle(withRider) {
+    const b = builder(1);
+    disc(b, 0.54, 0.34, 0.02); disc(b, -0.54, 0.34, 0.02);
+    const tube = (x0, y0, x1, y1, cls = 0) => {
+        const l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+        b.box(x0, x0 + l, y0 - 0.022, y0 + 0.022, -0.022, 0.022, cls, [x0, y0, a]);
+    };
+    // the frame: from the back axle to the cranks, to the saddle, along the top, down to the front axle
+    tube(-0.54, 0.34, -0.1, 0.3); tube(-0.1, 0.3, -0.22, 0.86); tube(-0.54, 0.34, -0.2, 0.8);
+    tube(-0.2, 0.8, 0.36, 0.84); tube(-0.1, 0.3, 0.38, 0.8); tube(0.54, 0.34, 0.34, 0.98, 13);
+    b.box(-0.36, -0.1, 0.86, 0.91, -0.06, 0.06, 15);
+    b.box(0.3, 0.36, 0.96, 1.0, -0.24, 0.24, 15);
+    if (withRider) rider(b, -0.26, 0.91, 0.33, 1.0, 0.22, 3, 14);
+    return b;
+}
+
+// ---- 22: a helicopter (the cabin 4 long, 7.6 with its tail; the rotor's mast ends at 2.72) ----
+function helicopter() {
+    const b = builder(1);
+    // the cabin: a side view with its nose towards +x, 1.5 wide
+    const prof = [[-1.7, 0.55], [1.2, 0.5], [1.95, 0.75], [2.15, 1.15], [1.75, 1.75], [0.9, 2.2], [-0.9, 2.25], [-1.7, 1.75]];
+    b.extrude(prof, 0.75, 0);
+    // the glass of the nose and of the doors
+    b.pane(1.95, 0.75, 2.15, 1.15, 0.6, 1, 0.1, 0.95, 0.02);
+    b.pane(2.15, 1.15, 1.75, 1.75, 0.66, 1, 0.05, 0.95, 0.02);
+    b.pane(1.75, 1.75, 0.9, 2.2, 0.62, 1, 0.08, 0.9, 0.02);
+    for (const s of [-1, 1]) b.plate([0.2, 1.15, s * 0.765], [1.55, 1.15, s * 0.765], [1.35, 1.8, s * 0.765], [0.2, 1.95, s * 0.765], 1);
+    // the tail: a boom, a fin, the small rotor on its left
+    b.extrude([[-5.4, 1.55], [-1.7, 1.2], [-1.7, 1.75], [-5.4, 1.8]], 0.16, 0);
+    b.extrude([[-5.5, 1.5], [-5.0, 1.5], [-5.3, 2.7], [-5.75, 2.7]], 0.05, 3);
+    b.box(-5.45, -5.35, 1.25, 2.45, 0.2, 0.24, 15);
+    b.box(-5.95, -4.85, 1.8, 1.9, 0.2, 0.24, 15);
+    // the engine's housing and the mast
+    b.box(-1.3, 0.5, 2.22, 2.5, -0.45, 0.45, 13);
+    b.box(-0.08, 0.08, 2.5, 2.72, -0.08, 0.08, 15);
+    // the skids and their struts
+    for (const s of [-1, 1]) {
+        b.box(-1.5, 1.7, 0, 0.08, s * 1.05 - 0.05, s * 1.05 + 0.05, 15);
+        for (const x of [-0.9, 0.9]) b.plate([x - 0.05, 0.06, s * 1.05], [x + 0.05, 0.06, s * 1.05], [x + 0.05, 0.6, s * 0.7], [x - 0.05, 0.6, s * 0.7], 15);
+    }
+    // lamps: white at the nose, red at the tail
+    b.box(1.6, 1.75, 0.52, 0.62, -0.12, 0.12, 8);
+    b.box(-5.75, -5.68, 2.3, 2.4, -0.04, 0.04, 9);
+    return b;
+}
+// ---- 23: its rotor: two blades, 9.6 across, turning about the origin ----
+function rotor() {
+    const b = builder(1);
+    b.box(-4.8, 4.8, 0, 0.14, -0.2, 0.2, 15);
+    b.box(-0.2, 0.2, 0, 0.14, -4.8, 4.8, 15);
+    b.box(-0.22, 0.22, -0.04, 0.1, -0.22, 0.22, 13);
+    return b;
+}
+
+// ---- 24: a digger on tracks (its arm reaches to 6.2 in front) ----
+function digger() {
+    const b = builder(1);
+    for (let s = 0; s < 2; s++) b.extrude([[-1.7, 0.12], [-1.5, 0], [1.5, 0], [1.7, 0.12], [1.7, 0.5], [1.5, 0.62], [-1.5, 0.62], [-1.7, 0.5]], 0.22, 2);
+    // (the tracks stand apart: move the two halves sideways)
+    const n = b.V.length / 2;
+    for (let i = 0; i < b.V.length; i++) b.V[i][2] += i < n ? -0.95 : 0.95;
+    // the turning body, the cab with its glass, the weight at the back
+    b.box(-1.9, 1.3, 0.7, 1.5, -1.2, 1.2, 0);
+    b.box(-2.3, -1.5, 0.7, 1.9, -1.2, 1.2, 13);
+    b.box(-0.2, 1.25, 1.5, 2.75, -1.15, -0.1, 0);
+    b.plate([1.262, 1.7, -1.05], [1.262, 1.7, -0.2], [1.262, 2.6, -0.2], [1.262, 2.6, -1.05], 1);
+    b.plate([-0.05, 1.7, -1.162], [1.1, 1.7, -1.162], [1.1, 2.6, -1.162], [-0.05, 2.6, -1.162], 1);
+    // the boom up and forward, the stick down, the bucket
+    const arm = (prof, w, cls) => { const m = builder(1); m.extrude(prof, w, cls); const o = b.V.length; for (const v of m.V) b.V.push([v[0], v[1], v[2] + 0.45]); for (const t of m.T) b.T.push({ v: t.v.map(k => k + o), cls: t.cls }); };
+    arm([[0.6, 1.5], [1.1, 1.5], [3.9, 3.9], [3.6, 4.25]], 0.2, 0);
+    arm([[3.6, 4.1], [4.0, 3.75], [5.6, 1.5], [5.25, 1.35]], 0.16, 0);
+    arm([[5.0, 1.6], [5.9, 1.45], [6.2, 0.75], [5.6, 0.45], [5.05, 0.8]], 0.45, 13);
+    // the ram along the boom
+    arm([[1.3, 1.9], [1.5, 1.8], [3.2, 3.5], [3.0, 3.6]], 0.07, 16);
+    return b;
+}
+
+export const MESH_NAMES = ['SPORT', 'KNIGHT', 'TOP', 'PYR', 'SALOON', 'TAXI', 'POLICE', 'VAN', 'LORRY', 'BUS', 'MAN_S', 'MAN_A', 'MAN_B', 'MAN_D', 'BEACON',
+    'MAN_G', 'CHUTE', 'BIKE', 'BIKER', 'CYCLE', 'CYCLER', 'HELI', 'ROTOR', 'DIGGER', 'FLAME'];
 
 // ---- BVH: split where the surface-area cost is least, at most LEAF triangles a leaf, nodes in depth-first order ----
 // Node i: its first child is i + 1; `skip` is where to go on when the node is missed or done (0: out
@@ -351,7 +516,8 @@ function buildBVH(tris, verts) {
 
 export function meshData() {
     const meshes = [sportsCar(), knight(), spinTop(), pyramid(), saloon('plain'), saloon('taxi'), saloon('police'), van(), lorry(), bus(),
-        person(0), person(24), person(-24), person(0, true), beacon()];
+        person(0), person(24), person(-24), person(0, true), beacon(),
+        person(7, false, true), chute(), motorbike(false), motorbike(true), bicycle(false), bicycle(true), helicopter(), rotor(), digger(), flame()];
     const L = { TAX: [], TAY: [], TAZ: [], TUX: [], TUY: [], TUZ: [], TVX: [], TVY: [], TVZ: [], TNX: [], TNY: [], TNZ: [], TCL: [],
         NX0: [], NX1: [], NY0: [], NY1: [], NZ0: [], NZ1: [], NFI: [], NCN: [], NSK: [], MRT: [], MHT: [], MRD: [], MLX: [], MLZ: [] };
     const info = [];

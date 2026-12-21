@@ -63,3 +63,22 @@ w.set('wet', 0.22); w.set('cloud', 0); w.set('rain', 0); w.set('todH', 12);
 put(452, 410, 45);
 w.set('yaw', 45);
 run('the square, noon', secs);
+// v0.2: on foot in the corner shop (rays through its glass), at the building site, and in the helicopter over the town
+put(452, 410, 45);
+w.frames(3);
+w.tap(70); w.frames(3);
+if (w.get('plCar') !== 0) throw new Error('still in the car');
+const foot = (x, y, z, yawDeg, pitch) => { w.set('plX', x); w.set('plY', y); w.set('plZ', z); w.set('plVX', 0); w.set('plVZ', 0); w.set('plGnd', 1); w.set('yaw', yawDeg); w.set('pitch', pitch); w.frames(3); };
+foot(406, 0.08, 500, -60, -6);
+run('in the shop', secs);
+foot(350, 0, 548, 200, 2);
+run('the building site', secs);
+{
+    const h = 111, x = L('IX')[h - 1], z = L('IZ')[h - 1], cs = L('ICS')[h - 1], sn = L('ISN')[h - 1], y = L('VY')[h - 1];
+    foot(x + sn * 1.7, y, z - cs * 1.7, 0, -10);
+    w.set('useT', 0); w.tap(70); w.frames(3);
+    if (w.get('plCar') !== h) throw new Error('not in the helicopter');
+    w.hold([87, 32]); w.frames(90); w.hold([], [32]);
+    run('flying, day', secs);
+    w.hold([], [87]);
+}

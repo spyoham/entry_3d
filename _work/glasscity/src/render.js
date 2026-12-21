@@ -15,6 +15,8 @@ let $SCREEN = [];
 let $SCREEN_W = 0, $SCREEN_H = 0, $SCREEN_FRAME = 0;
 // the pointer: 1 holds it (a click on the stage gives it), and how far it moved in the frame
 let $M_LOCK = 0, $DELTA_X = 0, $DELTA_Y = 0;
+// the mouse's buttons that are down: 1 the left, 2 the right, 4 the middle (added up)
+let $M_BUTTONS = 0;
 
 // what every pixel has gathered (the sum of its samples) and how many samples a row has
 let ACR = [], ACG = [], ACB = [], ROWN = [];
@@ -259,6 +261,7 @@ function moveWork(until) {
         hA = 0; hB = 0; hC = 0; hD = 0;
         rayPic = mvRays + mvW * mvH / 16; rayShare = rayPic / (mvW * mvH);
         if (rain > 0.02) rainDraw();
+        if (gMode == 1) gunDraw();
         if (mmS > 0) { marksNow(); miniDraw(tgX, tgZ); }
         $SCREEN_W = mvW; $SCREEN_H = mvH;
         $SCREEN_FRAME += 1;

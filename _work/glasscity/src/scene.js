@@ -14,8 +14,8 @@
 // The first instances are the game's own and are moved about by it (game.js): NCAR cars, NPED people,
 // the player and NBK beacons. An instance whose mesh is 0 is not there.
 // ============================================================
-const NCAR = 112, NPED = 24, NBK = 8;
-const I_PLAYER = NCAR + NPED + 1, I_BK0 = NCAR + NPED + 1, NOWN = NCAR + NPED + 1 + NBK;
+const NCAR = 117, NPED = 24, NBK = 8, NXT = 8;
+const I_PLAYER = NCAR + NPED + 1, I_BK0 = NCAR + NPED + 1, I_XT0 = NCAR + NPED + 1 + NBK, NOWN = NCAR + NPED + 1 + NBK + NXT;
 const WORLD = 960, PITCH = 96, NBLK = 10;
 // the grid's cells (CS wide, GW x GW of them) and the large cells (MS x MS small ones each)
 const CS = 8, MS = 4;
@@ -41,14 +41,14 @@ let nTouch = 0, nLink = 0;
 // styles
 let SK = [], SAR = [], SAG = [], SAB = [], SF0 = [], STR = [], STG = [], STB = [], SMW = [], SFH = [], SFU = [], SFV = [];
 // what a block is: 0 buildings, 1 the square with the mirror ball, 2 park, 3 canal, 4 the square with the pool,
-// 5 park with a pond
+// 5 park with a pond, 6 the building site, 7 the block of the shops one can go into (both made in site.js)
 let BTY = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
   0, 0, 0, 0, 1, 4, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 6, 7, 0, 0, 0, 0, 0,
   0, 0, 5, 2, 0, 0, 0, 0, 0, 0,
   0, 0, 2, 2, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -56,6 +56,12 @@ let BTY = [
 let gSeed = 20261220;
 
 const K_PLAIN = 1, K_FACADE = 2, K_MIRROR = 3, K_SIGN = 4, K_LEAF = 5, K_LAMP = 6, K_SIGNAL = 7;
+const K_ROOM = 8, K_GLASS = 9, K_TRUSS = 10, K_PANEL = 11, K_STRIPE = 12, K_MARK = 13;
+// what is in rooms; glass; lattices; sheet metal; stripes; what lies about a building site and along the streets
+const ST_WALL = 49, ST_TILE = 50, ST_PLANK = 51, ST_SHELF = 52, ST_CEIL = 53, ST_TARGET = 54, ST_DARKW = 55, ST_COUNTER = 56, ST_BED = 57;
+const ST_PANE = 58, ST_CRANE = 59, ST_SCAF = 60, ST_HOARD = 61, ST_CONT = 62, ST_CONT2 = 63, ST_BARR = 64, ST_WARN = 65;
+const ST_RUST = 66, ST_BRICKS = 67, ST_SAND = 68, ST_CONE = 69, ST_WOOD = 70, ST_BIN = 71, ST_HYDR = 72, ST_PAD = 73, ST_GEM = 74, ST_HELI = 75;
+const ST_TDOWN = 76, ST_MAT = 77, ST_LIFTW = 78;
 const ST_ROOF = 1, ST_MECH = 2, ST_CONC = 3, ST_STONE = 4, ST_MARBLE = 5, ST_POLE = 6, ST_TRUNK = 7, ST_LEAF = 8, ST_LAMP = 9;
 const ST_CHROME = 10, ST_GOLD = 11, ST_COPPER = 12, ST_STEEL = 13;
 const ST_GLASS = 14, N_GLASS = 5, ST_MASON = 19, N_MASON = 4, ST_NEON = 23, N_NEON = 8, ST_PAINT = 31, N_PAINT = 8, ST_IVORY = 39;
@@ -129,19 +135,58 @@ function styles() {
   addStyle(K_PLAIN, 0.55, 0.35, 0.6, 0, 1, 1, 1, 0, 0, 0, 0);           // 46 purple
   addStyle(K_PLAIN, 0.95, 0.42, 0.05, 0, 1, 1, 1, 0, 0, 0, 0);          // 47 orange (the player's jacket)
   addStyle(K_SIGNAL, 0.04, 0.04, 0.045, 0, 1, 1, 1, 0, 0, 0, 0);        // 48 a traffic light
+  // rooms
+  addStyle(K_ROOM, 0.66, 0.64, 0.58, 0, 1, 1, 1, 0, 0, 0, 0);           // 49 a wall
+  addStyle(K_ROOM, 0.5, 0.5, 0.48, 0.04, 1, 1, 1, 1, 0, 0, 0);          // 50 floor tiles
+  addStyle(K_ROOM, 0.5, 0.33, 0.18, 0.03, 1, 1, 1, 2, 0, 0, 0);         // 51 planks
+  addStyle(K_ROOM, 0.75, 0.75, 0.72, 0, 1, 1, 1, 3, 0, 0, 0);           // 52 shelves of goods
+  addStyle(K_ROOM, 1, 0.97, 0.9, 0, 1, 1, 1, 4, 0, 0, 0);               // 53 a lamp in the ceiling
+  addStyle(K_ROOM, 0.88, 0.86, 0.8, 0, 1, 1, 1, 5, 0, 0, 0);            // 54 a target
+  addStyle(K_ROOM, 0.2, 0.24, 0.22, 0, 1, 1, 1, 0, 0, 0, 0);            // 55 a dark wall
+  addStyle(K_ROOM, 0.3, 0.2, 0.12, 0.03, 1, 1, 1, 0, 0, 0, 0);          // 56 a counter
+  addStyle(K_ROOM, 0.2, 0.3, 0.55, 0, 1, 1, 1, 0, 0, 0, 0);             // 57 a bed's cover
+  addStyle(K_GLASS, 0.86, 0.93, 0.95, 0, 1, 1, 1, 2.2, 0, 0, 0);        // 58 a pane of clear glass
+  addStyle(K_TRUSS, 0.82, 0.6, 0.04, 0, 1, 1, 1, 1.7, 0, 0.13, 0);      // 59 a crane's lattice
+  addStyle(K_TRUSS, 0.42, 0.44, 0.46, 0, 1, 1, 1, 1.2, 0, 0.07, 0);     // 60 a scaffold's
+  addStyle(K_PANEL, 0.1, 0.25, 0.55, 0.03, 1, 1, 1, 1500, 0, 0.5, 0);   // 61 a site's fence
+  addStyle(K_PANEL, 0.5, 0.16, 0.1, 0.03, 1, 1, 1, 1100, 0, 0, 0);      // 62 a container, red
+  addStyle(K_PANEL, 0.12, 0.36, 0.3, 0.03, 1, 1, 1, 1100, 0, 0, 0);     // 63 a container, green
+  addStyle(K_STRIPE, 0.8, 0.07, 0.05, 0, 0.88, 0.88, 0.85, 0.3, 0, 0, 0);   // 64 a barrier: red and white
+  addStyle(K_STRIPE, 0.85, 0.65, 0.03, 0, 0.05, 0.05, 0.05, 0.3, 0, 0, 0);  // 65 yellow and black
+  addStyle(K_PLAIN, 0.36, 0.17, 0.09, 0, 1, 1, 1, 0, 0, 0, 0);          // 66 rusty steel
+  addStyle(K_PLAIN, 0.5, 0.2, 0.13, 0, 1, 1, 1, 0, 0, 0, 0);            // 67 bricks
+  addStyle(K_PLAIN, 0.66, 0.56, 0.36, 0, 1, 1, 1, 0, 0, 0, 0);          // 68 sand
+  addStyle(K_PLAIN, 0.95, 0.3, 0.03, 0, 1, 1, 1, 0, 0, 0, 0);           // 69 a cone
+  addStyle(K_PLAIN, 0.42, 0.27, 0.13, 0, 1, 1, 1, 0, 0, 0, 0);          // 70 wood
+  addStyle(K_PLAIN, 0.07, 0.2, 0.12, 0.04, 1, 1, 1, 0, 0, 0, 0);        // 71 a bin
+  addStyle(K_PLAIN, 0.7, 0.06, 0.04, 0.05, 1, 1, 1, 0, 0, 0, 0);        // 72 a hydrant
+  addStyle(K_ROOM, 0.15, 0.9, 1, 0, 1, 1, 1, 4, 0, 0, 0);               // 73 the plate of a lift
+  addStyle(K_ROOM, 1, 0.12, 0.75, 0.3, 1, 1, 1, 7, 0, 0, 0);            // 74 a shard of glass to find
+  addStyle(K_MARK, 0.3, 0.31, 0.33, 0, 1, 1, 1, 5.2, 0, 0, 0);          // 75 a landing place
+  addStyle(K_ROOM, 0.1, 0.1, 0.1, 0, 1, 1, 1, 0, 0, 0, 0);              // 76 a target that has been hit
+  addStyle(K_ROOM, 0.5, 0.12, 0.1, 0, 1, 1, 1, 6, 0, 0, 0);             // 77 a mat
+  addStyle(K_PLAIN, 0.55, 0.57, 0.6, 0.25, 1, 1, 1, 0, 0, 0, 0);        // 78 a lift's steel doors
 }
 
+// dry 1: nothing is added (the town's random numbers are drawn as ever)
+let dry = 0;
 function addBox(x0, x1, y0, y1, z0, z1, style, seed) {
-  PT.push(1); PA.push(x0 * 1); PB.push(x1 * 1); PC.push(y0 * 1); PD.push(y1 * 1); PE.push(z0 * 1); PF.push(z1 * 1); PM.push(style * 1); PSD.push(seed * 1);
-  np++;
+  if (dry == 0) {
+    PT.push(1); PA.push(x0 * 1); PB.push(x1 * 1); PC.push(y0 * 1); PD.push(y1 * 1); PE.push(z0 * 1); PF.push(z1 * 1); PM.push(style * 1); PSD.push(seed * 1);
+    np++;
+  }
 }
 function addSphere(cx, cy, cz, r, style, seed) {
-  PT.push(2); PA.push(cx * 1); PB.push(cy * 1); PC.push(cz * 1); PD.push(r * 1); PE.push(r * r); PF.push(0); PM.push(style * 1); PSD.push(seed * 1);
-  np++;
+  if (dry == 0) {
+    PT.push(2); PA.push(cx * 1); PB.push(cy * 1); PC.push(cz * 1); PD.push(r * 1); PE.push(r * r); PF.push(0); PM.push(style * 1); PSD.push(seed * 1);
+    np++;
+  }
 }
 function addCyl(cx, cz, r, y0, y1, style, seed) {
-  PT.push(3); PA.push(cx * 1); PB.push(cz * 1); PC.push(r * 1); PD.push(y0 * 1); PE.push(y1 * 1); PF.push(r * r); PM.push(style * 1); PSD.push(seed * 1);
-  np++;
+  if (dry == 0) {
+    PT.push(3); PA.push(cx * 1); PB.push(cz * 1); PC.push(r * 1); PD.push(y0 * 1); PE.push(y1 * 1); PF.push(r * r); PM.push(style * 1); PSD.push(seed * 1);
+    np++;
+  }
 }
 function addInst(mesh, x, y, z, yaw, scale, style) {
   IX.push(x * 1); IY.push(y * 1); IZ.push(z * 1); ICS.push(cosd(yaw)); ISN.push(sind(yaw)); ISC.push(scale * 1); IIS.push(1 / scale);
@@ -180,14 +225,14 @@ function tower(x0, z0, w, d, h) {
   if (h > 70 && w > 26 && d > 26 && rr < 0.16) {
     // a round tower
     rad = Math.min(w, d) / 2 - 1;
-    addCyl(cx, cz, rad, 0, h, st, seed);
+    addCyl(cx, cz, rad, inY0, h, st, seed);
     addCyl(cx, cz, rad * 0.55, h, h + 4, ST_MECH, seed);
     top = h + 4; tw = rad; td = rad;
   } else if (h > 60 && rr < 0.66) {
     // set-backs
     h1 = h * (0.5 + 0.25 * rnd());
     ins = Math.min(w, d) * (0.09 + 0.07 * rnd());
-    addBox(x0, x1, 0, h1, z0, z1, st, seed);
+    hollow(x0, x1, h1, z0, z1, st, seed);
     if (h > 130 && rnd() < 0.6) {
       h2 = h1 + (h - h1) * (0.5 + 0.2 * rnd());
       addBox(x0 + ins, x1 - ins, h1, h2, z0 + ins, z1 - ins, st, seed);
@@ -198,7 +243,7 @@ function tower(x0, z0, w, d, h) {
       tw = w - 2 * ins; td = d - 2 * ins;
     }
   } else {
-    addBox(x0, x1, 0, h, z0, z1, st, seed);
+    hollow(x0, x1, h, z0, z1, st, seed);
   }
   // on the roof
   if (tw > 12 && td > 12) addBox(cx - tw * 0.2, cx + tw * 0.2, top, top + 3.2, cz - td * 0.16, cz + td * 0.16, ST_MECH, seed);
@@ -217,6 +262,14 @@ function tower(x0, z0, w, d, h) {
     if (rnd() < 0.5) addBox(x0 - 0.9, x0, h * 0.22, h * 0.22 + sh, z0 + 1.5, z0 + 3.1, sg, seed);
     else addBox(x1 - 3.1, x1 - 1.5, h * 0.22, h * 0.22 + sh, z1, z1 + 0.9, sg, seed);
   }
+  // the lift of a lobby in its foot (or in the base it stands on) comes up on the roof; a shard on every other
+  if (inLift == 1 && dry == 0) {
+    if (tw > 5 && td > 5) {
+      liftPair(inLX, 0.08, inLZ, cx - tw * 0.3, top, cz + td * 0.34);
+      if (mod(inN, 2) == 0) addGem(cx + tw * 0.3, top, cz + td * 0.34);
+    }
+  }
+  inLift = 0; inS = 0;
 }
 
 function genBlock(bi, bj) {
@@ -227,14 +280,27 @@ function genBlock(bi, bj) {
   let hz = 24 + 235 / (1 + (dxc * dxc + dzc * dzc) / 4.5);
   let x0 = bx + 14, z0 = bz + 14;
   let r = rnd();
-  let i = 0, j = 0, k = 0, h = 0, w = 0, tx = 0, tz = 0, ok = 0, a = 0;
-  if (ty == 0) {
+  let i = 0, j = 0, k = 0, h = 0, w = 0, tx = 0, tz = 0, ok = 0, a = 0, q = 0, q2 = 0, sd = 0, lf = 0;
+  // (a block that is made by hand: the town's random numbers are drawn as if it were built on)
+  if (ty >= 6) dry = 1;
+  if (ty == 0 || ty >= 6) {
     if (r < 0.3) {
       // one tower on a base
       h = hz * (0.75 + 0.35 * rnd());
-      addBox(x0, x0 + 68, 0, 9 + 6 * rnd(), z0, z0 + 68, ST_MASON + Math.floor(rnd() * N_MASON), Math.floor(rnd() * 9000) + 1);
+      a = 9 + 6 * rnd(); k = ST_MASON + Math.floor(rnd() * N_MASON); j = Math.floor(rnd() * 9000) + 1;
+      // (a room in the base, on one of its four sides; a lobby's lift goes up to the tower's roof)
+      q = qh(bi, bj, 0); q2 = qh(bj + 17, bi + 5, 31);
+      if (mod(q, 100) < 85) {
+        sd = mod(Math.floor(q / 100), 4) + 1;
+        if (sd <= 2) planIn(q2, sd, bx + 28 + 20 * mod(Math.floor(q / 400), 3), 14, 10, 1);
+        else planIn(q2, sd, bz + 28 + 20 * mod(Math.floor(q / 400), 3), 14, 10, 1);
+      }
+      hollow(x0, x0 + 68, a, z0, z0 + 68, k, j);
+      if (inDone == 1) inY0 = 4.6;
       w = 38 + 14 * rnd();
       tower(x0 + (68 - w) * rnd(), z0 + (68 - w) * rnd(), w, w * (0.8 + 0.2 * rnd()), h);
+      inY0 = 0;
+      j = 0; k = 0;
     } else if (r < 0.68) {
       // four plots
       j = 0;
@@ -243,6 +309,14 @@ function genBlock(bi, bj) {
         while (i < 2) {
           h = hz * (0.3 + 0.7 * rnd());
           a = 3 * rnd();
+          // (a corner plot: the room looks to one of its two streets)
+          q = qh(bi, bj, 1 + j * 2 + i); q2 = qh(bj + 17, bi + 5, 32 + j * 2 + i);
+          if (mod(q, 100) < 45) {
+            lf = 0;
+            if (h >= 30) lf = 1;
+            if (mod(Math.floor(q / 100), 2) == 0) planIn(q2, 1 + j, bx + 30 + i * 36, 13, 10, lf);
+            else planIn(q2, 3 + i, bz + 30 + j * 36, 13, 10, lf);
+          }
           tower(x0 + i * 36 + a, z0 + j * 36 + a, 32 - 2 * a, 32 - 2 * a, h);
           i++;
         }
@@ -250,12 +324,31 @@ function genBlock(bi, bj) {
       }
     } else if (r < 0.86) {
       // two slabs
+      q = qh(bi, bj, 20); q2 = qh(bj + 17, bi + 5, 51);
       if (rnd() < 0.5) {
-        tower(x0, z0, 68, 30, hz * (0.4 + 0.6 * rnd()));
-        tower(x0, z0 + 38, 68, 30, hz * (0.4 + 0.6 * rnd()));
+        h = hz * (0.4 + 0.6 * rnd());
+        lf = 0;
+        if (h >= 30) lf = 1;
+        if (mod(q, 100) < 78) planIn(q2, 1, bx + 28 + 20 * mod(Math.floor(q / 100), 3), 14, 10, lf);
+        tower(x0, z0, 68, 30, h);
+        h = hz * (0.4 + 0.6 * rnd());
+        lf = 0;
+        if (h >= 30) lf = 1;
+        q = qh(bi, bj, 21); q2 = qh(bj + 17, bi + 5, 52);
+        if (mod(q, 100) < 78) planIn(q2, 2, bx + 28 + 20 * mod(Math.floor(q / 100), 3), 14, 10, lf);
+        tower(x0, z0 + 38, 68, 30, h);
       } else {
-        tower(x0, z0, 30, 68, hz * (0.4 + 0.6 * rnd()));
-        tower(x0 + 38, z0, 30, 68, hz * (0.4 + 0.6 * rnd()));
+        h = hz * (0.4 + 0.6 * rnd());
+        lf = 0;
+        if (h >= 30) lf = 1;
+        if (mod(q, 100) < 78) planIn(q2, 3, bz + 28 + 20 * mod(Math.floor(q / 100), 3), 14, 10, lf);
+        tower(x0, z0, 30, 68, h);
+        h = hz * (0.4 + 0.6 * rnd());
+        lf = 0;
+        if (h >= 30) lf = 1;
+        q = qh(bi, bj, 21); q2 = qh(bj + 17, bi + 5, 52);
+        if (mod(q, 100) < 78) planIn(q2, 4, bz + 28 + 20 * mod(Math.floor(q / 100), 3), 14, 10, lf);
+        tower(x0 + 38, z0, 30, 68, h);
       }
     } else {
       // nine small ones
@@ -264,6 +357,19 @@ function genBlock(bi, bj) {
         i = 0;
         while (i < 3) {
           h = 10 + (hz * 0.3) * rnd();
+          // (the eight round the middle one: a small shop in some)
+          q = qh(bi, bj, 5 + j * 3 + i); q2 = qh(bj + 17, bi + 5, 36 + j * 3 + i);
+          if ((i != 1 || j != 1) && mod(q, 100) < 36) {
+            sd = 0;
+            if (j == 0) sd = 1;
+            if (j == 2) sd = 2;
+            if (i == 0 && (sd == 0 || mod(Math.floor(q / 100), 2) == 1)) sd = 3;
+            if (i == 2 && (sd == 0 || mod(Math.floor(q / 100), 2) == 1)) sd = 4;
+            lf = 0;
+            if (h >= 30) lf = 1;
+            if (sd <= 2) planIn(q2, sd, bx + 24 + i * 24, 11, 9, lf);
+            else planIn(q2, sd, bz + 24 + j * 24, 11, 9, lf);
+          }
           tower(x0 + i * 24, z0 + j * 24, 20, 20, h);
           i++;
         }
@@ -271,6 +377,9 @@ function genBlock(bi, bj) {
       }
     }
   }
+  dry = 0;
+  if (ty == 6) genSite(bx, bz);
+  if (ty == 7) genShops(bx, bz);
   if (ty == 1) {
     // the mirror ball and four smaller ones
     addSphere(bx + 48, 12, bz + 48, 12, ST_CHROME, 0);
@@ -376,6 +485,7 @@ function genCity() {
   }
   genSignals();
   genSeaWall();
+  genStreet();
 }
 
 // the box a primitive lies in, seen from above, and its top
