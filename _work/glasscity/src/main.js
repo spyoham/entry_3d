@@ -16,7 +16,7 @@
 // ============================================================
 // the keys that do something once when pressed: KP 1 while held, KQ 1 when pressed since the last frame
 let jmpL = 0;
-let KP = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], KQ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+let KP = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], KQ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 let gMode = 0, gT = 0, frameN = 0, todH = 10, exact = 0;
 // mirror bounces in the game and in the photo mode; the photo's size; the view (0 behind, 1 far behind, 2 on the roof)
 let userD = 1, photoD = 8, resI = 2, viewM = 0;
@@ -235,9 +235,11 @@ function gameStep(adt, athr, aste, ahb, amx, amz, arun, ajump, afire, aaim) {
   gT += dt; wt += dt; sgT += dt; frameN++;
   nearCars(tgX, tgZ);
   gunStep(afire, aaim, dt);
+  bulStep(dt);
   if (plCar > 0) driveStep(athr, aste, ahb, arun, dt); else footStep(amx, amz, arun, ajump, dt);
   helisStep(dt);
   useStep(dt);
+  floorStep();
   if (evHeli > 3) { shake = evHeli * 0.05; if (shake > 0.6) shake = 0.6; }
   carsStep(dt, frameN);
   carPairs();
@@ -297,15 +299,20 @@ function camSet(adt) {
     if (wpn > 0 || rgOn == 1) {
       dist = 3.4; ty += 0.12; sx = 0.62;
       if (aimOn == 1) { dist = 2.3; w = 0.5; }
+      if (scOn == 1) w = 0.72 / ZMK[scZ];
     }
   }
   if (viewM == 1) { dist = dist * 1.8 + 2; ty += 0.8; }
   k = 3 * dt;
+  if (scOn == 1) k = 14 * dt;
   if (k > 1) k = 1;
   tanH += (w - tanH) * k;
   if (pitch > 40) pitch = 40;
   if (pitch < -70) pitch = -70;
+  // (through the rifle's glass the hairs wander)
+  yaw += swY; pitch += swP;
   camBasis();
+  yaw -= swY; pitch -= swP;
   tx += rX * sx; tz += rZ * sx;
   if (roof == 1) {
     m = TYM[t2];
@@ -329,6 +336,11 @@ function camSet(adt) {
       eyeX = plX + fX * 0.15; eyeY = ty; eyeZ = plZ + fZ * 0.15;
       IMS[I_PLAYER] = 0;
     }
+    // (and through the rifle's glass)
+    if (c == 0 && scOn == 1) {
+      eyeX = plX + fX * 0.2; eyeY = plY + 1.62; eyeZ = plZ + fZ * 0.2;
+      IMS[I_PLAYER] = 0;
+    }
   }
   if (shake > 0) {
     eyeY += shake * sind(gT * 2100) * 0.22;
@@ -336,10 +348,11 @@ function camSet(adt) {
     shake -= dt * 1.6;
   }
   if (eyeY < 0.3) eyeY = 0.3;
+  if (scOn == 1) scAim();
 }
 
 function titleText() {
-  let s = '유 리   도 시   v0.2\n';
+  let s = '유 리   도 시   v0.3\n';
   s = str(s, '광선으로 그린 도시에서 걷고, 타고, 날고, 일을 맡고, 경찰을 따돌리는 게임\n\n');
   s = str(s, 'W A S D 걷기·운전   ·   F 타기·내리기·쓰기   ·   Space 뛰기·사이드 브레이크\n');
   s = str(s, '마우스나 방향키 둘러보기   ·   V 시점   ·   M 지도   ·   P 사진 모드   ·   H 도움말\n');
@@ -381,6 +394,7 @@ on('start', 'main', function () {
     while (i < 1024) { CSN.push(cosd(i * 0.3515625)); SNN.push(sind(i * 0.3515625)); i++; }
     genCity();
     gridBuild();
+    dynInit();
     worldInit();
     setLight(todH);
     tipT = titleText(); tipN++;
@@ -392,7 +406,12 @@ on('start', 'main', function () {
       if (dt > 0.1) dt = 0.1;
       // ---- the eye: the mouse (held by the page, or dragged) and the arrows ----
       cin = 0;
-      if ($DELTA_X != 0 || $DELTA_Y != 0) { yaw += $DELTA_X * 0.4; pitch += $DELTA_Y * 0.3; cin = 1; }
+      if ($DELTA_X != 0 || $DELTA_Y != 0) {
+        // (through the rifle's glass the hand moves the picture as far as ever: fewer degrees)
+        k = 1;
+        if (scOn == 1) k = tanH / 0.72;
+        yaw += $DELTA_X * 0.4 * k; pitch += $DELTA_Y * 0.3 * k; cin = 1;
+      }
       if (mouseDown()) {
         if (mDown == 1) {
           if (mouseX() != mX || mouseY() != mY) { yaw += (mouseX() - mX) * 0.3; pitch += (mouseY() - mY) * 0.3; cin = 1; }
@@ -433,7 +452,7 @@ on('start', 'main', function () {
           gMode = 2; mvRound = 0;
           mapDraw();
           tB1 = '지도  ·  흰 점: 나  ·  노랑 퀵 배달 · 주황 택시 · 하늘 경주 · 빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소';
-          tB2 = 'M: 돌아가기  ·  작은 점은 들어갈 수 있는 곳: 연두 편의점 · 주황 식당 · 노랑 카페 · 분홍 옷 · 흰 약국 · 보라 총포사 · 하늘 오락실 · 파랑 옥상 승강기'; tBn++;
+          tB2 = 'M: 돌아가기  ·  작은 점은 들어갈 수 있는 곳: 연두 편의점 · 주황 식당 · 노랑 카페 · 분홍 옷 · 흰 약국 · 보라 총포사 · 하늘 오락실 · 파랑 승강기(여러 층·옥상)'; tBn++;
           tA1 = str(' 번 돈 ₩ ', fmtN(stEarn), '  ·  끝낸 일 ', stJobs, '  ·  유리 조각 ', gemN, '/', nGem, ' ');
           tA2 = str(' 쏜 총알 ', stShots, '  ·  턴 계산대 ', stRob, '  ·  터진 차 ', stBoom, '  ·  붙잡힘 ', stBust, '  ·  가장 높았던 수배 ', heatTop, ' '); tAn++;
         } else if (gMode == 2) { gMode = 1; hudT = 0; }
@@ -463,7 +482,15 @@ on('start', 'main', function () {
       M_EDGE(e, 50, 13); if (e == 1) { if (gMode == 3) { resI = 2; idle = 0; } else if (gMode == 1) wpnKey(2); }
       M_EDGE(e, 51, 14); if (e == 1) { if (gMode == 3) { resI = 3; idle = 0; } else if (gMode == 1) wpnKey(3); }
       M_EDGE(e, 52, 15); if (e == 1) { if (gMode == 3) { resI = 4; idle = 0; } else if (gMode == 1) wpnKey(4); }
-      M_EDGE(e, 32, 17); if (e == 1) jmpL = 1;
+      M_EDGE(e, 53, 20); if (e == 1 && gMode == 1) wpnKey(5);
+      M_EDGE(e, 67, 21);
+      if (e == 1 && gMode == 1 && wpn == 4) { scZ = 3 - scZ; say(str('조준경 ', ZMK[scZ], '배'), 1); }
+      M_EDGE(e, 32, 17); if (e == 1) { jmpL = 1; if (lfOn == 1) { lfOn = 0; hudT = 0; } }
+      // (the lift's menu: W S a floor, A D five)
+      M_EDGE(e, 87, 22); if (e == 1 && lfOn == 1) liftMove(1);
+      M_EDGE(e, 83, 23); if (e == 1 && lfOn == 1) liftMove(-1);
+      M_EDGE(e, 68, 24); if (e == 1 && lfOn == 1) liftMove(5);
+      M_EDGE(e, 65, 25); if (e == 1 && lfOn == 1) liftMove(-5);
       M_EDGE(e, 70, 1); if (e == 1 && gMode == 1) useCar();
       M_EDGE(e, 86, 2);
       if (e == 1 && gMode == 1) {
@@ -518,6 +545,9 @@ on('start', 'main', function () {
             if (jmpL == 1) jmp = 2;
           }
           jmpL = 0;
+          // (he stands still while he chooses a floor)
+          if (lfOn == 1) { mx = 0; mz = 0; jmp = 0; fire = 0; aim = 0; }
+          inRun = run;
           // (a picture that took several frames: as many steps of the world, none longer than a frame)
           if (gdt > 0.4) gdt = 0.4;
           k = Math.ceil(gdt / 0.035);
@@ -534,6 +564,8 @@ on('start', 'main', function () {
           maxD = userD; tMin = gTMin; lampSh = 0; skyQ = 1; cheapR = 1; rFar = gFar; thinSh = 0; nearC = 40;
           if (qual >= 2 && gMode == 1) { tMin = 0.02; skyQ = 0; cheapR = 0; rFar = 100000; thinSh = 1; nearC = 26; }
           if (qual >= 3 && gMode == 1) lampSh = 1;
+          // (through the rifle's glass what is far is near)
+          if (scOn == 1) rFar = rFar * 0.72 / tanH;
           if (lvFix > 0) lv = lvFix;
           moveStart(lv * 16, lv * 9, gMode);
           stepMs = (timer() - t0) * 1000;
@@ -693,5 +725,11 @@ on('key:49', 'main', function () { keyHit(12); });
 on('key:50', 'main', function () { keyHit(13); });
 on('key:51', 'main', function () { keyHit(14); });
 on('key:52', 'main', function () { keyHit(15); });
+on('key:53', 'main', function () { keyHit(20); });
+on('key:87', 'main', function () { keyHit(22); });
+on('key:83', 'main', function () { keyHit(23); });
+on('key:68', 'main', function () { keyHit(24); });
+on('key:65', 'main', function () { keyHit(25); });
+on('key:67', 'main', function () { keyHit(21); });
 on('key:75', 'main', function () { keyHit(18); });
 on('key:76', 'main', function () { keyHit(19); });

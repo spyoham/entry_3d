@@ -18,13 +18,13 @@ const require = createRequire(new URL('../../entry-vibe-coding/package.json', im
 const acorn = require('acorn');
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '0.2';
+export const VERSION = '0.3';
 export const NAME = '유리 도시';
 // Frames a second. A frame of this work is 25 ms of work (FRAME in render.js): at 60 a second the
 // accelerator's timer would call for frames faster than they are done, and the page would stop answering.
 const SPEED = 30;
 export const OUT = path.join(HERE, '..', '..', `${NAME} v${VERSION}.ent`);
-export const FILES = ['scene.js', 'site.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'heli.js', 'guns.js', 'use.js', 'rooms.js', 'fx.js', 'jobs.js', 'hud.js', 'render.js', 'main.js'];
+export const FILES = ['scene.js', 'site.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'heli.js', 'guns.js', 'use.js', 'rooms.js', 'floors.js', 'roads.js', 'beach.js', 'fx.js', 'jobs.js', 'hud.js', 'render.js', 'main.js'];
 
 const read = (f) => fs.readFileSync(path.join(HERE, 'src', f), 'utf8');
 
@@ -92,7 +92,7 @@ export function sources({ brute = false, tie = false, debug = false } = {}) {
     ].join('\n');
     if (tie) {
         const n = raw.split('ta > EPS && ta < best').length - 1;
-        if (n !== 4) throw new Error('--tie: ' + n + ' places');
+        if (n !== 5) throw new Error('--tie: ' + n + ' places');
         raw = raw.replaceAll('ta > EPS && ta < best', 'ta > EPS && (ta < best || (ta == best && hp > 0 && p < hp))');
     }
     const { src, count } = expandMacros(raw);

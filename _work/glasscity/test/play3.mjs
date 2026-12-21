@@ -125,18 +125,20 @@ const tests = {
         const L = w.L;
         const UK = L('UK'), UX = L('UX'), UY = L('UY'), UZ = L('UZ'), UB = L('UB');
         let n = 0, bad = 0, top = 0;
+        // (v0.3: a lobby's lift has a menu of floors; here to the roof, the last of them, and back to the lobby)
+        const pick = (key) => { w.set('useT', 0); w.frames(2); w.tap(70); w.frames(3); for (let k = 0; k < 13; k++) { w.tap(key); w.frames(2); } w.tap(70); w.frames(40); };
         for (let i = 0; i < UK.length; i++) {
-            if (UK[i] !== U.LIFT || UY[i] > 1 || UB[i] < 6 || (UX[i] > 288 && UX[i] < 480 && UZ[i] > 480 && UZ[i] < 576)) continue;
+            if (UK[i] !== 15 || UB[i] !== 1) continue;
             n++;
-            w.put(UX[i], UY[i], UZ[i]); w.set('useT', 0); w.frames(2);
-            w.tap(70); w.frames(40);
+            w.put(UX[i], UY[i], UZ[i]);
+            pick(68);
             const up = w.me();
             top = Math.max(top, up.y);
             w.set('useT', 0); w.frames(2);
             const back = w.get('useI');
-            w.tap(70); w.frames(40);
+            pick(65);
             const down = w.me();
-            if (!(up.y > 6 && Math.abs(up.y - UB[i]) < 0.2 && back > 0 && Math.abs(down.y - 0.13) < 0.1)) { bad++; if (bad <= 4) console.log('  lift at', f1(UX[i]), f1(UZ[i]), 'up', JSON.stringify(up), 'down', JSON.stringify(down)); }
+            if (!(up.y > 6 && back > 0 && Math.abs(down.y - 0.13) < 0.1 && Math.hypot(down.x - UX[i], down.z - UZ[i]) < 1.5)) { bad++; if (bad <= 4) console.log('  lift at', f1(UX[i]), f1(UZ[i]), 'up', JSON.stringify(up), 'down', JSON.stringify(down)); }
         }
         check(n >= 10, 'lobbies with a lift: ' + n);
         check(bad === 0, bad + ' lifts of ' + n + ' do not work');
@@ -189,7 +191,10 @@ const tests = {
     async fire() {
         const w = await game();
         const L = w.L;
-        const c = 2, d = 3;
+        // (parked cars with four wheels: a bicycle does not burn)
+        const four = [];
+        for (let n = 2; n <= 64; n++) if (L('VTY')[n - 1] < 8) four.push(n);
+        const c = four[0], d = four[1];
         // two parked cars side by side, somebody near, the player twelve metres off
         const place = (n, x, z) => { L('IX')[n - 1] = x; L('IZ')[n - 1] = z; L('VVX')[n - 1] = 0; L('VVZ')[n - 1] = 0; L('IMS')[n - 1] = L('IMS')[n - 1] || 5; };
         place(c, 430, 470); place(d, 430, 474.5);
@@ -204,7 +209,7 @@ const tests = {
         check(fl > 0, 'a flame on it: mesh ' + fl);
         w.put(421, 0, 466, 25); w.set('pitch', -4);
         w.shot('p3_fire');
-        place(6, 440, 474.5); L('VHP')[5] = 100; L('VTY')[5] = 1; L('IMS')[5] = 5;
+        place(four[3], 440, 474.5); L('VHP')[four[3] - 1] = 100; L('VTY')[four[3] - 1] = 1; L('IMS')[four[3] - 1] = 5;
         L('IX')[i] = 433; L('IZ')[i] = 468; L('QST')[k - 1] = 2;
         w.put(424, 0, 470, 0);
         const hp0 = w.get('plHP'), hd0 = L('VHP')[d - 1];
@@ -223,7 +228,7 @@ const tests = {
         w.secs(1);
         check(L('VBT')[c - 1] === 0 && L('VHP')[c - 1] === 100, 'gone when he is far: ' + L('VBT')[c - 1] + ', ' + L('VHP')[c - 1]);
         // in a burning car: the blast throws him out, badly hurt
-        const e = 5;
+        const e = four[2];
         place(e, 700, 482.2);
         w.put(700 + L('ISN')[e - 1] * 1.9, 0, 482.2 - L('ICS')[e - 1] * 1.9, 0);
         w.set('plHP', 100);

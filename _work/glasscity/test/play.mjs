@@ -153,7 +153,7 @@ const tests = {
         check(w.get('money') < money && w.get('heat') === 0 && w.get('plCar') === 0, 'fined, set down, free: ' + JSON.stringify(w.player()));
         console.log('  police:', pursuers, 'pursuers; caught after', t, 's; money', money, '->', w.get('money'));
         // and away from them: far off, the heat goes
-        w.board(1 + w.list('VKD').findIndex((k, c) => c > 0 && c < 64 && k === 0));
+        w.board(1 + w.list('VKD').findIndex((k, c) => c > 0 && c < 64 && k === 0 && w.list('VTY')[c] < 8));
         w.set('offence', 3.5);
         w.secs(1);
         check(w.get('heat') === 2, 'heat 2: ' + w.get('heat'));
@@ -226,7 +226,7 @@ const tests = {
         check(w.get('msKind') === 0, 'the job does not begin again where it ended');
         // 4 drawing the police off
         m = w.get('money');
-        w.board(1 + w.list('VKD').findIndex((k, c) => c > 0 && c < 64 && k === 0));
+        w.board(1 + w.list('VKD').findIndex((k, c) => c > 0 && c < 64 && k === 0 && w.list('VTY')[c] < 8));
         w.put(JX[3], JZ[3]); w.secs(0.5);
         check(w.get('msKind') === 4 && w.get('heat') === 3, 'bait: heat ' + w.get('heat'));
         const VKD = w.list('VKD');

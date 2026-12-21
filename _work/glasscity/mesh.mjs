@@ -323,6 +323,47 @@ function flame() {
     return b;
 }
 
+// ---- 26: a delivery drone: a body, four arms with rotors, a box under it, a red lamp
+function drone() {
+    const b = builder(1);
+    b.box(-0.22, 0.22, 0.2, 0.36, -0.16, 0.16, 14);
+    b.box(-0.16, 0.16, 0, 0.2, -0.13, 0.13, 3);
+    b.box(-0.5, 0.5, 0.26, 0.31, -0.03, 0.03, 13, null);
+    b.box(-0.03, 0.03, 0.26, 0.31, -0.5, 0.5, 13, null);
+    for (const [x, z] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) b.box(x - 0.22, x + 0.22, 0.33, 0.35, z - 0.22, z + 0.22, 15);
+    b.box(0.2, 0.25, 0.24, 0.3, -0.04, 0.04, 9);
+    return b;
+}
+
+// ---- 27: the crown of a palm: nine fronds about the top of the trunk (the origin), each a rib
+// that rises and then hangs, with a row of leaflets falling away on either side of it
+function palmCrown() {
+    const b = builder(1);
+    const N = 9;
+    for (let j = 0; j < N; j++) {
+        const a = (j + 0.13 * Math.sin(j * 2.4)) * 2 * Math.PI / N, c = Math.cos(a), s = Math.sin(a);
+        const low = j % 2, len = 1 - 0.12 * ((j * 5) % 3);
+        // stations along the rib: [how far out, how high, half the frond's width]
+        const st = low
+            ? [[0.1, 0.05, 0.1], [1.0 * len, 0.3, 0.52], [2.0 * len, -0.25, 0.5], [2.9 * len, -1.35, 0.06]]
+            : [[0.1, 0.15, 0.1], [1.1 * len, 0.95, 0.5], [2.2 * len, 0.85, 0.52], [3.2 * len, -0.1, 0.06]];
+        const rib = [], lf = [], rt = [];
+        for (const [r, y, w] of st) {
+            rib.push(b.P(r * c, y, r * s));
+            lf.push(b.P(r * c - w * s, y - 0.42 * w, r * s + w * c));
+            rt.push(b.P(r * c + w * s, y - 0.42 * w, r * s - w * c));
+        }
+        for (let k = 0; k + 1 < st.length; k++) {
+            b.quad(rib[k], rib[k + 1], lf[k + 1], lf[k], 0);
+            b.quad(rib[k], rt[k], rt[k + 1], rib[k + 1], 0);
+        }
+    }
+    // the heart of the crown, and a few nuts under it
+    b.box(-0.2, 0.2, -0.25, 0.2, -0.2, 0.2, 0);
+    for (const [x, z] of [[0.24, 0.05], [-0.1, 0.24], [-0.14, -0.2]]) b.box(x - 0.11, x + 0.11, -0.42, -0.2, z - 0.11, z + 0.11, 5);
+    return b;
+}
+
 // ---- 17: a parachute: a canopy 5.6 across, 3.4 above the origin, on eight lines ----
 function chute() {
     const b = builder(1);
@@ -469,7 +510,7 @@ function digger() {
 }
 
 export const MESH_NAMES = ['SPORT', 'KNIGHT', 'TOP', 'PYR', 'SALOON', 'TAXI', 'POLICE', 'VAN', 'LORRY', 'BUS', 'MAN_S', 'MAN_A', 'MAN_B', 'MAN_D', 'BEACON',
-    'MAN_G', 'CHUTE', 'BIKE', 'BIKER', 'CYCLE', 'CYCLER', 'HELI', 'ROTOR', 'DIGGER', 'FLAME'];
+    'MAN_G', 'CHUTE', 'BIKE', 'BIKER', 'CYCLE', 'CYCLER', 'HELI', 'ROTOR', 'DIGGER', 'FLAME', 'DRONE', 'PALM'];
 
 // ---- BVH: split where the surface-area cost is least, at most LEAF triangles a leaf, nodes in depth-first order ----
 // Node i: its first child is i + 1; `skip` is where to go on when the node is missed or done (0: out
@@ -517,7 +558,7 @@ function buildBVH(tris, verts) {
 export function meshData() {
     const meshes = [sportsCar(), knight(), spinTop(), pyramid(), saloon('plain'), saloon('taxi'), saloon('police'), van(), lorry(), bus(),
         person(0), person(24), person(-24), person(0, true), beacon(),
-        person(7, false, true), chute(), motorbike(false), motorbike(true), bicycle(false), bicycle(true), helicopter(), rotor(), digger(), flame()];
+        person(7, false, true), chute(), motorbike(false), motorbike(true), bicycle(false), bicycle(true), helicopter(), rotor(), digger(), flame(), drone(), palmCrown()];
     const L = { TAX: [], TAY: [], TAZ: [], TUX: [], TUY: [], TUZ: [], TVX: [], TVY: [], TVZ: [], TNX: [], TNY: [], TNZ: [], TCL: [],
         NX0: [], NX1: [], NY0: [], NY1: [], NZ0: [], NZ1: [], NFI: [], NCN: [], NSK: [], MRT: [], MHT: [], MRD: [], MLX: [], MLZ: [] };
     const info = [];

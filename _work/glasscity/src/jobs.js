@@ -9,7 +9,7 @@
 // 5 fetching a car. Markers 6 and 7 are the garages.
 // ============================================================
 let JX = [414, 569.5, 300, 774.5, 150, 665.5, 236];
-let JZ = [486.5, 440, 678.5, 200, 294.5, 620, 870.5];
+let JZ = [486.5, 440, 678.5, 200, 294.5, 620, 872.9];
 let JST = [26, 29, 25, 23, 24, 27, 27];
 let JNM = ['퀵 배달', '택시 영업', '거리 경주', '경찰 따돌리기', '차량 회수', '정비소', '정비소'];
 // the races: crossings to pass, (i, j) pairs; RCS where each race starts in RC, RCN how many crossings
@@ -136,6 +136,7 @@ function heatStep(adt) {
 function setDown(ax, az) {
   let c = C_POL0 + 1;
   if (plCar > 0) carLeave();
+  floorClear(); lfOn = 0;
   plX = ax * 1; plZ = az * 1; plVX = 0; plVZ = 0; plHP = 100; plHurt = 9;
   plY = 0; plVY = 0; plGnd = 1; plSw = 0; plChute = 0;
   xtOff(1);
@@ -152,6 +153,7 @@ function setDown(ax, az) {
 function msEnd() {
   bkOff(1); bkOff(2); bkOff(3);
   rgOn = 0; rgAll(ST_TARGET);
+  if (msKind == 8) snEnd();
   if (QST[NPED] == 5 || QST[NPED] == 6) { QST[NPED] = 0; IMS[NCAR + NPED] = 0; }
   msKind = 0; msStage = 0; msCool = 3; msFreeze = 0; msArm = 0;
   markers();

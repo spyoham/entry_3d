@@ -19,6 +19,7 @@ let BKC = [0xff3a2a, 0xff4fa0, 0x30e0ff, 0xffd428, 0x46e060, 0x5a8cff, 0xff8a20,
 const C_SITE = 0x7a6248;
 // the colours of the rooms' dots on the maps, by kind
 let RMC = [0x7dff8a, 0xff9a3c, 0xffe060, 0xff7ad0, 0xffffff, 0xc890ff, 0x40e8ff, 0x6aa0ff];
+const C_SAND = 0xcdb98a;
 const C_SEA = 0x1d3f63, C_PROM = 0xb4ad9f, C_ROAD = 0x8b9099, C_PAVE = 0x5d6169, C_BLD = 0x2a2f38, C_PLAZA = 0x6a645c, C_PARK = 0x2f6b36, C_WATER = 0x2d6a9c, C_FRAME = 0x0c0f15;
 
 // a whole number with a comma at the thousands
@@ -39,12 +40,19 @@ function fmtN(an) {
 // what is at a place of the town, as a colour of the map
 function M_MAPC(col, wx, wz) {
   if (wx < 0 || wx > WORLD || wz < 0 || wz > WORLD) col = C_SEA;
+  else if (wz > BCHZ && wx > BCHX0 && wx < BCHX1) {
+    // the beach: planks, sand, the sea, the pier
+    col = C_SAND;
+    if (wz < BCHW) col = C_PROM;
+    else if (wz > 934) col = C_SEA;
+    if (wz > BCHW && wx > PIERX - 3 && wx < PIERX + 3) col = C_PROM;
+  }
   else if (wx < 8 || wx > WORLD - 8 || wz < 8 || wz > WORLD - 8) col = C_PROM;
   else {
     lx = mod(wx, PITCH); lz = mod(wz, PITCH);
     ax = lx; if (ax > 48) ax = PITCH - ax;
     az = lz; if (az > 48) az = PITCH - az;
-    if (ax < 8 || az < 8) col = C_ROAD;
+    if (ax < HWX[Math.round(wx / PITCH) + 1] || az < HWZ[Math.round(wz / PITCH) + 1]) col = C_ROAD;
     else if (ax < 12 || az < 12) col = C_PAVE;
     else {
       bt = BTY[Math.floor(wz / PITCH) * NBLK + Math.floor(wx / PITCH) + 1];
@@ -81,6 +89,10 @@ function marksNow() {
     }
   }
   mkAdd(JX[6], JZ[6], BKC[5], 0); mkAdd(JX[7], JZ[7], BKC[5], 0);
+  if (msKind == 8) {
+    k = 1;
+    while (k <= NDR) { if (DRS[k] == 1) mkAdd(DRX[k], DRZ[k], 0xff5040, 0); k++; }
+  }
   // the corner shop, the gun shop, home, the helicopters
   mkAdd(406, 497, 0xa8ffb0, 0); mkAdd(426, 497, 0xc890ff, 0); mkAdd(408, 529, 0xffffff, 0);
   mkAdd(IX[C_X0 + 1], IZ[C_X0 + 1], 0xb8c0c8, 0); mkAdd(IX[C_X0 + 2], IZ[C_X0 + 2], 0xb8c0c8, 0);
@@ -240,13 +252,14 @@ function mapDraw() {
 }
 
 function helpText() {
-  let s = '유리 도시 v0.2  —  조작\n';
+  let s = '유리 도시 v0.3  —  조작\n';
   s = str(s, 'W A S D  걷기 · 운전 (W 가속, S 브레이크·후진, A D 핸들)  ·  Shift 달리기\n');
   s = str(s, 'Space 뛰기(떨어지는 중엔 낙하산) · 사이드 브레이크  ·  F 타기·내리기·쓰기(승강기, 계산대, 침대)\n');
-  s = str(s, '총: 1 맨손(주먹) 2 권총 3 기관단총 4 산탄총 · 왼쪽 버튼(E) 쏘기·치기 · 오른쪽 버튼(Q) 조준\n');
+  s = str(s, '총: 1 맨손(주먹) 2 권총 3 기관단총 4 산탄총 5 저격총 · 왼쪽 버튼(E) 쏘기·치기 · 오른쪽 버튼(Q) 조준\n');
+  s = str(s, '저격총: 조준하면 조준경(C 배율 4·10배, Shift 숨 참기). 총알은 날아가는 동안 떨어집니다: 초록 표시가 탄착점\n');
   s = str(s, '헬기: W S 앞뒤 · A D 돌기 · Space 올라가기 · Shift 내려가기\n');
-  s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)나 방향키: 둘러보기\n');
-  s = str(s, 'V 시점  ·  M 지도  ·  P 사진 모드(멈추고 다듬기)  ·  R 차를 길 위로\n');
+  s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)·방향키 둘러보기  ·  V 시점  ·  M 지도  ·  P 사진 모드  ·  R 차를 길 위로\n');
+  s = str(s, '로비의 승강기: F로 열고 W S(한 층)·A D(다섯 층)로 층을 골라 F. 층 사이는 계단으로도 다닙니다  ·  남쪽 해변: 바다로 걸어 들어가 헤엄\n');
   s = str(s, 'K L 화질(30장 · 15장 · 8장 · 4장/초: 느릴수록 크고 세밀)  ·  Z X 반사 횟수  ·  T 시간 넘기기  ·  G 날씨\n');
   s = str(s, '간판이 켜진 유리문 가게는 들어갈 수 있습니다(지도 M에 점으로 표시)  ·  Backspace 일 그만두기  ·  H 도움말\n');
   s = str(s, '빛기둥에 들어가면 일을 맡습니다: 노랑 퀵 배달 · 주황 택시 · 하늘 경주\n');
@@ -298,8 +311,9 @@ function hudStep(adt) {
         if (msKind == 2 && msStage == 2) s2 = str(s2, '  ·  손님 기분 ', Math.round(msCargo), '%');
         if (msKind == 3) s2 = str(s2, '  ·  기록 ', Math.floor(msClock), '초 (금메달 ', msPar, '초)');
         if (msKind == 6) s2 = str(s2, '  ·  맞힌 과녁 ', msN);
+        if (msKind == 8) s2 = str(s2, '  ·  드론 ', drN, '/', NDR, '  ·  탄약 ', WAMMO[4], '발');
         d = Math.sqrt((tgX - msTX) * (tgX - msTX) + (tgZ - msTZ) * (tgZ - msTZ));
-        if (msKind != 4 && msKind != 6) s2 = str(s2, '  ·  ', Math.round(d), ' m');
+        if (msKind != 4 && msKind != 6 && msKind != 8) s2 = str(s2, '  ·  ', Math.round(d), ' m');
       }
       if (heat > 0 && bustT > 0.5) s2 = '경찰이 붙었습니다! 움직이세요';
     } else if (heat > 0) {
@@ -314,13 +328,27 @@ function hudStep(adt) {
       else if (plGnd == 0 && plVY < -9) s = 'Space: 낙하산 펴기';
     } else if (VBT[plCar] > 0) s = '차에 불이 붙었습니다! F로 내려서 멀리 떨어지세요';
     else if (VHP[plCar] <= 0) s = '고장났습니다. F로 내려 다른 탈것을 구하세요';
-    if (msKind != 0 && plCar == 0 && useI > 0) { if (UK[useI] == U_LIFT) s2 = useText(); }
+    if (msKind != 0 && plCar == 0 && useI > 0) { if (UK[useI] == U_LIFT || UK[useI] == U_LIFT2) s2 = useText(); }
+    // the lift's menu
+    if (lfOn == 1) {
+      if (msKind != 0 || heat > 0) s = s2;
+      s2 = 'W S: 한 층씩  ·  A D: 다섯 층씩  ·  F: 가기  ·  Space: 닫기';
+      if (useI > 0) { if (msKind == 0 && heat == 0) s = useText(); else s2 = useText(); }
+    }
     if (s == '' && msKind == 0) {
       k = 1;
       while (k <= 7) {
         if (Math.abs(tgX - JX[k]) < 30 && Math.abs(tgZ - JZ[k]) < 30) s = str(JNM[k], ': 빛기둥 안에 서면 됩니다');
         k++;
       }
+    }
+    // through the rifle's glass: how much it enlarges, how far the place under the mark is, the breath
+    if (scOn == 1) {
+      if (s2 != '') s2 = str(s2, '  ·  ');
+      s2 = str(s2, '조준경 ', ZMK[scZ], '배');
+      if (ipOk == 1) s2 = str(s2, '  ·  거리 ', Math.round(ipD), ' m');
+      if (brOn == 1) s2 = str(s2, '  ·  숨 참는 중 ', Math.floor(brT) + 1);
+      else s2 = str(s2, '  ·  C 배율 · Shift 숨 참기');
     }
     if (s != '') s = str(' ', s, ' ');
     if (s2 != '') s2 = str(' ', s2, ' ');

@@ -62,6 +62,32 @@ function M_PRIM(p, ANY) {
       if (ta < EPS) ta = bb + ds;
       if (ta > EPS && ta < best) { best = ta; hp = p; hk = 0; if (ANY == 1) { run = 0; k = ke; } }
     }
+  } else if (ty >= 4) {
+    // a slope: the box, and of it what lies under the slanting top
+    ta = (PA[p] - ox) * idx; tb = (PB[p] - ox) * idx;
+    if (ta > tb) { tt = ta; ta = tb; tb = tt; }
+    tc = (PC[p] - oy) * idy; td = (PD[p] - oy) * idy;
+    if (tc > td) { tt = tc; tc = td; td = tt; }
+    if (tc > ta) ta = tc;
+    if (td < tb) tb = td;
+    tc = (PE[p] - oz) * idz; td = (PF[p] - oz) * idz;
+    if (tc > td) { tt = tc; tc = td; td = tt; }
+    if (tc > ta) ta = tc;
+    if (td < tb) tb = td;
+    if (ta <= tb) {
+      // how high over the top the ray is: aa + bb * t
+      if (ty == 4) { ds = (PD[p] - PSD[p]) / (PB[p] - PA[p]); aa = oy - PSD[p] - ds * (ox - PA[p]); bb = dy - ds * dx; }
+      else if (ty == 5) { ds = (PD[p] - PSD[p]) / (PB[p] - PA[p]); aa = oy - PSD[p] - ds * (PB[p] - ox); bb = dy + ds * dx; }
+      else if (ty == 6) { ds = (PD[p] - PSD[p]) / (PF[p] - PE[p]); aa = oy - PSD[p] - ds * (oz - PE[p]); bb = dy - ds * dz; }
+      else { ds = (PD[p] - PSD[p]) / (PF[p] - PE[p]); aa = oy - PSD[p] - ds * (PF[p] - oz); bb = dy + ds * dz; }
+      if (bb > 0.0000001) { tt = (0 - aa) / bb; if (tt < tb) tb = tt; }
+      else if (bb < -0.0000001) { tt = (0 - aa) / bb; if (tt > ta) ta = tt; }
+      else if (aa > 0) tb = ta - 1;
+      if (ta <= tb) {
+        if (ta < EPS) ta = tb;
+        if (ta > EPS && ta < best) { best = ta; hp = p; hk = 0; if (ANY == 1) { run = 0; k = ke; } }
+      }
+    }
   } else if (ANY == 0 || thinSh == 1 || PC[p] > 0.31) {
     lx = ox - PA[p]; lz = oz - PB[p];
     aa = dx * dx + dz * dz; bb = lx * dx + lz * dz;
@@ -249,10 +275,12 @@ function M_BRUTE(ANY) {
     k++;
   }
   if (run == 1) {
+    // (what the camera marked as "not in between" is passed by, as the walk passes it by)
+    rayN++;
     k = 1;
     while (k != 0) {
       i = k;
-      if (IMS[i] > 0 && (ANY == 0 || IMS[i] != MESH_BEACON)) { M_INST(i, ANY); }
+      if (IMS[i] > 0 && MBI[i] != rayN && (ANY == 0 || IMS[i] != MESH_BEACON)) { M_INST(i, ANY); }
       if (k != 0) { k++; if (k > ni) k = 0; }
     }
   }

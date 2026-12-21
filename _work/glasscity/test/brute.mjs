@@ -8,6 +8,9 @@ const VIEWS = [
     [452, 9, 410, 45, -12],
     [130, 1.6, 482, 0, 2],
     [700, 60, 700, 200, -35],
+    // v0.3: the beach (palms, the pier), a bridge's hump and the road over the canal (slopes)
+    [440, 5, 890, 70, -10],
+    [640, 3, 262, 40, 2],
 ];
 const pics = [];
 for (const file of ['walk.ent', 'brute.ent']) {

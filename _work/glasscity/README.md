@@ -1,11 +1,11 @@
 # 유리 도시 — 만드는 곳
 
-광선으로 그린 도시에서 차를 몰고 일을 맡는 게임. 엔트리 가속기(`_work/accel`, 확장은 `엔트리 가속기/`)에서만 돈다. 결과물은 저장소 루트의 `유리 도시 v0.2.ent`, 설명서는 `유리 도시 v0.2 설명서.md`(v0.1의 것도 루트에 남아 있다). 그리는 부분은 `_work/rt2/`(레이트레이서 v2.0)에서 복사해 와서 고친 것이고, 그 뒤로는 따로 간다.
+광선으로 그린 도시에서 차를 몰고 일을 맡는 게임. 엔트리 가속기(`_work/accel`, 확장은 `엔트리 가속기/`)에서만 돈다. 결과물은 저장소 루트의 `유리 도시 v0.3.ent`, 설명서는 `유리 도시 v0.3 설명서.md`(v0.1·v0.2의 것도 루트에 남아 있다). 그리는 부분은 `_work/rt2/`(레이트레이서 v2.0)에서 복사해 와서 고친 것이고, 그 뒤로는 따로 간다.
 
 ## 만들기
 
 ```
-node build.mjs                    # 루트의 유리 도시 v0.2.ent (판 번호는 build.mjs의 VERSION)
+node build.mjs                    # 루트의 유리 도시 v0.3.ent (판 번호는 build.mjs의 VERSION)
 node build.mjs out/city.ent       # 시험용 (시험들이 기본으로 여는 파일)
 node build.mjs --lint             # 함수마다 쓰는 전역 변수: 매크로 안의 이름이 전역과 겹쳐 조용히 덮어쓰는 것을 찾는다
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie    # test/brute.mjs용
@@ -18,18 +18,21 @@ node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie   
 | 파일 | 내용 |
 |---|---|
 | `build.mjs` | 소스 + 메시 리스트 + 색 바꾸기 표를 묶어 `.ent`로. 버전, 작품 속도(30), 글상자들(`tip`, `hudA1` …), `main` |
-| `mesh.mjs` | 삼각형 물체 25가지(스포츠카는 `assets/sportsCar.obj`, 나머지 차·사람·자전거·오토바이·헬리콥터·굴착기·낙하산·빛기둥·불꽃은 코드로)와 그 BVH를 리스트로. 삼각형마다 "종류"(칠, 유리, 타이어, 전조등, 경광등 …) |
+| `mesh.mjs` | 삼각형 물체 27가지(스포츠카는 `assets/sportsCar.obj`, 나머지 차·사람·자전거·오토바이·헬리콥터·굴착기·낙하산·빛기둥·불꽃·드론·야자수의 잎은 코드로; 삼각형 4,292개로 5,000칸 한도 안)와 그 BVH를 리스트로. 삼각형마다 "종류"(칠, 유리, 타이어, 전조등, 경광등 …) |
 | `src/scene.js` | 상수, 도시 만들기, 격자(`gridBuild`), 움직이는 물체를 칸에 넣기(`instBucket`) |
 | `src/trace.js` | `trace`(가장 가까운 것), `occl`(가리는 것이 있는지). 격자 걷기 `M_WALK`, 모두 검사 `M_BRUTE` |
 | `src/shade.js` | 닿은 곳의 겉면(`surf`: 길·보도·외벽·차), 하늘, 가로등·전조등, 광선 하나의 빛(`radiance`), 이웃 화소에게서 물려받기(`M_HSUN`, `M_HMIR`) |
 | `src/site.js` | 쓰는 자리(`addUse`: 계산대·승강기·침대 …), 유리 조각, 따로 지은 곳(편의점, 총포사와 사격장, 로비, 내 집), 공사장(`genSite`), 길가의 물건(`genStreet`) |
+| `src/floors.js` | 로비가 있는 집의 여러 층: 승강기의 차림(`liftOpen`, `liftMove`, `liftGo`), 들어선 층 하나를 빈자리에 만들기(`floorMake`, `floorClear`, `floorStep`), 층의 종류(`flFit`), 계단(`flStairs`) |
+| `src/roads.js` | 길의 높이(`M_ROADY`, `roadY`), 대로의 화단, 운하의 다리(`bridge`), 고가도로(`flyover`) |
+| `src/beach.js` | 해변: 물가의 선(`M_SHORE`), 야자수·매점·파라솔·망루·부두·등대·뗏목·방파제(`genBeach`) |
 | `src/rooms.js` | 도시의 보통 건물 1층에 만드는 방(`planIn` → `hollow` → `shopRoom`: 편의점·식당·카페·옷가게·약국·총포사·오락실·로비) |
 | `src/world.js` | 각도, 건물과 부딪치기(`hitWorld`), 길가의 아무 자리(`rndKerb`), 빛기둥(`bkSet`) |
 | `src/cars.js` | 차의 종류와 움직임(`carStep`), 차끼리·건물과 부딪치기, 교통과 경찰의 운전(`aiPlan`, `aiDrive`), 세워 둔 차 |
 | `src/people.js` | 걷는 사람, 플레이어의 걷기·타기·내리기·운전 |
 | `src/heli.js` | 헬리콥터(나는 법, 회전 날개, 헬기 택시) |
-| `src/guns.js` | 총 세 가지와 주먹, 조준, 경찰의 총, 총포사 |
-| `src/use.js` | F로 쓰는 것(계산대마다 하는 일, 승강기, 잠, 사격장), 계산대 털기, 유리 조각 |
+| `src/guns.js` | 총 네 가지와 주먹, 조준, 저격총의 조준경·흔들림·날아가는 총알(`bulFire`, `bulStep`, `scAim`, `scopeDraw`), 경찰의 총, 총포사 |
+| `src/use.js` | F로 쓰는 것(계산대마다 하는 일, 승강기, 잠, 사격장), 계산대 털기, 유리 조각, 드론 격추 의뢰(`snStart`, `drStep`, `droneHit`) |
 | `src/fx.js` | 차의 불과 폭발(`burnStep`, `boom`), 경찰 헬기(`phStep`) |
 | `src/jobs.js` | 돈, 수배(`heatStep`), 일 다섯 가지(`msStart`, `msStep`), 정비소, 붙잡힘·병원 |
 | `src/hud.js` | 글줄, 작은 지도(`miniDraw`), 큰 지도(`mapDraw`), 도움말 |
@@ -45,16 +48,18 @@ node build.mjs --lint | less      # 뜻하지 않은 전역 쓰기가 없는지
 node test/smoke.mjs               # 시작이 되는지
 node test/play.mjs                # 대본대로: 걷기·운전·교통·경찰·일·정비소·지도·하루·날씨 (1분 남짓; --only walk,jobs)
 node test/play2.mjs               # 가게·계단·뛰기·낙하산·헤엄·총·사격장·두 바퀴·헬리콥터·유리 조각
-node test/play3.mjs               # 방 137곳의 문, 계산대마다 F, 로비의 승강기, 계산대 털기, 주먹, 불과 폭발, 경찰 헬기
+node test/play3.mjs               # 방 129곳의 문, 계산대마다 F, 로비의 승강기(옥상 왕복), 계산대 털기, 주먹, 불과 폭발, 경찰 헬기
+node test/play4.mjs               # v0.3: 저격총과 드론, 층(승강기 차림·계단), 도로(다리·고가·3분 교통), 해변 (--only sniper,drones,floors,roads,beach)
 node test/rooms.mjs               # 방을 종류마다 하나씩 밖과 안에서 찍음(test/shots/room_*)
 node test/speed.mjs               # 실제 시계로: 장면마다 그림 크기, 화소당 광선, 가장 긴 프레임 (--set qual=1 … 3: 화질 단계)
 node test/types.mjs out/city.ent  # 가속기가 수로 못 알아본 것 ($SCREEN과 글 변수·이름 리스트만 나와야 함)
 node test/sizes.mjs out/city.ent  # 시작할 때 5,000칸을 넘는 리스트가 없는지
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie; node test/brute.mjs    # 격자와 모두 검사의 그림이 같은지
 node test/web.mjs                 # 실제 재생 화면(Chromium). --ext 확장 폴더의 재생기, --mode entry 엔트리 연산
+node test/pics3.mjs               # v0.3 설명서의 그림(게임 화면 960×540)을 pic/에 다시 만듦 (--only beach,pier --out test/shots)
 ```
 
-그림 보기: `node test/shot.mjs --only street,plaza --samples 16 --hour 18 --wet 1 --cloud 1 --tag _x`(사진 모드의 그림), 게임 화면은 `test/speed.mjs`와 `test/web.mjs`가 `test/shots/`에 남긴다.
+그림 보기: `node test/_pic.mjs 이름 x y z yaw pitch [시각] [크기]`(사진 모드의 카메라를 아무 데나 놓고 한 장, `test/shots/이름.png`), `node test/shot.mjs --only street,plaza --samples 16 --hour 18 --wet 1 --cloud 1 --tag _x`(사진 모드의 그림), 게임 화면은 `test/speed.mjs`와 `test/web.mjs`가 `test/shots/`에 남긴다.
 
 어디서 시간이 드는지: `node --cpu-prof --cpu-prof-dir=out/prof test/speed.mjs --secs 5` 뒤 `node test/prof.mjs out/prof`(함수별), `node test/proflines.mjs out/prof f18`(그 함수의 줄별). 손잡이를 바꿔 재기: `node test/speed.mjs --set userD=0,nearC=60`.
 
@@ -69,5 +74,10 @@ node test/web.mjs                 # 실제 재생 화면(Chromium). --ext 확장
 - **빈 글줄**: 글 변수의 처음 값은 0이다. 글상자는 `t == '' || t == 0`일 때 숨는다.
 - **화질**(`qual` 0 ~ 3): 그림 한 장에 프레임 1·2·4·8개(`QFR`). 그림이 느려도 세상이 제 속도로 가도록 `main`이 걸음을 35 ms 조각으로 쪼개 `gameStep`을 여러 번 부른다. 한 번 눌린 키는 첫 조각에만 준다.
 - **들어가는 방**: 건물 상자를 `hollow`가 "4.6 m 위의 상자 + 둘레의 상자 + 방"으로 쪼갠다. 도시를 만드는 `rnd()`의 순서는 건드리지 않고 방은 따로 섞은 수(`qh`)로 정한다(방을 고쳐도 도시가 안 바뀜). 방 안의 좌표는 `opt(u, v)`(u 문이 난 벽을 따라, v 안쪽으로).
-- **남는 물체 자리**(`I_XT0 + k`): 1 낙하산, 2 3 회전 날개, 4 5 경찰 헬기와 날개, 6 7 불꽃, 8 폭발.
+- **남는 물체 자리**(`I_XT0 + k`, `NXT = 16`): 1 낙하산, 2 3 회전 날개, 4 5 경찰 헬기와 날개, 6 7 불꽃, 8 폭발, 9 ~ 14 드론, 15 16 층에 있는 사람.
+- **물체의 종류**(`PT`): 1 상자, 2 공, 3 기둥, 4 ~ 7 윗면이 기운 상자(+x, −x, +z, −z 쪽으로 높아짐; 낮은 끝의 높이는 `PSD`). `addWedge`로 넣는다. `trace.js`의 `M_PRIM`, `shade.js`의 `surf`, `world.js`의 `hitWorld`·`floorAt`이 모두 안다.
+- **층**(`floors.js`): 물체 리스트 끝의 빈자리 `NDYN = 120`개(`dyn0`)와 쓰는 자리 `NDU = 6`개를 돌려쓴다. `floorMake`가 층의 물체를 쓰고, 그 층이 걸치는 격자 칸의 목록만 새로 써서 `GS`·`GN`을 돌려놓으며, 자리를 차지하던 건물 상자는 땅 밑으로 치운다. `floorClear`가 되돌린다. 층은 플레이어가 차에 타거나 30 m 넘게 멀어지거나 높이가 6 m 넘게 달라지면 지워진다.
+- **길의 종류**(`scene.js`의 `LCX`·`LCZ`: 선마다 0 보통, 1 대로, 2 골목; 반폭 `HWX`·`HWZ`, 가로등의 자리 `LPX`·`LPZ`): 길바닥의 식(`M_GROUND`, `M_ROAD`), 신호등, 길가의 물건, 세워 둔 차(`rndKerb`), 교통(`aiDrive`의 차로·속도·정지선), 작은 지도가 모두 이것을 읽는다. 상수 8(반폭)을 새로 쓰지 말 것.
+- **길의 높이**(`M_ROADY`): 다리의 솟은 곳과 고가도로. 교통의 차와 걷는 사람은 이 식으로, 플레이어의 차는 `floorAt`으로 높이를 얻는다. `carWorld`는 충돌 원마다 그 밑의 높이를 쓴다.
+- **해변**(`BTY` 8, 남쪽 줄의 블록 2 ~ 7): 길바닥 식의 `M_BEACH`가 그리고, `floorAt`이 물가(`M_SHORE`)에서부터 깊어지는 바닥을 준다. 걷는 사람과 교통은 들어가지 않는다(`pedGoal`의 모퉁이, `rndKerb`, `trafSpawn`).
 - **차·사람의 번호**: 차 1 ~ `NCAR`(세워 둔 차, 교통, 경찰, 일의 차 둘), 사람, 플레이어(`I_PLAYER`), 빛기둥(`I_BK0 + k`).

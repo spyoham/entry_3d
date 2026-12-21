@@ -217,7 +217,7 @@ function shopRoom(ak, aw, ad, aseed) {
 // room in it that planIn has asked for, if it fits.
 function hollow(ax0, ax1, ay1, az0, az1, ast, aseed) {
   let x0 = ax0 * 1, x1 = ax1 * 1, y1 = ay1 * 1, z0 = az0 * 1, z1 = az1 * 1, st = ast * 1, seed = aseed * 1;
-  let a = inC - inW / 2, b = inC + inW / 2, d = inD, ok = 0;
+  let a = inC - inW / 2, b = inC + inW / 2, d = inD, ok = 0, pu = 0;
   inDone = 0;
   if (inS > 0 && dry == 0 && y1 >= 6 && inY0 == 0) {
     if (inS <= 2) { if (a > x0 + 0.4 && b < x1 - 0.4 && z1 - z0 > d + 2) ok = 1; }
@@ -226,6 +226,7 @@ function hollow(ax0, ax1, ay1, az0, az1, ast, aseed) {
   if (ok == 0) addBox(x0, x1, inY0, y1, z0, z1, st, seed);
   else {
     addBox(x0, x1, 4.6, y1, z0, z1, st, seed);
+    pu = np;
     if (inS <= 2) {
       addBox(x0, a, 0, 4.6, z0, z1, st, seed);
       addBox(b, x1, 0, 4.6, z0, z1, st, seed);
@@ -239,6 +240,8 @@ function hollow(ax0, ax1, ay1, az0, az1, ast, aseed) {
     }
     oS = inS;
     shopRoom(inK, inW, d, seed);
+    // (a lobby: the house has floors, floors.js)
+    if (inK == 8) fbAdd(pu, seed);
     inDone = 1; inN++;
   }
   inS = 0;

@@ -6,7 +6,11 @@
 // A direction is 0 east (+x), 1 south (+z), 2 west, 3 north; a car heading that way has turned
 // direction * 90 degrees, and keeps to the right of the middle line: LANE metres from it.
 // ============================================================
-const LANE = 2.2, KERB = 6.5, WALK = 11.4;
+// (a boulevard has a second lane, LANE2 from the middle, and its kerb is farther out: KERB2)
+const LANE = 2.2, KERB = 6.5, WALK = 11.4, LANE2 = 5.5, KERB2 = 8.9;
+// by how much a slope may be higher than `lo` where hitWorld's circle is nearest to it and still
+// not be a wall (a car's ends are higher up a ramp than its middle)
+let hwSl = 0;
 // east, south, west, north: the step along x and along z
 let DXV = [1, 0, -1, 0], DZV = [0, 1, 0, -1];
 
@@ -57,7 +61,7 @@ function hitWorld(ax, az, ar, ah, alo) {
   let x = ax * 1, z = az * 1, r = ar * 1, h = ah * 1, lo = alo * 1, r2 = r * r;
   let cx0 = Math.floor((x - r) / CS), cx1 = Math.floor((x + r) / CS), cz0 = Math.floor((z - r) / CS), cz1 = Math.floor((z + r) / CS);
   let cx = 0, cz = 0, c = 0, k = 0, ke = 0, p = 0, ty = 0, qx = 0, qz = 0, dx = 0, dz = 0, d2 = 0, d = 0, m = 0, nx = 0, nz = 0, pn = 0;
-  let nxs = 0, nzs = 0, pen = 0, hit = 0, bt = 0;
+  let nxs = 0, nzs = 0, pen = 0, hit = 0, bt = 0, hq = 0;
   if (cx0 < 0) cx0 = 0;
   if (cz0 < 0) cz0 = 0;
   if (cx1 > GW - 1) cx1 = GW - 1;
@@ -70,14 +74,21 @@ function hitWorld(ax, az, ar, ah, alo) {
       k = GS[c]; ke = k + GN[c];
       while (k < ke) {
         p = GI[k]; ty = PT[p];
-        if (ty == 1) {
-          if (PC[p] < h && PD[p] > lo) {
-            qx = x;
-            if (qx < PA[p]) qx = PA[p];
-            if (qx > PB[p]) qx = PB[p];
-            qz = z;
-            if (qz < PE[p]) qz = PE[p];
-            if (qz > PF[p]) qz = PF[p];
+        if (ty == 1 || ty >= 4) {
+          qx = x;
+          if (qx < PA[p]) qx = PA[p];
+          if (qx > PB[p]) qx = PB[p];
+          qz = z;
+          if (qz < PE[p]) qz = PE[p];
+          if (qz > PF[p]) qz = PF[p];
+          // (a slope is as high as its top is at the nearest place on it)
+          hq = PD[p];
+          if (ty == 4) hq = PSD[p] + (PD[p] - PSD[p]) * (qx - PA[p]) / (PB[p] - PA[p]);
+          else if (ty == 5) hq = PSD[p] + (PD[p] - PSD[p]) * (PB[p] - qx) / (PB[p] - PA[p]);
+          else if (ty == 6) hq = PSD[p] + (PD[p] - PSD[p]) * (qz - PE[p]) / (PF[p] - PE[p]);
+          else if (ty == 7) hq = PSD[p] + (PD[p] - PSD[p]) * (PF[p] - qz) / (PF[p] - PE[p]);
+          if (ty >= 4) hq -= hwSl;
+          if (PC[p] < h && hq > lo) {
             dx = x - qx; dz = z - qz; d2 = dx * dx + dz * dz;
             if (d2 < r2) {
               if (d2 > 0.0001) { d = Math.sqrt(d2); nx = dx / d; nz = dz / d; pn = r - d; }
@@ -124,8 +135,15 @@ function hitWorld(ax, az, ar, ah, alo) {
 // Is there water at (x, z) of the ground? -> o (the canal, the pool of the square, the pond)
 function M_WET(o, x, z) {
   o = 0;
+  // (the sea off the beach, where one no longer stands)
+  if (z > 930 && x > BCHX0 && x < BCHX1) {
+    M_SHORE(wlx, x);
+    if (z - wlx > 15.7) o = 1;
+  }
   if (x > 12 && x < WORLD - 12 && z > 12 && z < WORLD - 12) {
     wlx = mod(x, PITCH); wlz = mod(z, PITCH);
+    // (the canal runs on under its bridges)
+    if (z > 318 && z < 354 && x > 84 && x < 876) { if (x < FLYX - 12 || x > FLYX + 12) o = 1; }
     if (wlx > 12.7 && wlx < 83.3 && wlz > 12.7 && wlz < 83.3) {
       wbt = BTY[Math.floor(z / PITCH) * NBLK + Math.floor(x / PITCH) + 1];
       if (wbt == 3) o = 1;
@@ -158,6 +176,16 @@ function floorAt(ax, az, ay) {
           if (PE[p] <= top) { if (PE[p] > f) f = PE[p]; }
           else if (PD[p] > y + 1 && PD[p] < cl) cl = PD[p];
         }
+      } else if (ty >= 4) {
+        if (x >= PA[p] && x <= PB[p] && z >= PE[p] && z <= PF[p]) {
+          // a slope: its top where he stands
+          if (ty == 4) dx = PSD[p] + (PD[p] - PSD[p]) * (x - PA[p]) / (PB[p] - PA[p]);
+          else if (ty == 5) dx = PSD[p] + (PD[p] - PSD[p]) * (PB[p] - x) / (PB[p] - PA[p]);
+          else if (ty == 6) dx = PSD[p] + (PD[p] - PSD[p]) * (z - PE[p]) / (PF[p] - PE[p]);
+          else dx = PSD[p] + (PD[p] - PSD[p]) * (PF[p] - z) / (PF[p] - PE[p]);
+          if (dx <= top) { if (dx > f) f = dx; }
+          else if (PC[p] > y + 1 && PC[p] < cl) cl = PC[p];
+        }
       }
       k++;
     }
@@ -165,6 +193,12 @@ function floorAt(ax, az, ay) {
   if (f == 0) {
     M_WET(w, x, z);
     if (w == 1) f = SWIM;
+    else if (z > BCHW && x > BCHX0 && x < BCHX1) {
+      // the beach: from the water's edge the sea's floor falls away slowly
+      M_SHORE(dx, x);
+      dx = z - dx - 1;
+      if (dx > 0) f = 0 - dx * 0.085;
+    }
   }
   flY = f; flC = cl; flW = w;
 }
@@ -172,24 +206,37 @@ function floorAt(ax, az, ay) {
 // A place at the kerb of a street, away from the crossings: between dmin and dmax metres from (ax, az).
 function rndKerb(ax, az, admin, admax) {
   let x0 = ax * 1, z0 = az * 1, dmin = admin * 1, dmax = admax * 1;
-  let tries = 0, ok = 0, k = 0, t = 0, x = 0, z = 0, d = 0, dd = 0, sd = 0;
+  let tries = 0, ok = 0, k = 0, t = 0, x = 0, z = 0, d = 0, dd = 0, sd = 0, cl = 0, kb = 0, bad = 0;
   while (ok == 0) {
     k = Math.floor(rnd() * 9) + 1;
     t = Math.floor(rnd() * NBLK) * PITCH + 22 + rnd() * 52;
     sd = 1;
     if (rnd() < 0.5) sd = -1;
+    bad = 0;
     if (rnd() < 0.5) {
       // along x: the cars on the +z side head east
-      x = t; z = k * PITCH + sd * KERB; d = 0;
+      cl = LCZ[k + 1]; kb = KERB;
+      if (cl == 1) kb = KERB2;
+      x = t; z = k * PITCH + sd * kb; d = 0;
       if (sd < 0) d = 2;
     } else {
-      x = k * PITCH - sd * KERB; z = t; d = 1;
+      cl = LCX[k + 1]; kb = KERB;
+      if (cl == 1) kb = KERB2;
+      x = k * PITCH - sd * kb; z = t; d = 1;
       if (sd < 0) d = 3;
+      // (not on a bridge, not where the road over the canal goes up, not where the beach is)
+      if (z > 296 && z < 376) bad = 1;
+      if (k == 7 && z > FLY0 - 16 && z < FLY3 + 16) bad = 1;
+      if (z > 872 && k >= 3 && k <= 7) bad = 1;
     }
+    // (nobody parks in a lane)
+    if (cl == 2) bad = 1;
     dd = Math.sqrt((x - x0) * (x - x0) + (z - z0) * (z - z0));
     tries++;
-    if (dd >= dmin && dd <= dmax) ok = 1;
-    if (tries > 60) ok = 1;
+    if (bad == 0) {
+      if (dd >= dmin && dd <= dmax) ok = 1;
+      if (tries > 60) ok = 1;
+    }
   }
   rkX = x; rkZ = z; rkD = d;
 }

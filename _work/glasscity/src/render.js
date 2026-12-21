@@ -100,14 +100,31 @@ function M_KEEP(i) {
 // a sixteenth of the pixels and wherever something changes. The corner where the small map goes
 // (the columns before mmW of the rows from mmY on; mmW is a multiple of 4, mmY one more than one)
 // gets no rays.
+// Through the rifle's glass only its round is seen: a row's pixels from x to we, a little past
+// the round on both sides (the rounds after the first look at their neighbours); OFF: where the
+// row's own pixels begin
+function M_CHORD(OFF) {
+  k = y - Math.floor(mvH / 2);
+  tc = (mvH * 0.47 + 9) * (mvH * 0.47 + 9) - k * k;
+  if (tc <= 0) x = w;
+  else {
+    tc = Math.sqrt(tc);
+    k = Math.floor((w / 2 - tc) / 4) * 4;
+    if (k > x) x = k + OFF;
+    k = Math.floor((w / 2 + tc) / 4) * 4 + 4;
+    if (k < we) we = k;
+  }
+}
+
 function moveRowA(ay) {
   let y = ay * 1, w = mvW;
   let px = 2 * tanH / w, tv = tanH * mvH / w;
-  let x = 0, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0;
+  let x = 0, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, we = w;
   if (y >= mmY) x = mmW;
+  if (scOn == 1) { M_CHORD(0); }
   i = y * w + x + 1;
   hA = 0; hB = 0; hC = 0; hD = 0;
-  while (x < w) {
+  while (x < we) {
     M_SHOOT(x, y);
     M_KEEP(i);
     $SCREEN[i] = (Math.floor(cr + 0.5) * 256 + Math.floor(cg + 0.5)) * 256 + Math.floor(cb + 0.5);
@@ -118,12 +135,13 @@ function moveRowA(ay) {
 function moveRowB(ay) {
   let y = ay * 1, w = mvW, h = mvH;
   let px = 2 * tanH / w, tv = tanH * h / w;
-  let x = 0, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, w2 = w * 2, low = 0, n = 0;
+  let x = 0, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, w2 = w * 2, low = 0, n = 0, we = w;
   if (y >= mmY) x = mmW;
+  if (scOn == 1) { M_CHORD(0); }
   if (mod(y, 4) == 0) {
     // between two of the first round, left and right
     x += 2;
-    while (x < w) {
+    while (x < we) {
       i = y * w + x + 1;
       hA = i - 2; hB = 0; hC = 0; hD = 0;
       if (x + 2 < w) hB = i + 2;
@@ -135,7 +153,7 @@ function moveRowB(ay) {
   } else {
     // between two of the first round, above and below; or between four, in the middle
     if (y + 2 < h) low = 1;
-    while (x < w) {
+    while (x < we) {
       i = y * w + x + 1;
       hA = i - w2; hB = 0; hC = 0; hD = 0;
       if (mod(x, 4) == 0) {
@@ -161,9 +179,10 @@ function moveRowC(ay) {
   let y = ay * 1, w = mvW, h = mvH;
   let px = 2 * tanH / w, tv = tanH * h / w;
   let odd = mod(y, 2);
-  let x = 1 - odd, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, ok = 0, a = 0, b = 0, n = 0;
+  let x = 1 - odd, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, ok = 0, a = 0, b = 0, n = 0, we = w;
   if (y >= mmY) x += mmW;
-  while (x < w) {
+  if (scOn == 1) { M_CHORD(1 - odd); }
+  while (x < we) {
     i = y * w + x + 1;
     ok = 0;
     hA = 0; hB = 0; hC = 0; hD = 0;

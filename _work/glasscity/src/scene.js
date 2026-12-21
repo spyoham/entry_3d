@@ -5,8 +5,10 @@
 // the lines x = k * PITCH and z = k * PITCH (16 wide, with a pavement of 4 on each side), so a
 // block's own ground is 72 x 72. Everything is made here, when the work starts, from one seed.
 //
-// A primitive (PT: 1 box, 2 sphere, 3 upright cylinder) is six numbers PA..PF, a style PM and a
-// seed PSD (what makes two buildings of one style differ):
+// A primitive (PT: 1 box, 2 sphere, 3 upright cylinder, 4 to 7 a slope) is six numbers PA..PF, a
+// style PM and a seed PSD (what makes two buildings of one style differ):
+//   slope     a box PA..PF whose top rises from the height PSD to y1 - towards +x (PT 4), -x (5),
+//             +z (6) or -z (7): a ramp, a flight of stairs
 //   box       PA..PF = x0 x1 y0 y1 z0 z1
 //   sphere    PA PB PC = centre, PD = radius, PE = radius squared
 //   cylinder  PA PB = centre (x, z), PC = radius, PD PE = y0 y1, PF = radius squared
@@ -14,7 +16,7 @@
 // The first instances are the game's own and are moved about by it (game.js): NCAR cars, NPED people,
 // the player and NBK beacons. An instance whose mesh is 0 is not there.
 // ============================================================
-const NCAR = 117, NPED = 24, NBK = 8, NXT = 8;
+const NCAR = 117, NPED = 24, NBK = 8, NXT = 16;
 const I_PLAYER = NCAR + NPED + 1, I_BK0 = NCAR + NPED + 1, I_XT0 = NCAR + NPED + 1 + NBK, NOWN = NCAR + NPED + 1 + NBK + NXT;
 const WORLD = 960, PITCH = 96, NBLK = 10;
 // the grid's cells (CS wide, GW x GW of them) and the large cells (MS x MS small ones each)
@@ -52,16 +54,32 @@ let BTY = [
   0, 0, 5, 2, 0, 0, 0, 0, 0, 0,
   0, 0, 2, 2, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  0, 0, 8, 8, 8, 8, 8, 8, 0, 0];
+// The streets. Line k (0 to 10) of each direction is a street of one class: 0 an ordinary street
+// (16 m from kerb to kerb), 1 a boulevard (20.8 m: two lanes each way, a lane to park in, a
+// median), 2 a lane (10.4 m; nobody parks in it). LCX[k + 1]: the class of the street
+// x = k * PITCH, HWX: half the width of its roadway, LPX: how far from its middle its lamps
+// stand; LCZ, HWZ, LPZ: the same of the street z = k * PITCH.
+let LCX = [0, 0, 0, 2, 0, 1, 0, 0, 0, 2, 0], LCZ = [0, 2, 1, 0, 0, 0, 2, 0, 0, 1, 0];
+let HWX = [8, 8, 8, 5.2, 8, 10.4, 8, 8, 8, 5.2, 8], HWZ = [8, 5.2, 10.4, 8, 8, 8, 5.2, 8, 8, 10.4, 8];
+let LPX = [9.6, 9.6, 9.6, 9.6, 9.6, 11.2, 9.6, 9.6, 9.6, 9.6, 9.6], LPZ = [9.6, 9.6, 11.2, 9.6, 9.6, 9.6, 9.6, 9.6, 9.6, 11.2, 9.6];
+// The road that is carried over the canal: along x = FLYX it rises from z = FLY0 to FLY1, runs
+// FLYH high over the street z = 288, the canal and the street z = 384, and comes down again
+// from FLY2 to FLY3. The other streets cross the canal on bridges with a hump BRH high.
+const FLYX = 672, FLY0 = 210, FLY1 = 268, FLY2 = 404, FLY3 = 462, FLYH = 6.2, BRH = 1.8;
 let gSeed = 20261220;
 
 const K_PLAIN = 1, K_FACADE = 2, K_MIRROR = 3, K_SIGN = 4, K_LEAF = 5, K_LAMP = 6, K_SIGNAL = 7;
-const K_ROOM = 8, K_GLASS = 9, K_TRUSS = 10, K_PANEL = 11, K_STRIPE = 12, K_MARK = 13;
+const K_ROOM = 8, K_GLASS = 9, K_TRUSS = 10, K_PANEL = 11, K_STRIPE = 12, K_MARK = 13, K_DECK = 14;
 // what is in rooms; glass; lattices; sheet metal; stripes; what lies about a building site and along the streets
 const ST_WALL = 49, ST_TILE = 50, ST_PLANK = 51, ST_SHELF = 52, ST_CEIL = 53, ST_TARGET = 54, ST_DARKW = 55, ST_COUNTER = 56, ST_BED = 57;
 const ST_PANE = 58, ST_CRANE = 59, ST_SCAF = 60, ST_HOARD = 61, ST_CONT = 62, ST_CONT2 = 63, ST_BARR = 64, ST_WARN = 65;
 const ST_RUST = 66, ST_BRICKS = 67, ST_SAND = 68, ST_CONE = 69, ST_WOOD = 70, ST_BIN = 71, ST_HYDR = 72, ST_PAD = 73, ST_GEM = 74, ST_HELI = 75;
 const ST_TDOWN = 76, ST_MAT = 77, ST_LIFTW = 78;
+// stairs; a road carried over the town (along x, along z); a desk, a lit screen, white goods, bare concrete in a room
+const ST_STAIR = 79, ST_DECKX = 80, ST_DECKZ = 81, ST_DESK = 82, ST_SCREEN = 83, ST_WHITE = 84, ST_BARE = 85;
+// a bridge with its pavements
+const ST_BRIDGE = 86;
 const ST_ROOF = 1, ST_MECH = 2, ST_CONC = 3, ST_STONE = 4, ST_MARBLE = 5, ST_POLE = 6, ST_TRUNK = 7, ST_LEAF = 8, ST_LAMP = 9;
 const ST_CHROME = 10, ST_GOLD = 11, ST_COPPER = 12, ST_STEEL = 13;
 const ST_GLASS = 14, N_GLASS = 5, ST_MASON = 19, N_MASON = 4, ST_NEON = 23, N_NEON = 8, ST_PAINT = 31, N_PAINT = 8, ST_IVORY = 39;
@@ -166,24 +184,53 @@ function styles() {
   addStyle(K_ROOM, 0.1, 0.1, 0.1, 0, 1, 1, 1, 0, 0, 0, 0);              // 76 a target that has been hit
   addStyle(K_ROOM, 0.5, 0.12, 0.1, 0, 1, 1, 1, 6, 0, 0, 0);             // 77 a mat
   addStyle(K_PLAIN, 0.55, 0.57, 0.6, 0.25, 1, 1, 1, 0, 0, 0, 0);        // 78 a lift's steel doors
+  addStyle(K_ROOM, 0.56, 0.55, 0.52, 0, 1, 1, 1, 8, 0, 0, 0);           // 79 stairs
+  addStyle(K_DECK, 0.6, 0.59, 0.56, 0, 1, 1, 1, 1, 0, 0, 0);            // 80 a road on a bridge, along x
+  addStyle(K_DECK, 0.6, 0.59, 0.56, 0, 1, 1, 1, 2, 0, 0, 0);            // 81 the same along z
+  addStyle(K_ROOM, 0.64, 0.5, 0.32, 0.03, 1, 1, 1, 0, 0, 0, 0);         // 82 a desk
+  addStyle(K_ROOM, 0.25, 0.45, 0.8, 0, 1, 1, 1, 7, 0, 0, 0);            // 83 a lit screen
+  addStyle(K_ROOM, 0.86, 0.87, 0.88, 0.04, 1, 1, 1, 0, 0, 0, 0);        // 84 white goods
+  addStyle(K_ROOM, 0.46, 0.46, 0.45, 0, 1, 1, 1, 6, 0, 0, 0);           // 85 bare concrete
+  addStyle(K_DECK, 0.52, 0.5, 0.46, 0, 1, 1, 1, 3, 0, 0, 0);            // 86 a bridge: roadway and pavements
 }
 
 // dry 1: nothing is added (the town's random numbers are drawn as ever)
 let dry = 0;
+// dynP > 0: what is added does not lengthen the lists but goes into the pool of primitives that
+// are made anew while the game runs (floors.js): at dynP, as long as that is no more than dynE
+let dynP = 0, dynE = 0;
+function pset(t, a, b, c, d, e, f, m, s) {
+  let p = dynP;
+  if (p <= dynE) {
+    PT[p] = t * 1; PA[p] = a * 1; PB[p] = b * 1; PC[p] = c * 1; PD[p] = d * 1; PE[p] = e * 1; PF[p] = f * 1; PM[p] = m * 1; PSD[p] = s * 1;
+    dynP = p + 1;
+  }
+}
+// a slope: a box whose top rises from yl to y1 towards one side (dir 4: +x, 5: -x, 6: +z, 7: -z)
+function addWedge(x0, x1, y0, yl, y1, z0, z1, dir, style) {
+  if (dynP > 0) pset(dir, x0, x1, y0, y1, z0, z1, style, yl);
+  else if (dry == 0) {
+    PT.push(dir * 1); PA.push(x0 * 1); PB.push(x1 * 1); PC.push(y0 * 1); PD.push(y1 * 1); PE.push(z0 * 1); PF.push(z1 * 1); PM.push(style * 1); PSD.push(yl * 1);
+    np++;
+  }
+}
 function addBox(x0, x1, y0, y1, z0, z1, style, seed) {
-  if (dry == 0) {
+  if (dynP > 0) pset(1, x0, x1, y0, y1, z0, z1, style, seed);
+  else if (dry == 0) {
     PT.push(1); PA.push(x0 * 1); PB.push(x1 * 1); PC.push(y0 * 1); PD.push(y1 * 1); PE.push(z0 * 1); PF.push(z1 * 1); PM.push(style * 1); PSD.push(seed * 1);
     np++;
   }
 }
 function addSphere(cx, cy, cz, r, style, seed) {
-  if (dry == 0) {
+  if (dynP > 0) pset(2, cx, cy, cz, r, r * r, 0, style, seed);
+  else if (dry == 0) {
     PT.push(2); PA.push(cx * 1); PB.push(cy * 1); PC.push(cz * 1); PD.push(r * 1); PE.push(r * r); PF.push(0); PM.push(style * 1); PSD.push(seed * 1);
     np++;
   }
 }
 function addCyl(cx, cz, r, y0, y1, style, seed) {
-  if (dry == 0) {
+  if (dynP > 0) pset(3, cx, cz, r, y0, y1, r * r, style, seed);
+  else if (dry == 0) {
     PT.push(3); PA.push(cx * 1); PB.push(cz * 1); PC.push(r * 1); PD.push(y0 * 1); PE.push(y1 * 1); PF.push(r * r); PM.push(style * 1); PSD.push(seed * 1);
     np++;
   }
@@ -233,6 +280,7 @@ function tower(x0, z0, w, d, h) {
     h1 = h * (0.5 + 0.25 * rnd());
     ins = Math.min(w, d) * (0.09 + 0.07 * rnd());
     hollow(x0, x1, h1, z0, z1, st, seed);
+    fbUpper(x0, x1, h1, z0, z1);
     if (h > 130 && rnd() < 0.6) {
       h2 = h1 + (h - h1) * (0.5 + 0.2 * rnd());
       addBox(x0 + ins, x1 - ins, h1, h2, z0 + ins, z1 - ins, st, seed);
@@ -244,6 +292,7 @@ function tower(x0, z0, w, d, h) {
     }
   } else {
     hollow(x0, x1, h, z0, z1, st, seed);
+    fbUpper(x0, x1, h, z0, z1);
   }
   // on the roof
   if (tw > 12 && td > 12) addBox(cx - tw * 0.2, cx + tw * 0.2, top, top + 3.2, cz - td * 0.16, cz + td * 0.16, ST_MECH, seed);
@@ -265,7 +314,7 @@ function tower(x0, z0, w, d, h) {
   // the lift of a lobby in its foot (or in the base it stands on) comes up on the roof; a shard on every other
   if (inLift == 1 && dry == 0) {
     if (tw > 5 && td > 5) {
-      liftPair(inLX, 0.08, inLZ, cx - tw * 0.3, top, cz + td * 0.34);
+      fbLift(cx - tw * 0.3, top, cz + td * 0.34);
       if (mod(inN, 2) == 0) addGem(cx + tw * 0.3, top, cz + td * 0.34);
     }
   }
@@ -273,6 +322,7 @@ function tower(x0, z0, w, d, h) {
 }
 
 function genBlock(bi, bj) {
+  let lpa = 0, lpb = 0, lpc = 0, lpd = 0;
   let bx = bi * PITCH, bz = bj * PITCH;
   let ty = BTY[bj * NBLK + bi + 1];
   let dxc = bi + 0.5 - 5.2, dzc = bj + 0.5 - 5.6;
@@ -425,15 +475,21 @@ function genBlock(bi, bj) {
     }
   }
   if (ty == 3) {
-    // the canal's walls
+    // the canal's walls (open where the water runs on under a bridge)
     addBox(bx + 12, bx + 84, 0, 1, bz + 12, bz + 12.7, ST_STONE, 0);
     addBox(bx + 12, bx + 84, 0, 1, bz + 83.3, bz + 84, ST_STONE, 0);
-    addBox(bx + 12, bx + 12.7, 0, 1, bz + 12.7, bz + 83.3, ST_STONE, 0);
-    addBox(bx + 83.3, bx + 84, 0, 1, bz + 12.7, bz + 83.3, ST_STONE, 0);
+    if (bi == 0 || bi == 7) addBox(bx + 12, bx + 12.7, 0, 1, bz + 12.7, bz + 83.3, ST_STONE, 0);
+    else { addBox(bx + 12, bx + 12.7, 0, 1, bz + 12.7, bz + 30, ST_STONE, 0); addBox(bx + 12, bx + 12.7, 0, 1, bz + 66, bz + 83.3, ST_STONE, 0); }
+    if (bi == 9 || bi == 6) addBox(bx + 83.3, bx + 84, 0, 1, bz + 12.7, bz + 83.3, ST_STONE, 0);
+    else { addBox(bx + 83.3, bx + 84, 0, 1, bz + 12.7, bz + 30, ST_STONE, 0); addBox(bx + 83.3, bx + 84, 0, 1, bz + 66, bz + 83.3, ST_STONE, 0); }
   }
-  // lamps along the kerb, trees along the avenues of the middle
-  lamp(bx + 9.6, bz + 9.6); lamp(bx + 86.4, bz + 9.6); lamp(bx + 9.6, bz + 86.4); lamp(bx + 86.4, bz + 86.4);
-  lamp(bx + 48, bz + 9.6); lamp(bx + 48, bz + 86.4); lamp(bx + 9.6, bz + 48); lamp(bx + 86.4, bz + 48);
+  // lamps along the kerb (on a bridge they are the bridge's own), trees along the avenues of the middle
+  lpa = LPX[bi + 1]; lpb = PITCH - LPX[bi + 2]; lpc = LPZ[bj + 1]; lpd = PITCH - LPZ[bj + 2];
+  lamp(bx + lpa, bz + lpc); lamp(bx + lpb, bz + lpc); lamp(bx + 48, bz + lpc);
+  if (ty != 8) {
+    lamp(bx + lpa, bz + lpd); lamp(bx + lpb, bz + lpd); lamp(bx + 48, bz + lpd);
+    if (ty != 3) { lamp(bx + lpa, bz + 48); lamp(bx + lpb, bz + 48); }
+  }
   if (bj >= 4 && bj <= 6 && ty != 3) {
     tree(bx + 28, bz + 10, 0.3 + 0.4 * rnd()); tree(bx + 68, bz + 10, 0.3 + 0.4 * rnd());
     tree(bx + 28, bz + 86, 0.3 + 0.4 * rnd()); tree(bx + 68, bz + 86, 0.3 + 0.4 * rnd());
@@ -444,16 +500,20 @@ function genBlock(bi, bj) {
 // the cars that come towards it on their side of the street. Its seed: the side with the lamps
 // (as surf numbers a box's sides) * 10 + the crossing's place in the lights' round (0 to 3).
 function genSignals() {
-  let i = 1, j = 1, xc = 0, zc = 0, ph = 0;
+  let i = 1, j = 1, xc = 0, zc = 0, ph = 0, a = 0, b = 0;
   while (j < NBLK) {
     i = 1;
     while (i < NBLK) {
       xc = i * PITCH; zc = j * PITCH;
       ph = mod(i * 7 + j * 11, 4);
-      addBox(xc + 9.45, xc + 9.75, 5.2, 5.75, zc + 7.85, zc + 9.45, ST_SIGNAL, 10 + ph);
-      addBox(xc - 9.75, xc - 9.45, 5.2, 5.75, zc - 9.45, zc - 7.85, ST_SIGNAL, 20 + ph);
-      addBox(xc - 9.45, xc - 7.85, 5.2, 5.75, zc + 9.45, zc + 9.75, ST_SIGNAL, 50 + ph);
-      addBox(xc + 7.85, xc + 9.45, 5.2, 5.75, zc - 9.75, zc - 9.45, ST_SIGNAL, 60 + ph);
+      a = LPX[i + 1]; b = LPZ[j + 1];
+      // (none where the road over the canal passes over a street)
+      if (i != 7 || (j != 3 && j != 4)) {
+        addBox(xc + a - 0.15, xc + a + 0.15, 5.2, 5.75, zc + b - 1.75, zc + b - 0.15, ST_SIGNAL, 10 + ph);
+        addBox(xc - a - 0.15, xc - a + 0.15, 5.2, 5.75, zc - b + 0.15, zc - b + 1.75, ST_SIGNAL, 20 + ph);
+        addBox(xc - a + 0.15, xc - a + 1.75, 5.2, 5.75, zc + b - 0.15, zc + b + 0.15, ST_SIGNAL, 50 + ph);
+        addBox(xc + a - 1.75, xc + a - 0.15, 5.2, 5.75, zc - b - 0.15, zc - b + 0.15, ST_SIGNAL, 60 + ph);
+      }
       i++;
     }
     j++;
@@ -465,7 +525,7 @@ function genSeaWall() {
   addBox(0, 0.6, 0, 1.1, 0, WORLD, ST_STONE, 0);
   addBox(WORLD - 0.6, WORLD, 0, 1.1, 0, WORLD, ST_STONE, 0);
   addBox(0.6, WORLD - 0.6, 0, 1.1, 0, 0.6, ST_STONE, 0);
-  addBox(0.6, WORLD - 0.6, 0, 1.1, WORLD - 0.6, WORLD, ST_STONE, 0);
+  // (along the south shore: on either side of the beach, beach.js)
 }
 
 // room for the game's own instances: they come first, so a car's number is its instance's
@@ -486,11 +546,13 @@ function genCity() {
   genSignals();
   genSeaWall();
   genStreet();
+  genRoads();
+  genBeach();
 }
 
 // the box a primitive lies in, seen from above, and its top
 function M_PBOX(p) {
-  if (PT[p] == 1) { x0 = PA[p]; x1 = PB[p]; z0 = PE[p]; z1 = PF[p]; top = PD[p]; }
+  if (PT[p] == 1 || PT[p] >= 4) { x0 = PA[p]; x1 = PB[p]; z0 = PE[p]; z1 = PF[p]; top = PD[p]; }
   else if (PT[p] == 2) { x0 = PA[p] - PD[p]; x1 = PA[p] + PD[p]; z0 = PC[p] - PD[p]; z1 = PC[p] + PD[p]; top = PB[p] + PD[p]; }
   else { x0 = PA[p] - PC[p]; x1 = PA[p] + PC[p]; z0 = PB[p] - PC[p]; z1 = PB[p] + PC[p]; top = PE[p]; }
   cx0 = Math.floor(x0 / CS); cx1 = Math.floor(x1 / CS); cz0 = Math.floor(z0 / CS); cz1 = Math.floor(z1 / CS);

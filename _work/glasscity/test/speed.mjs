@@ -82,3 +82,37 @@ run('the building site', secs);
     run('flying, day', secs);
     w.hold([], [87]);
 }
+// v0.3: through the rifle's glass from the tower's roof, ten times enlarged (only the glass's round gets rays)
+{
+    w.tap(70); w.frames(5);
+    L('WOWN')[3] = 1; L('WAMMO')[3] = 10; w.set('wpn', 4); w.set('scZ', 2);
+    foot(439.2, 96, 500, 183, -17.5);
+    w.hold([81]);
+    run('through the glass', secs);
+    w.hold([], [81]);
+}
+// v0.3: a floor high up in a house (the lift's menu: five floors up), the beach, a boulevard, the road over the canal
+{
+    const UK = L('UK'), UX = L('UX'), UY = L('UY'), UZ = L('UZ');
+    const i = UK.indexOf(15);
+    foot(UX[i], UY[i], UZ[i], 0, -4);
+    w.set('useT', 0); w.frames(2);
+    w.tap(70); w.frames(3);
+    for (let k = 0; k < 5; k++) { w.tap(87); w.frames(2); }
+    w.tap(70); w.frames(30);
+    if (!(w.get('flB') > 0 && w.get('plY') > 8)) throw new Error('not on a floor: ' + w.get('flB') + ' ' + w.get('plY'));
+    w.set('yaw', w.get('yaw') + 150);
+    run('a floor upstairs', secs);
+    foot(452, 0, 888, 60, -6);
+    run('the beach', secs);
+    // (back into the car: on the boulevard, then on the road over the canal)
+    put(446, 196, 0); w.frames(2);
+    foot(446, 0, 194.1, 0, -6); w.set('useT', 0); w.frames(30);
+    board();
+    put(120, 194.2, 0);
+    w.hold([87]);
+    run('a boulevard', secs);
+    w.hold([], [87]);
+    put(669.8, 300, 90); L('VY')[0] = 6.2; w.frames(3);
+    run('over the canal', secs);
+}

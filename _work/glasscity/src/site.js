@@ -10,7 +10,7 @@
 // a place where F does something: where, what, and three numbers (a lift: where it goes)
 let UX = [], UY = [], UZ = [], UK = [], UA = [], UB = [], UC = [];
 let nUse = 0;
-const U_LIFT = 1, U_STORE = 2, U_GUNS = 3, U_RANGE = 4, U_BED = 5, U_WARD = 6, U_VEND = 7;
+const U_LIFT = 1, U_STORE = 2, U_GUNS = 3, U_RANGE = 4, U_BED = 5, U_WARD = 6, U_VEND = 7, U_SNIPE = 14;
 // the shards: where, the ball that shows one, 1 when it has been found
 let GMX = [], GMY = [], GMZ = [], GMP = [], GMG = [];
 let nGem = 0;
@@ -326,6 +326,9 @@ function genShops(bx, bz) {
   addBox(x0 + 65.7, x0 + 66.3, H, H + 1.3, z0 + 34.2, z0 + 34.5, ST_NEON + 6, 3);
   addUse(x0 + 66, H, z0 + 33.3, 8, 0, 0, 0);
   addGem(x0 + 56, H, z0 + 16);
+  // (where the jobs for a rifle are given out: a lit board on the machines' wall)
+  addBox(x0 + 76, x0 + 77.2, H + 0.3, H + 1.8, z0 + 33.75, z0 + 34, ST_NEON + 2, 3);
+  addUse(x0 + 76.6, H, z0 + 32.7, U_SNIPE, 0, 0, 0);
   // ---- home: behind the corner shop, its door to the yard ----
   room(x0 + 14, x0 + 28, z0 + 46, z0 + 58, 3, ST_WALL, ST_PLANK, 2);
   front(x0 + 14, x0 + 28, z0 + 46, 3, x0 + 24, 1.3, 0, ST_WALL);
@@ -444,11 +447,14 @@ function genStreet() {
           else if (r < 0.385) kind = 5;
           else if (r < 0.42) kind = 6;
           if (stop == s && k == 2) kind = 7;
+          // (nothing on the bridges over the canal, nor where the beach is)
+          if (bj == 3 && s >= 2) kind = 0;
+          if (bj == 9 && s >= 1 && bi >= 2 && bi <= 7) kind = 0;
           if (kind > 0) {
-            if (s == 0) furn(kind, bx + t, bz + 9.2, 0, 1);
-            else if (s == 1) furn(kind, bx + t, bz + 86.8, 0, -1);
-            else if (s == 2) furn(kind, bx + 9.2, bz + t, 1, 1);
-            else furn(kind, bx + 86.8, bz + t, 1, -1);
+            if (s == 0) furn(kind, bx + t, bz + HWZ[bj + 1] + 1.2, 0, 1);
+            else if (s == 1) furn(kind, bx + t, bz + PITCH - HWZ[bj + 2] - 1.2, 0, -1);
+            else if (s == 2) furn(kind, bx + HWX[bi + 1] + 1.2, bz + t, 1, 1);
+            else furn(kind, bx + PITCH - HWX[bi + 2] - 1.2, bz + t, 1, -1);
           }
           k++;
         }

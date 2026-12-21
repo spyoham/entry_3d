@@ -6,10 +6,20 @@
 // ============================================================
 // the gun in hand (0 none, 1 pistol, 2 machine pistol, 3 shotgun); 1 for each he owns; the rounds left
 let wpn = 0, aimOn = 0, aimT = 0, fireT = 0, armor = 0;
-let WOWN = [0, 0, 0], WAMMO = [0, 0, 0];
-let WNM = ['권총', '기관단총', '산탄총'];
+let WOWN = [0, 0, 0, 0], WAMMO = [0, 0, 0, 0];
+let WNM = ['권총', '기관단총', '산탄총', '저격총'];
 // seconds between shots, what one does to a car, how many pellets, how far they scatter, the price, rounds in a box
-let WRATE = [0.3, 0.085, 0.9], WDMG = [30, 16, 13], WPEL = [1, 1, 7], WSPR = [0.003, 0.02, 0.05], WCOST = [300, 900, 700], WBOX = [24, 60, 14];
+let WRATE = [0.3, 0.085, 0.9, 1.5], WDMG = [30, 16, 13, 190], WPEL = [1, 1, 7, 1], WSPR = [0.003, 0.02, 0.05, 0], WCOST = [300, 900, 700, 2400], WBOX = [24, 60, 14, 10];
+// ---- the rifle with the glass (4): its bullets take their time and fall on the way ----
+// scOn: he looks through the glass; scZ: which enlargement (ZMK); swY swP: how far the hairs have
+// wandered (degrees); brT: breath left to hold; snLend 1: the rifle is lent for a job; inRun: Shift
+let scOn = 0, scZ = 1, swY = 0, swP = 0, brT = 4, brOn = 0, snLend = 0, inRun = 0, stSnipe = 0;
+let ZMK = [4, 10];
+const BULV = 820, BULG = 9.8;
+// bullets on their way: where, how fast, how many seconds yet (0: none)
+let BLX = [0, 0, 0], BLY = [0, 0, 0], BLZ = [0, 0, 0], BVX = [0, 0, 0], BVY = [0, 0, 0], BVZ = [0, 0, 0], BLT = [0, 0, 0];
+// where a bullet fired now would come down (the mark in the glass) and how far that is; where the last one struck
+let ipX = 0, ipY = 0, ipZ = 0, ipOk = 0, ipD = 100, hfX = 0, hfY = 0, hfZ = 0, hfT = 0;
 // the last shots' lines (from the muzzle to where each ended): how many, for how many pictures yet; 1: fired at the player
 let SHX = [0, 0, 0, 0, 0, 0, 0, 0], SHY = [0, 0, 0, 0, 0, 0, 0, 0], SHZ = [0, 0, 0, 0, 0, 0, 0, 0];
 let shN = 0, shPic = 0, mzX = 0, mzY = 0, mzZ = 0, shFoe = 0;
@@ -39,6 +49,13 @@ function M_PELLET() {
   if (dy < -0.000001) { tG = (0 - eyeY) / dy; if (tG > 160) tG = 160; }
   MBI[I_PLAYER] = rayN + 1;
   t = trace(eyeX, eyeY, eyeZ, dx, dy, dz, tG);
+  shotHit(dmg);
+  if (shN < 8) { shN++; SHX[shN] = eyeX + dx * t; SHY[shN] = eyeY + dy * t; SHZ[shN] = eyeZ + dz * t; }
+}
+
+// what a shot that has met hitP does there (dmg: what it does to a car)
+function shotHit(admg) {
+  let dmg = admg * 1, i = 0, pk = 0;
   if (hitP < 0) {
     i = 0 - hitP;
     if (i <= NCAR) {
@@ -56,11 +73,87 @@ function M_PELLET() {
         QST[pk] = 4; QT[pk] = 25; IMS[i] = MESH_MAN_D;
         evShotPed = 1;
       }
-    }
+    } else if (i > I_XT0 + 8) droneHit(i - I_XT0 - 8);
   } else if (hitP > 0) {
     if (PM[hitP] == ST_TARGET) { PM[hitP] = ST_TDOWN; evShotTg++; }
   }
-  if (shN < 8) { shN++; SHX[shN] = eyeX + dx * t; SHY[shN] = eyeY + dy * t; SHZ[shN] = eyeZ + dz * t; }
+}
+
+// the rifle is fired: a bullet leaves the eye along the hairs (from the hip: somewhere near them)
+function bulFire() {
+  let b = 1, k = 0, dx = fX, dy = fY, dz = fZ, u = 0, v = 0, t = 0;
+  if (scOn == 0) {
+    u = (rnd() + rnd() - 1) * 0.02; v = (rnd() + rnd() - 1) * 0.02;
+    dx = fX + rX * u + uX * v; dy = fY + uY * v; dz = fZ + rZ * u + uZ * v;
+    t = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+    dx = dx * t; dy = dy * t; dz = dz * t;
+  }
+  while (b <= 3) { if (BLT[b] <= 0 && k == 0) k = b; b++; }
+  if (k == 0) k = 1;
+  BLX[k] = eyeX; BLY[k] = eyeY; BLZ[k] = eyeZ; BVX[k] = dx * BULV; BVY[k] = dy * BULV; BVZ[k] = dz * BULV; BLT[k] = 2.4;
+  stSnipe++;
+}
+
+// the bullets on their way, one step: each flies on, falls a little, and strikes what it meets
+// (a pane of glass does not stop it)
+function bulStep(adt) {
+  let dt = adt * 1, b = 1, x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0, sp = 0, len = 0, t = 0, tG = 0, dx = 0, dy = 0, dz = 0, n = 0, go = 0, pane = 0, ped0 = evShotPed;
+  while (b <= 3) {
+    if (BLT[b] > 0) {
+      BLT[b] -= dt;
+      x = BLX[b]; y = BLY[b]; z = BLZ[b];
+      vx = BVX[b]; vy = BVY[b] - BULG * dt; vz = BVZ[b];
+      sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      dx = vx / sp; dy = vy / sp; dz = vz / sp;
+      len = sp * dt; go = 1; n = 0;
+      while (go == 1) {
+        tG = len;
+        if (dy < -0.000001) { t = (0 - y) / dy; if (t < tG) tG = t; }
+        MBI[I_PLAYER] = rayN + 1;
+        t = trace(x, y, z, dx, dy, dz, tG);
+        go = 0; pane = 0;
+        if (hitP > 0) { if (PM[hitP] == ST_PANE && n < 4) pane = 1; }
+        if (pane == 1) {
+          x += dx * (t + 0.08); y += dy * (t + 0.08); z += dz * (t + 0.08); len -= t + 0.08; n++;
+          if (len > 0) go = 1;
+        } else if (hitP != 0 || tG < len) {
+          x += dx * t; y += dy * t; z += dz * t;
+          shotHit(WDMG[4]);
+          BLT[b] = 0;
+          hfX = x; hfY = y; hfZ = z; hfT = 0.3;
+          pedsScare(x, z, 12);
+        } else { x += dx * len; y += dy * len; z += dz * len; }
+      }
+      BLX[b] = x; BLY[b] = y; BLZ[b] = z; BVX[b] = vx; BVY[b] = vy; BVZ[b] = vz;
+      if (x < -300 || x > WORLD + 300 || z < -300 || z > WORLD + 300) BLT[b] = 0;
+    }
+    b++;
+  }
+  if (evShotPed == 1 && ped0 == 0) crime(3);
+  if (hfT > 0) hfT -= dt;
+}
+
+// through the glass: where would a bullet fired now come down? (twice round: the fall depends on
+// how far it is, and how far it is on where it falls)
+function scAim() {
+  let d = ipD, k = 0, dx = 0, dy = 0, dz = 0, l = 0, t = 0, tG = 0;
+  if (d > 900) d = 900;
+  if (d < 5) d = 5;
+  while (k < 2) {
+    dx = fX * d; dy = fY * d - BULG * d * d / (2 * BULV * BULV); dz = fZ * d;
+    l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    dx = dx / l; dy = dy / l; dz = dz / l;
+    tG = 1500;
+    if (dy < -0.000001) { tG = (0 - eyeY) / dy; if (tG > 1500) tG = 1500; }
+    MBI[I_PLAYER] = rayN + 1;
+    t = trace(eyeX, eyeY, eyeZ, dx, dy, dz, tG);
+    d = t;
+    if (d > 900) d = 900;
+    k++;
+  }
+  ipOk = 1;
+  if (t >= 1500) ipOk = 0;
+  ipD = d; ipX = eyeX + dx * t; ipY = eyeY + dy * t; ipZ = eyeZ + dz * t;
 }
 
 // The gun, one step: fire 1 while the trigger is held, aim 1 while he aims.
@@ -71,15 +164,18 @@ function gunStep(afire, aaim, adt) {
   if (aimT > 0) aimT -= dt;
   // (at the range it is the range's pistol)
   if (rgOn == 1) w = 1;
-  aimOn = 0;
+  aimOn = 0; scOn = 0;
   if (w > 0 && plCar == 0 && plSw == 0 && plChute == 0) {
     if (aim == 1 || aimT > 0) aimOn = 1;
+    if (w == 4 && aim == 1) scOn = 1;
     if (fire == 1 && fireT <= 0) {
       if (WAMMO[w] > 0 || rgOn == 1) {
         fireT = WRATE[w]; aimT = 0.7; aimOn = 1;
         if (rgOn == 0) WAMMO[w]--;
         stShots++;
         n = WPEL[w]; sp = WSPR[w]; dmg = WDMG[w];
+        // (the rifle: a bullet that flies)
+        if (w == 4) { n = 0; bulFire(); if (scOn == 1) pitch += 0.45; }
         if (aim == 0) sp = sp * 1.6 + 0.006;
         shN = 0; shPic = 2; shFoe = 0;
         mzX = plX + cosd(yaw) * 0.85; mzY = plY + 1.42; mzZ = plZ + sind(yaw) * 0.85;
@@ -103,6 +199,19 @@ function gunStep(afire, aaim, adt) {
         if (evShotPed == 1) crime(3);
       } else if (fireT <= -0.4) { say(str(WNM[w], ': 탄약이 없습니다'), 1.2); fireT = 0.6; }
     }
+  }
+  // through the glass the hairs wander with his breath; Shift holds it for a few seconds
+  if (scOn == 1) {
+    u = 0.15;
+    if (plVX * plVX + plVZ * plVZ > 0.3) u = 0.55;
+    brOn = 0;
+    if (inRun == 1 && brT > 0) { brT -= dt; u = u * 0.12; brOn = 1; }
+    else if (inRun == 0 && brT < 4) brT += dt * 0.7;
+    swY = u * (sind(gT * 53) + 0.6 * sind(gT * 131 + 40));
+    swP = u * (0.8 * sind(gT * 67 + 20) + 0.5 * sind(gT * 149));
+  } else {
+    swY = 0; swP = 0; brOn = 0;
+    if (brT < 4) brT += dt * 0.7;
   }
   // bare hands: a blow at whoever stands right before him (he gets up again in a while)
   if (w == 0 && fire == 1 && fireT <= 0 && plCar == 0 && plSw == 0 && plChute == 0 && plGnd == 1) {
@@ -162,16 +271,23 @@ function polFire(adt) {
 
 // a number key: at the gun shop's counter it buys, anywhere else it takes that gun in hand
 function wpnKey(an) {
-  let n = an * 1, w = n - 1, cost = 0;
+  let n = an * 1, w = n - 1, cost = 0, b = 0;
   if (useI > 0 && UK[useI] == U_GUNS) {
-    if (n >= 1 && n <= 3) {
-      cost = WCOST[n];
-      if (WOWN[n] == 1) cost = Math.round(WCOST[n] * 0.2);
+    // (at the counter: 1 2 3 the guns, 4 the vest, 5 the rifle)
+    if (n >= 1 && n <= 3) b = n;
+    if (n == 5) b = 4;
+    if (b > 0) {
+      cost = WCOST[b];
+      if (WOWN[b] == 1) cost = Math.round(WCOST[b] * 0.2);
       if (money < cost) say(str('돈이 모자랍니다 (₩', cost, ')'), 2);
       else {
-        money -= cost; WAMMO[n] += WBOX[n];
-        if (WOWN[n] == 1) say(str(WNM[n], ' 탄약 ', WBOX[n], '발  −₩', cost), 2);
-        else { WOWN[n] = 1; wpn = n; say2(str(WNM[n], '을 샀습니다  −₩', cost), '왼쪽 버튼(또는 E) 쏘기 · 오른쪽 버튼(또는 Q) 조준 · 1~4 무기 바꾸기', 4); }
+        money -= cost; WAMMO[b] += WBOX[b];
+        if (WOWN[b] == 1) say(str(WNM[b], ' 탄약 ', WBOX[b], '발  −₩', cost), 2);
+        else {
+          WOWN[b] = 1; wpn = b;
+          if (b == 4) say2(str(WNM[b], '을 샀습니다  −₩', cost), '오른쪽 버튼(Q)을 누르고 있으면 조준경 · C 배율 · Shift 숨 참기 · 초록 표시가 탄착점', 6);
+          else say2(str(WNM[b], '을 샀습니다  −₩', cost), '왼쪽 버튼(또는 E) 쏘기 · 오른쪽 버튼(또는 Q) 조준 · 1~5 무기 바꾸기', 4);
+        }
       }
     } else if (n == 4) {
       if (armor >= 100) say('방탄복은 이미 새것입니다', 2);
@@ -180,7 +296,7 @@ function wpnKey(an) {
     }
   } else if (plCar == 0) {
     if (w == 0) { wpn = 0; say('맨손', 1); }
-    else if (w >= 1 && w <= 3) {
+    else if (w >= 1 && w <= 4) {
       if (WOWN[w] == 1) { wpn = w; say(str(WNM[w], '  ·  ', WAMMO[w], '발'), 1.2); }
       else say(str(WNM[w], ': 아직 없습니다 (총포사에서 삽니다)'), 1.8);
     }
@@ -212,6 +328,44 @@ function M_LINE(X0, Y0, X1, Y1, COL) {
   }
 }
 
+// the rifle's glass over the picture: all dark outside its round, the hairs, and a green mark
+// where a bullet fired now would come down
+function scopeDraw() {
+  let w = mvW, h = mvH, pp = 2 * tanH / mvW, cx = Math.floor(mvW / 2), cy = Math.floor(mvH / 2), mmLim = mvH;
+  let R = Math.floor(mvH * 0.47), y = 0, x = 0, hw = 0, o = 0, dy = 0, g = 0, a = 0, n = 0, j = 0, lx = 0, ly = 0;
+  let qx = 0, qy = 0, qz = 0, zc = 0, ok = 0, sx = 0, sy = 0, col = 0x0c0c0c;
+  while (y < h) {
+    dy = y - cy; hw = 0;
+    if (dy * dy < R * R) hw = Math.floor(Math.sqrt(R * R - dy * dy));
+    o = y * w + 1;
+    x = 0;
+    while (x < cx - hw) { $SCREEN[o + x] = 0; x++; }
+    x = cx + hw;
+    while (x < w) { $SCREEN[o + x] = 0; x++; }
+    y++;
+  }
+  // the hairs: thick outside, thin towards the middle, open at the very middle
+  g = Math.floor(R * 0.04) + 1; a = Math.floor(R * 0.45);
+  M_LINE(cx - R, cy, cx - g, cy, col);
+  M_LINE(cx + g, cy, cx + R, cy, col);
+  M_LINE(cx, cy - R, cx, cy - g, col);
+  M_LINE(cx, cy + g, cx, cy + R, col);
+  M_LINE(cx - R, cy - 1, cx - a, cy - 1, col);
+  M_LINE(cx - R, cy + 1, cx - a, cy + 1, col);
+  M_LINE(cx + a, cy - 1, cx + R, cy - 1, col);
+  M_LINE(cx + a, cy + 1, cx + R, cy + 1, col);
+  M_LINE(cx - 1, cy + a, cx - 1, cy + R, col);
+  M_LINE(cx + 1, cy + a, cx + 1, cy + R, col);
+  if (ipOk == 1) {
+    M_PROJ(ipX, ipY, ipZ);
+    if (ok == 1) {
+      M_LINE(sx - g - 2, sy, sx - 2, sy, 0x40ff70);
+      M_LINE(sx + 2, sy, sx + g + 2, sy, 0x40ff70);
+      M_LINE(sx, sy + 2, sx, sy + g + 2, 0x40ff70);
+    }
+  }
+}
+
 // the cross hairs and the shots, over a picture that has just been made
 function gunDraw() {
   let w = mvW, h = mvH, pp = 2 * tanH / mvW, cx = Math.floor(mvW / 2), cy = Math.floor(mvH / 2), g = 2, a = 2, mmLim = mvH;
@@ -219,7 +373,8 @@ function gunDraw() {
   if (h > 150) { g = 3; a = 4; }
   if (h > 300) { g = 5; a = 7; }
   if (h > 500) { g = 8; a = 11; }
-  if ((wpn > 0 || rgOn == 1) && plCar == 0) {
+  if (scOn == 1) scopeDraw();
+  else if ((wpn > 0 || rgOn == 1) && plCar == 0) {
     col = 0xffffff;
     if (aimOn == 1) col = 0x7dff8a;
     M_LINE(cx - g - a, cy, cx - g, cy, col);
@@ -227,10 +382,19 @@ function gunDraw() {
     M_LINE(cx, cy - g - a, cx, cy - g, col);
     M_LINE(cx, cy + g, cx, cy + g + a, col);
   }
+  // where a bullet has just struck
+  if (hfT > 0) {
+    M_PROJ(hfX, hfY, hfZ);
+    if (ok == 1) {
+      M_LINE(sx - g, sy, sx + g, sy, 0xffffff);
+      M_LINE(sx, sy - g, sx, sy + g, 0xffffff);
+      M_LINE(sx - 1, sy - 1, sx + 1, sy + 1, 0xffe070);
+    }
+  }
   if (shPic > 0) {
     shPic--;
     M_PROJ(mzX, mzY, mzZ);
-    if (ok == 1) {
+    if (ok == 1 && scOn == 0) {
       x0 = sx; y0 = sy;
       col = 0xfff2b0;
       if (shFoe == 1) col = 0xffb070;

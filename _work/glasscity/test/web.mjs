@@ -260,6 +260,104 @@ try {
     check(v.cafT > 80 && v.money === 475, `a coffee (works for ${Math.round(v.cafT)} s, money ${v.money})`);
     await shot('cafe');
 
+    // ---- v0.3: a floor by the lift's menu, the rifle's glass, the beach and its sea, the road over the canal
+    const lobby = await page.evaluate(() => {
+        const vm = window.player.vm, L = (n) => vm.lists[vm.model.lists.findIndex((v) => v.name === n)];
+        const UK = L('UK'), UX = L('UX'), UY = L('UY'), UZ = L('UZ'), UB = L('UB');
+        for (let i = 0; i < UK.length; i++) if (UK[i] === 15 && UB[i] === 1) return { x: UX[i], y: UY[i], z: UZ[i] };
+        return null;
+    });
+    await setVars({ plX: lobby.x, plY: lobby.y, plZ: lobby.z, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, useT: 0, pitch: -6 });
+    await until(`${state('useI')} > 0`, 5000);
+    await page.keyboard.press('f');
+    await until(`${state('lfOn')} === 1`, 5000);
+    await page.waitForTimeout(400);
+    v = await vars([...NAMES, 'lfSel', 'lfOn']);
+    check(String(v.tB1).includes('승강기') && String(v.tB1).includes('층'), `the lift's menu: "${String(v.tB1).trim()}"`);
+    for (let i = 0; i < 3; i++) { await page.keyboard.press('w'); await page.waitForTimeout(200); }
+    await page.keyboard.press('f');
+    await until(`${state('flB')} > 0 && ${state('lfOn')} === 0`, 5000);
+    await page.waitForTimeout(800);
+    v = await vars([...NAMES, 'flN', 'flKind', 'dynN']);
+    check(v.plY > 8 && v.flN >= 3 && v.dynN > 10, `F: on floor ${v.flN} (${v.plY.toFixed(1)} m up, ${v.dynN} things put there; pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame)`);
+    await shot('floor');
+    // (the rifle from the tower's roof: the right button looks through its glass, C changes its power)
+    await page.evaluate(() => {
+        const vm = window.player.vm, L = (n) => vm.lists[vm.model.lists.findIndex((v) => v.name === n)];
+        L('WOWN')[3] = 1; L('WAMMO')[3] = 10;
+    });
+    await setVars({ plX: 439.2, plY: 96, plZ: 500, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, yaw: 183, pitch: -17.5 });
+    await page.keyboard.press('5');
+    await until(`${state('wpn')} === 4`, 5000);
+    await page.keyboard.down('q');
+    await until(`${state('scOn')} === 1`, 5000);
+    await page.waitForTimeout(1200);
+    v = await vars([...NAMES, 'scOn', 'scZ', 'tanH']);
+    const tan1 = v.tanH;
+    await shot('scope');
+    await page.keyboard.press('c');
+    await page.waitForTimeout(1200);
+    v = await vars([...NAMES, 'scOn', 'scZ', 'tanH']);
+    check(v.scOn === 1 && tan1 < 0.3 && v.tanH < tan1 * 0.6, `through the rifle's glass: the picture's half width ${tan1.toFixed(3)}, after C ${v.tanH.toFixed(3)} (pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame)`);
+    const shots0 = v.stShots;
+    await page.keyboard.down('e');
+    await page.waitForTimeout(400);
+    await page.keyboard.up('e');
+    await page.waitForTimeout(400);
+    v = await vars(NAMES);
+    check(v.stShots === shots0 + 1, `a shot with the rifle (${v.stShots - shots0})`);
+    await page.keyboard.up('q');
+    await page.keyboard.press('1');
+    // (the beach: sand, then wading deeper)
+    await setVars({ plX: 452, plY: 0, plZ: 888, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, yaw: 60, pitch: -6 });
+    await page.waitForTimeout(1500);
+    v = await vars(NAMES);
+    console.log(`     the beach: pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame`);
+    await shot('beach');
+    await setVars({ plX: 440, plY: 0, plZ: 934, plVX: 0, plVZ: 0, yaw: 90, pitch: -6 });
+    await page.waitForTimeout(300);
+    await page.keyboard.down('w');
+    await page.waitForTimeout(4000);
+    await page.keyboard.up('w');
+    v = await vars([...NAMES, 'plSw']);
+    check(v.plY < -0.25 && v.plY > -1.2 && v.plSw === 0, `walking into the sea: ${(-v.plY).toFixed(2)} m deep at z ${v.plZ.toFixed(1)}`);
+    await shot('sea');
+    await page.keyboard.down('w'); await page.keyboard.down('Shift');
+    await until(`${state('plSw')} === 1`, 15000);
+    await page.keyboard.up('w'); await page.keyboard.up('Shift');
+    v = await vars([...NAMES, 'plSw']);
+    check(v.plSw === 1 && Math.abs(v.plY + 1.25) < 0.01, `then swimming (z ${v.plZ.toFixed(1)})`);
+    // (into the car, up the road over the canal)
+    await setVars({ plX: 404, plY: 0, plZ: 490.5, plVX: 0, plVZ: 0, plSw: 0 });
+    await page.waitForTimeout(500);
+    const c1x = await listItem('IX', 0), c1z = await listItem('IZ', 0), c1cs = await listItem('ICS', 0), c1sn = await listItem('ISN', 0);
+    await setVars({ plX: c1x + c1sn * 1.9, plZ: c1z - c1cs * 1.9, useT: 0 });
+    await page.waitForTimeout(700);
+    await page.keyboard.press('f');
+    await until(`${state('plCar')} === 1`, 5000);
+    await page.evaluate(() => {
+        const vm = window.player.vm, L = (n) => vm.lists[vm.model.lists.findIndex((v) => v.name === n)];
+        L('IX')[0] = 669.8; L('IZ')[0] = 200; L('VYAW')[0] = 90; L('ICS')[0] = 0; L('ISN')[0] = 1; L('VVX')[0] = 0; L('VVZ')[0] = 0; L('VSP')[0] = 0; L('VY')[0] = 0;
+    });
+    await setVars({ yaw: 90 });
+    await page.keyboard.down('w');
+    let topY = 0;
+    for (let i = 0; i < 40; i++) { await page.waitForTimeout(150); topY = Math.max(topY, await listItem('VY', 0)); if (topY > 6.1) break; }
+    await page.waitForTimeout(600);
+    await page.keyboard.up('w');
+    await shot('over');
+    v = await vars(NAMES);
+    check(Math.abs(topY - 6.2) < 0.01, `the car climbs the road over the canal: ${topY.toFixed(2)} m up (pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame)`);
+    await page.keyboard.down(' ');
+    await until(`Math.abs(${state('tgSp')}) < 3`, 8000);
+    await page.keyboard.up(' ');
+    await page.keyboard.press('f');
+    await until(`${state('plCar')} === 0`, 5000);
+    v = await vars(NAMES);
+    check(v.plY > 6, `out of the car up there: ${v.plY.toFixed(1)} m`);
+    await setVars({ plX: 404, plY: 0, plZ: 490.5, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, yaw: 0, pitch: -8 });
+    await page.waitForTimeout(800);
+
     // ---- finer pictures: L twice (a picture in four frames), K back
     const w0 = v.$SCREEN_W;
     await page.keyboard.press('l');

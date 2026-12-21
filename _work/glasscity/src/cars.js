@@ -43,6 +43,9 @@ let VBT = [];
 let VDR = [], VNI = [], VNJ = [], VTN = [], VTV = [], VOB = [], VBLK = [], VKO = [], VSTK = [], VREV = [], VPU = [], VMD = [];
 // the cars near the player (the only ones that can run into each other): NRC[1 .. nNear], VNR 1 for each
 let NRC = [], VNR = [];
+// how far from the street's middle the car drives (its lane), and how far it wants to (on a
+// boulevard: LANE or LANE2); VLB 1: another car is beside it on that side
+let VLN = [], VLW = [], VLB = [];
 let nNear = 0;
 // the player's place and speed, for those who are after him
 let tgX = 0, tgZ = 0, tgVX = 0, tgVZ = 0, tgSp = 0;
@@ -66,6 +69,7 @@ function carsInit() {
     VYAW.push(0); VVX.push(0); VVZ.push(0); VSTE.push(0); VHP.push(100); VKD.push(CK_NONE); VTY.push(T_SALOON); VSP.push(0); VAW.push(0);
     VDR.push(0); VNI.push(1); VNJ.push(1); VTN.push(0); VTV.push(10); VOB.push(99); VBLK.push(0); VKO.push(0); VSTK.push(0); VREV.push(0); VPU.push(0); VMD.push(0);
     NRC.push(0); VNR.push(0); VY.push(0); VVY.push(0); VBT.push(0);
+    VLN.push(LANE); VLW.push(LANE); VLB.push(0);
     c++;
   }
 }
@@ -117,7 +121,7 @@ function carStep(ac, athr, aste, ahb, adt) {
   let ty = VTY[c], yw = VYAW[c], cs = ICS[c], sn = ISN[c];
   let vf = VVX[c] * cs + VVZ[c] * sn, vl = VVZ[c] * cs - VVX[c] * sn;
   let acc = TYA[ty], vmax = TYV[ty], grip = TYG[ty] * gripK, hp = VHP[c];
-  let a = 0, k = 0, lk = 0, lock = 0, st = 0, yr = 0;
+  let a = 0, k = 0, lk = 0, lock = 0, st = 0, yr = 0, ryh = 0, rxl = 0;
   // a knocked-about engine pulls less, a wrecked one not at all
   if (hp <= 0) { if (thr > 0) thr = 0; if (thr < 0 && vf < 0.5) thr = 0; }
   else if (hp < 45) { acc = acc * (0.45 + hp / 82); vmax = vmax * (0.6 + hp / 112); }
@@ -156,6 +160,11 @@ function carStep(ac, athr, aste, ahb, adt) {
   IX[c] += VVX[c] * dt; IZ[c] += VVZ[c] * dt;
   VYAW[c] = yw; ICS[c] = cosd(yw); ISN[c] = sind(yw);
   VSP[c] = vf;
+  // up a bridge and down again (the car the player drives: driveStep)
+  if (c != plCar) {
+    M_ROADY(k, IX[c], IZ[c], VY[c]);
+    VY[c] = k; IY[c] = k;
+  }
 }
 
 // what a knock of `imp` m/s does to car c
@@ -173,11 +182,16 @@ function carHurt(ac, aimp) {
 // of its speed went into the wall is lost.
 function carWorld(ac) {
   let c = ac * 1, ty = VTY[c], n = TYN[ty], r = TYR[ty], o = TYO[ty], cs = ICS[c], sn = ISN[c];
-  let k = 0, off = 0, px = 0, pz = 0, dx = 0, dz = 0, lat = 0, turn = 0, vn = 0, imp = 0;
+  let k = 0, off = 0, px = 0, pz = 0, dx = 0, dz = 0, lat = 0, turn = 0, vn = 0, imp = 0, ry = 0, ryh = 0, rxl = 0;
   while (k < n) {
     off = o * (2 * k / (n - 1) - 1);
     px = IX[c] + cs * off; pz = IZ[c] + sn * off;
-    hitWorld(px, pz, r, 1.5, 0.25);
+    // (as high as the road is under this end of it: a long car's nose is on the bridge before its middle is)
+    M_ROADY(ry, px, pz, VY[c]);
+    if (ry < VY[c]) ry = VY[c];
+    hwSl = 0.6;
+    hitWorld(px, pz, r, ry + 1.5, ry + 0.25);
+    hwSl = 0;
     if (hwHit == 1) {
       dx = hwX - px; dz = hwZ - pz;
       IX[c] += dx; IZ[c] += dz;
@@ -300,13 +314,15 @@ function carPairs() {
 // the turn a car will take at the crossing it heads for
 function aiPlan(ac) {
   let c = ac * 1, d = VDR[c], qi = VNI[c], qj = VNJ[c], turn = 0, r = rnd();
-  let okS = 0, okR = 0, okL = 0, e = 0, a = 0, b = 0, best = 0, cost = 0;
+  let okS = 0, okR = 0, okL = 0, e = 0, a = 0, b = 0, best = 0, cost = 0, cl = 0, w = LANE;
   a = qi + DXV[d + 1]; b = qj + DZV[d + 1];
   if (a >= 1 && a <= 9 && b >= 1 && b <= 9) okS = 1;
   e = mod(d + 1, 4); a = qi + DXV[e + 1]; b = qj + DZV[e + 1];
   if (a >= 1 && a <= 9 && b >= 1 && b <= 9) okR = 1;
   e = mod(d + 3, 4); a = qi + DXV[e + 1]; b = qj + DZV[e + 1];
   if (a >= 1 && a <= 9 && b >= 1 && b <= 9) okL = 1;
+  // (where the road over the canal passes over a street nobody turns: there is no way from one to the other)
+  if (qi == 7 && (qj == 3 || qj == 4)) { okR = 0; okL = 0; }
   if (VPU[c] == 1) {
     // after the player: the way whose next crossing is nearest to him (back only when the others are much worse)
     a = qi - DXV[d + 1]; b = qj - DZV[d + 1];
@@ -333,6 +349,14 @@ function aiPlan(ac) {
   } else if (okR == 1) turn = 1;
   else turn = 3;
   VTN[c] = turn;
+  // its lane: on a boulevard the outer one to turn right from (and for a bus, and for every other
+  // car that goes straight on), the inner one to turn left from
+  if (mod(d, 2) == 0) cl = LCZ[qj + 1]; else cl = LCX[qi + 1];
+  if (cl == 1) {
+    if (turn == 1) w = LANE2;
+    else if (turn == 0) { if (mod(c, 2) == 1 || VTY[c] == T_BUS) w = LANE2; }
+  }
+  VLW[c] = w;
 }
 
 // a car that left its lane (the police, after a chase): the lane nearest to where it is and heads
@@ -357,14 +381,19 @@ function aiSnap(ac) {
 function aiScan(ac) {
   let c = ac * 1, ty = VTY[c], cs = ICS[c], sn = ISN[c], v = VSP[c], x = IX[c], z = IZ[c];
   let hl = TYL[ty], half = TYR[ty] + 0.4, look = 9 + v * v / 6.5, vo = 99, far = 0;
-  let b = 1, dx = 0, dz = 0, ah = 0, sd = 0, c2 = 0, tb = 0, gap = 0, vb = 0, al = 0, k = 0, pu = VPU[c];
+  let b = 1, dx = 0, dz = 0, ah = 0, sd = 0, c2 = 0, tb = 0, gap = 0, vb = 0, al = 0, k = 0, pu = VPU[c], lw = VLW[c] - VLN[c], blk = 0, y = VY[c];
   if (pu == 1) look = 6 + v * v / 14;
   far = look + 8;
   while (b <= NCAR) {
     if (b != c && VKD[b] != CK_NONE) {
       dx = IX[b] - x; dz = IZ[b] - z;
-      if (dx < far && dx > 0 - far && dz < far && dz > 0 - far) {
+      if (dx < far && dx > 0 - far && dz < far && dz > 0 - far && Math.abs(VY[b] - y) < 2.4) {
         ah = dx * cs + dz * sn;
+        // (somebody beside it, on the side of the lane it wants to move to)
+        if (lw != 0 && ah < 8 && ah > -8) {
+          sd = dz * cs - dx * sn;
+          if (sd * lw > 0 && Math.abs(sd) < 5) blk = 1;
+        }
         if (ah > 0.5) {
           sd = dz * cs - dx * sn;
           tb = VTY[b];
@@ -394,7 +423,7 @@ function aiScan(ac) {
     while (b <= I_PLAYER) {
       if (IMS[b] > 0) {
         dx = IX[b] - x; dz = IZ[b] - z;
-        if (dx < look && dx > 0 - look && dz < look && dz > 0 - look) {
+        if (dx < look && dx > 0 - look && dz < look && dz > 0 - look && Math.abs(IY[b] - y) < 2.4) {
           ah = dx * cs + dz * sn;
           if (ah > 0.5 && ah < look) {
             sd = dz * cs - dx * sn;
@@ -410,7 +439,7 @@ function aiScan(ac) {
       b++;
     }
   }
-  VOB[c] = vo;
+  VOB[c] = vo; VLB[c] = blk;
 }
 
 // One step of a car that drives itself (traffic, and the police on patrol or after the player).
@@ -419,6 +448,7 @@ function aiDrive(ac, adt) {
   let ty = VTY[c], pu = VPU[c], d = VDR[c], qi = VNI[c], qj = VNJ[c], v = VSP[c], cs = ICS[c], sn = ISN[c], x = IX[c], z = IZ[c];
   let thr = 0, ste = 0, hb = 0, vt = 0, direct = 0, dist = 0, k = 0, tx = 0, tz = 0, dx = 0, dz = 0;
   let ux = 0, uz = 0, rx = 0, rz = 0, s = 0, turn = 0, sw = 0, la = 0, fwd = 0, lat = 0, lock = 0, lk = 0, sl = 0, sig = 0, sq = 0, slow = 0;
+  let cn = 0, cl = 0, ln2 = LANE, hwc = 8, fly = 0;
   if (VKO[c] > 0) {
     // knocked about: the driver takes a moment
     VKO[c] -= dt;
@@ -449,9 +479,15 @@ function aiDrive(ac, adt) {
       ux = DXV[d + 1]; uz = DZV[d + 1];
       s = (qi * PITCH - x) * ux + (qj * PITCH - z) * uz;
       turn = VTN[c];
-      sw = 0;
-      if (turn == 1) sw = 9.3 + (TYB[ty] - 2.7) * 1.2;
-      if (turn == 3) sw = 1;
+      // the street it is in (cl: its class), the one it comes to (cn; hwc: half its width)
+      if (mod(d, 2) == 0) { cl = LCZ[qj + 1]; cn = LCX[qi + 1]; hwc = HWX[qi + 1]; }
+      else { cl = LCX[qi + 1]; cn = LCZ[qj + 1]; hwc = HWZ[qj + 1]; }
+      if (qi == 7 && (qj == 3 || qj == 4)) fly = 1;
+      sw = 0; ln2 = LANE;
+      // (to the right into a boulevard: into its outer lane)
+      if (turn == 1) { if (cn == 1) ln2 = LANE2; sw = 7.1 + ln2 + (TYB[ty] - 2.7) * 1.2; }
+      // (a long car begins its turn to the left earlier: it cannot turn as tightly)
+      if (turn == 3) sw = 1 + (TYB[ty] - 2.7) * 1.6;
       if (turn == 2) sw = 5;
       if (s < sw) {
         // into the next street
@@ -460,19 +496,33 @@ function aiDrive(ac, adt) {
         qi += ux; qj += uz;
         VDR[c] = d; VNI[c] = qi; VNJ[c] = qj;
         aiPlan(c);
+        if (turn != 0) VLN[c] = ln2;
         turn = VTN[c];
         s = (qi * PITCH - x) * ux + (qj * PITCH - z) * uz;
+        cl = cn; fly = 0;
+        if (mod(d, 2) == 0) hwc = HWX[qi + 1]; else hwc = HWZ[qj + 1];
+        if (qi == 7 && (qj == 3 || qj == 4)) fly = 1;
+      }
+      // from lane to lane, when nobody is beside it (and not while it still swings out of a turn)
+      k = VLW[c] - VLN[c];
+      if (k != 0 && VLB[c] == 0 && s < 80 && s > 24) {
+        if (k > 1.2 * dt) k = 1.2 * dt;
+        if (k < -1.2 * dt) k = -1.2 * dt;
+        VLN[c] += k;
       }
       rx = 0 - uz; rz = ux;
       la = 5 + v * 0.55;
-      tx = qi * PITCH - ux * (s - la) + rx * LANE; tz = qj * PITCH - uz * (s - la) + rz * LANE;
+      tx = qi * PITCH - ux * (s - la) + rx * VLN[c]; tz = qj * PITCH - uz * (s - la) + rz * VLN[c];
+      // (faster on a boulevard, slowly through a lane)
       vt = VTV[c];
+      if (cl == 1) vt = vt * 1.3;
+      if (cl == 2) vt = vt * 0.68;
       slow = 5.5;
       if (pu == 1) { vt = 20 + 2.5 * heat; slow = 9; }
       if (turn != 0 && s < 30) { if (vt > slow) vt = slow; }
-      if (pu == 0) {
+      if (pu == 0 && fly == 0) {
         // the lights: stop with the nose at the line
-        sl = s - 15.5;
+        sl = s - hwc - 7.5;
         if (sl > -0.5 && sl < 45) {
           M_SIG(sig, mod(d, 2), mod(qi * 7 + qj * 11, 4));
           if (sig == 1) { if (sl < v * v / 8) sig = 0; }
@@ -533,6 +583,8 @@ function trafSpawn(ac, ax, az, admin, admax, atype, akind) {
     if (qi >= 1 && qi <= 9 && qj >= 1 && qj <= 9) {
       ux = DXV[d + 1]; uz = DZV[d + 1];
       s = 22 + rnd() * 50;
+      // (the beach has no streets)
+      if (qj == 9 && d == 3 && qi >= 3 && qi <= 7) s = 9000;
       x = qi * PITCH - ux * s - uz * LANE; z = qj * PITCH - uz * s + ux * LANE;
       dx = x - x0; dz = z - z0; dd = Math.sqrt(dx * dx + dz * dz);
       if (dd >= dmin && dd <= dmax) {
@@ -556,6 +608,8 @@ function trafSpawn(ac, ax, az, admin, admax, atype, akind) {
     VTV[c] = 9 + rnd() * 4.5;
     if (ty == T_BUS || ty == T_LORRY) VTV[c] = 8 + rnd() * 2.5;
     VVX[c] = ux * VTV[c] * 0.8; VVZ[c] = uz * VTV[c] * 0.8; VSP[c] = VTV[c] * 0.8;
+    VLN[c] = LANE; VLB[c] = 0;
+    VY[c] = roadY(x, z, 99); IY[c] = VY[c];
     aiPlan(c);
   }
   spOk = ok;

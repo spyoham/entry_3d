@@ -45,6 +45,8 @@ function pedGoal(ak) {
       if (b1 == 0) { ej = bj - 1; eq = b0 + 2; } else { ej = bj + 1; eq = b0; }
     }
     if (ei < 0 || ei > 9 || ej < 0 || ej > 9) ok = 0;
+    // (the beach's blocks have corners only along the coast road)
+    if (ej == 9 && eq >= 2 && ei >= 2 && ei <= 7) ok = 0;
     tries++;
     if (ei * 100 + ej * 10 + eq == prev && tries < 12) ok = 0;
   }
@@ -63,6 +65,7 @@ function pedHome(ak) {
   if (bj > 9) bj = 9;
   if (IX[i] - bi * PITCH > 48) cq = 1;
   if (IZ[i] - bj * PITCH > 48) cq += 2;
+  if (bj == 9 && cq >= 2 && bi >= 2 && bi <= 7) cq -= 2;
   QBI[k] = bi; QBJ[k] = bj; QCQ[k] = cq; QPV[k] = -1; QCR[k] = 0;
   QGX[k] = bi * PITCH + WALK + mod(cq, 2) * (PITCH - 2 * WALK) + QOF[k];
   QGZ[k] = bj * PITCH + WALK + Math.floor(cq / 2) * (PITCH - 2 * WALK) + QOF[k];
@@ -81,6 +84,7 @@ function pedSpawn(ak, admin) {
     tries++;
     bi = Math.floor(tgX / PITCH) + Math.floor(rnd() * 3) - 1; bj = Math.floor(tgZ / PITCH) + Math.floor(rnd() * 3) - 1;
     cq = Math.floor(rnd() * 4);
+    if (bj == 9 && cq >= 2 && bi >= 2 && bi <= 7) cq -= 2;
     if (bi >= 0 && bi <= 9 && bj >= 0 && bj <= 9) {
       x = bi * PITCH + WALK + mod(cq, 2) * (PITCH - 2 * WALK); z = bj * PITCH + WALK + Math.floor(cq / 2) * (PITCH - 2 * WALK);
       dx = x - tgX; dz = z - tgZ; dd = dx * dx + dz * dz;
@@ -116,7 +120,7 @@ function pedEject(ax, az, afx, afz) {
 
 function pedStep(ak, adt) {
   let k = ak * 1, dt = adt * 1, i = NCAR + k, st = QST[k], x = IX[i], z = IZ[i], yw = QYW[k], pose = MESH_MAN_S;
-  let n = 1, b = 0, v = 0, dx = 0, dz = 0, al = 0, sd = 0, hl = 0, hw = 0, sg = 0, d2 = 0, d = 0, sp = 0, t = 0;
+  let n = 1, b = 0, v = 0, dx = 0, dz = 0, al = 0, sd = 0, hl = 0, hw = 0, sg = 0, d2 = 0, d = 0, sp = 0, t = 0, ryh = 0, rxl = 0;
   if (st == 4) {
     QT[k] -= dt;
     pose = MESH_MAN_D;
@@ -193,6 +197,9 @@ function pedStep(ak, adt) {
   }
   QST[k] = st; QYW[k] = yw;
   IX[i] = x; IZ[i] = z; ICS[i] = cosd(yw); ISN[i] = sind(yw); IMS[i] = pose;
+  // (over a bridge's hump)
+  M_ROADY(d2, x, z, 0);
+  IY[i] = d2;
 }
 
 function pedsStep(adt, aframe) {
@@ -218,6 +225,8 @@ function footStep(amx, amz, arun, ajump, adt) {
   // (after a coffee)
   if (run == 1 && cafT > 0) sp = 7.8;
   if (plSw == 1) { sp = 1.7; if (run == 1) sp = 2.7; }
+  // (wading: the deeper, the slower)
+  else if (plY < -0.12 && plGnd == 1) sp = sp * (1 + plY * 0.44);
   if (plChute == 1) sp = 7.5;
   if (aimOn == 1 && plGnd == 1) sp = 2.2;
   if (mx != 0 || mz != 0) {
@@ -233,7 +242,8 @@ function footStep(amx, amz, arun, ajump, adt) {
   // (a swimmer gets out over what is no higher than the canal's wall)
   if (plSw == 1) yb = 0.65;
   hwPond = 0;
-  hitWorld(plX, plZ, 0.35, yb + 1.7, yb + STEP);
+  // (his head is where it is: he swims on under a bridge)
+  hitWorld(plX, plZ, 0.35, plY + 1.7, yb + STEP);
   hwPond = 1;
   plX = hwX; plZ = hwZ;
   floorAt(plX, plZ, yb);
@@ -351,7 +361,19 @@ function driveStep(athr, aste, ahb, arun, adt) {
   let c = plCar, dt = adt * 1, n = Math.floor(dt / 0.034) + 1, h = dt / n, k = 0, ty = VTY[c], imp = 0;
   while (k < n) {
     if (ty == T_HELI) heliStep(c, athr, aste, ahb * 1 - arun * 1, h);
-    else { carStep(c, athr, aste, ahb, h); carWorld(c); }
+    else {
+      carStep(c, athr, aste, ahb, h); carWorld(c);
+      // what is under its wheels: a ramp, a bridge, a pier - or the sea
+      floorAt(IX[c], IZ[c], VY[c]);
+      // (off the beach the water is over its bonnet some way out)
+      if (flW == 1 || flY < -0.75) {
+        if (VHP[c] > 0) { VHP[c] = 0; say('차가 물에 빠졌습니다 — F로 내려서 헤엄치세요', 3); }
+        if (flY < -1.05) flY = -1.05;
+      }
+      if (flY < VY[c] - 0.5) { VY[c] -= 14 * h; if (VY[c] < flY) VY[c] = flY; }
+      else VY[c] = flY;
+      IY[c] = VY[c];
+    }
     k++;
   }
   tgX = IX[c]; tgZ = IZ[c]; tgVX = VVX[c]; tgVZ = VVZ[c]; tgSp = Math.sqrt(tgVX * tgVX + tgVZ * tgVZ);
