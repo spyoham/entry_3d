@@ -1,11 +1,14 @@
 {
   "manifest_version": 3,
   "name": "엔트리 가속기",
-  "version": "1.9.2",
+  "version": "1.10",
   "description": "엔트리 작품 실행 화면을 훨씬 빠른 실행기로 바꿉니다. 엔트리와 똑같이 계산하는 '엔트리 연산'과 더 빠른 'JS 연산' 중에서 고를 수 있습니다.",
   "minimum_chrome_version": "111",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
-  "permissions": ["storage"],
+  "permissions": ["storage", "declarativeNetRequestWithHostAccess"],
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "isolation", "enabled": false, "path": "isolation.json" }]
+  },
   "background": { "service_worker": "background.js", "type": "module" },
   "host_permissions": ["https://playentry.org/*"],
   "action": {
@@ -21,6 +24,8 @@
       "run_at": "document_idle"
     }
   ],
+  "cross_origin_embedder_policy": { "value": "credentialless" },
+  "cross_origin_opener_policy": { "value": "same-origin" },
   "sandbox": {
     "pages": ["player.html"]
   },

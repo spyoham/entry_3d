@@ -11,7 +11,7 @@ import { Player } from './player.js';
 import { linkedSaves } from './savelink.js';
 import { cloudServerInfo, fetchWork, saveSharedVariables, signedInUser, siteResolver, workIdOf } from './site.js';
 
-const settings = { enabled: true, mode: 'entry', turbo: false, tessvm: 'auto' };
+const settings = { enabled: true, mode: 'entry', turbo: false, tessvm: 'auto', threads: true };
 let known = false; // the settings have arrived
 let current = null; // { frame, holder, id, player, source }
 const failed = new Set(); // frame addresses that could not be taken over: left to the site's player
@@ -47,6 +47,7 @@ async function takeOver(frame) {
             mode: settings.mode,
             turbo: settings.turbo,
             tessvm: settings.tessvm,
+            threads: settings.threads,
             // the work's real-time variables live on Entry's server, and its shared ones are stored when it stops
             cloud: { serverInfo: () => cloudServerInfo(id), save: (variables) => saveSharedVariables(id, variables) },
             // what the work keeps for this viewer alone is in the extension's own storage: content.js passes it on
@@ -100,10 +101,12 @@ document.addEventListener('entry-accel:settings', (event) => {
     settings.mode = next.mode === 'js' ? 'js' : 'entry';
     settings.turbo = next.turbo === true;
     settings.tessvm = ['auto', 'on', 'off'].includes(next.tessvm) ? next.tessvm : 'auto';
+    settings.threads = next.threads !== false;
     known = true;
     const player = current?.player;
     if (player && settings.enabled) {
         if (before.tessvm !== settings.tessvm) { player.tessvm = settings.tessvm; player.rebuild().catch(() => {}); }
+        if (before.threads !== settings.threads) player.setThreads(settings.threads).catch(() => {});
         if (player.mode !== settings.mode) player.setMode(settings.mode).catch(() => {});
         if (player.turbo !== settings.turbo) player.setTurbo(settings.turbo);
     }

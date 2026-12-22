@@ -23,6 +23,7 @@ import { asksForTessvm, markRunner } from './extras.js';
 import { makeOps } from './ops.js';
 import { CloudVars } from './cloud.js';
 import { Memory } from './wasm.js';
+import { Threads } from './threads.js';
 import { savedSlots } from './save.js';
 import { resetTable } from './table.js';
 
@@ -339,18 +340,23 @@ export class Vm {
         this.cloud = new CloudVars(this);
         this.O = makeOps(this);
 
-        const load = (wasm) => {
-            const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly, wasm, saves: this.saves !== null });
+        this.threads = null; // several threads for heavy loops, when there is a pool of them and the memory can be shared
+        const load = (wasm, threads = false) => {
+            const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly, wasm, saves: this.saves !== null, threads });
             this.source = compiled.source;
             this.unknown = compiled.unknown;
             this.hats = [];
             this.setModule(compiled.module);
+            this.threads = this.mem && compiled.module.hooks?.size ? new Threads(this, opts.threads) : null;
             // eslint-disable-next-line no-new-func
             new Function('R', compiled.source)(this);
             return compiled;
         };
         let compiled;
-        try { compiled = load(opts.wasm); } catch (err) {
+        try {
+            if (opts.threads && !opts.threads.broken) try { compiled = load(opts.wasm, opts.threads.eager ? 'all' : true); } catch (err) { this.threadsError = err; this.threads = null; }
+            compiled ??= load(opts.wasm);
+        } catch (err) {
             // no WebAssembly for this work (a browser that refuses it, too little memory, ...): all of it as JavaScript
             if (this.module === null) throw err;
             this.wasmError = err;
@@ -584,6 +590,7 @@ export class Vm {
         }
         if (this.rafQueue.length) this.afterFrame();
         cloud.flush();
+        if (this.threads !== null) this.threads.afterTick(performance.now() - this.frameStart);
         if (this.pending) this.settle();
     }
 

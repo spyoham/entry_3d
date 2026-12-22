@@ -12,6 +12,7 @@
  * when a frame ran since the last one, however long drawing takes.
  */
 import { Vm } from './runtime.js';
+import { Pool, goodCount } from './threads.js';
 import { Renderer, STAGE_W, STAGE_H } from './render.js';
 import { Overlay, OVERLAY_CSS } from './ui.js';
 import { TableWindow, TABLE_CSS } from './tablewin.js';
@@ -256,7 +257,7 @@ async function askEntry(path, query) {
 export class Player {
     /**
      * @param root  an element to fill
-     * @param opts  { mode, turbo, tessvm, user: { id, nickname }, onChange(player), vmOptions, saves(project) }
+     * @param opts  { mode, turbo, tessvm, threads, user: { id, nickname }, onChange(player), vmOptions, saves(project) }
      *
      * saves: gives the host (see Saves in save.js) for what a work keeps between runs, or null.
      */
@@ -266,6 +267,8 @@ export class Player {
         this.mode = opts.mode === 'js' ? 'js' : 'entry';
         this.turbo = opts.turbo === true;
         this.tessvm = opts.tessvm ?? 'auto';
+        this.threads = opts.threads !== false; // whether heavy loops may be shared out among threads
+        this.pool = null; // which are these
         this.vm = null;
         this.project = null;
         this.resolve = null;
@@ -448,6 +451,7 @@ export class Player {
         if (this.vm) {
             this.kept = keptValues(this.vm);
             this.vm.cloud.detach();
+            this.vm.threads?.retire();
         }
         this.overlay?.dispose();
         this.extras?.dispose();
@@ -470,7 +474,7 @@ export class Player {
         let vm;
         const began = performance.now();
         try {
-            vm = new Vm(this.project, { mode: this.mode, tessvm: this.tessvm, host: this.host(), saves: this.saves, ...(this.opts.vmOptions ?? {}) });
+            vm = new Vm(this.project, { mode: this.mode, tessvm: this.tessvm, host: this.host(), saves: this.saves, threads: this.workers(), ...(this.opts.vmOptions ?? {}) });
         } catch (err) {
             this.showCover(`작품을 읽지 못했습니다: ${err.message}`, null);
             this.setMessage(`오류: ${err.message}`, true);
@@ -530,6 +534,14 @@ export class Player {
         this.renderer?.fontsChanged();
         this.dirty = true;
         if (!vm.running) for (const item of vm.displayList) if (item.kind === 'entity' && item.type === 'textBox') measureTextBox(item);
+    }
+
+    /** The threads for heavy loops (threads.js): in the JS mode, on a page that may share its memory with them. */
+    workers() {
+        const win = this.root.ownerDocument.defaultView;
+        const cores = win.navigator.hardwareConcurrency || 1;
+        if (!this.threads || this.mode !== 'js' || win.crossOriginIsolated !== true || cores < 2) return null;
+        return this.pool ??= new Pool(goodCount(cores) - 1);
     }
 
     host() {
@@ -638,6 +650,12 @@ export class Player {
     /** Makes the runtime anew with the settings as they are now. */
     async rebuild() {
         if (this.project) await this.build();
+    }
+
+    async setThreads(on) {
+        if (on === this.threads) return;
+        this.threads = on;
+        if (this.mode === 'js') await this.rebuild();
     }
 
     setTurbo(on) {
@@ -847,7 +865,8 @@ export class Player {
             s.ticks = 0;
             s.tickTime = 0;
             s.since = now;
-            this.info.textContent = this.running ? `${s.tps.toFixed(0)} 프레임/초 · ${s.ms < 10 ? s.ms.toFixed(2) : s.ms.toFixed(0)} ms` : '';
+            const threads = this.vm?.threads?.active ?? 1;
+            this.info.textContent = this.running ? `${s.tps.toFixed(0)} 프레임/초 · ${s.ms < 10 ? s.ms.toFixed(2) : s.ms.toFixed(0)} ms${threads > 1 ? ` · 스레드 ${threads}` : ''}` : '';
         }
     }
 
@@ -872,6 +891,7 @@ export class Player {
         this.extras?.dispose();
         this.tableWindow?.hide();
         this.audio.reset();
+        this.pool?.close();
         for (const fn of this.disposers) fn();
         this.disposers = [];
         this.root.textContent = '';

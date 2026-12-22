@@ -30,9 +30,9 @@
 
 const MAGIC = 6755399441055744;
 const MAGIC_BITS = new BigInt64Array(new Float64Array([MAGIC]).buffer)[0];
-const F64 = 0x7c;
-const I64 = 0x7e;
-const I32 = 0x7f;
+export const F64 = 0x7c;
+export const I64 = 0x7e;
+export const I32 = 0x7f;
 /** One round of a bridge counts as so many plain operations when a piece of code is weighed. */
 const BRIDGE_COST = 40;
 /** A piece without a loop is only worth a call from JavaScript when it has this many operations. */
@@ -51,14 +51,14 @@ const MATH = new Set(['log', 'exp', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan']
 /* ---------------------------------------------------------------- reading the JavaScript --- */
 
 /** Something this file does not know (or cannot put into a module): the code stays JavaScript. (No Error: it is thrown thousands of times.) */
-class Unsupported { constructor(message) { this.message = message; } }
-const no = (what) => { throw new Unsupported(what); };
+export class Unsupported { constructor(message) { this.message = message; } }
+export const no = (what) => { throw new Unsupported(what); };
 
 const TOKEN = /(?:\s|\/\*[^]*?\*\/)*(?:(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([A-Za-z_$][\w$]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(===|!==|\*\*|&&|\|\||\+\+|--|\+=|-=|!=|<=|>=|==|=>|[-+*\/%&|<>=!?:;,.(){}[\]])|($))/y;
 const BINARY = { '||': 1, '&&': 2, '|': 3, '&': 4, '===': 5, '!==': 5, '==': 5, '!=': 5, '<': 6, '>': 6, '<=': 6, '>=': 6, '+': 7, '-': 7, '*': 8, '/': 8, '%': 8 };
 
 /** The statements and expressions the compiler writes, as a tree. s and e: where a node stands in the text. */
-class Reader {
+export class Reader {
     constructor(text) {
         this.text = text;
         this.at = 0;
@@ -263,7 +263,7 @@ class Reader {
 }
 
 /** Every node of a tree, the outer ones first. f gives false to leave out what is inside. */
-function visit(node, f) {
+export function visit(node, f) {
     if (node === null || typeof node !== 'object') return;
     if (Array.isArray(node)) { for (let i = 0; i < node.length; i++) visit(node[i], f); return; }
     if (node.k !== undefined && f(node) === false) return;
@@ -285,7 +285,7 @@ function visit(node, f) {
 
 /* ------------------------------------------------------------------- writing the module --- */
 
-const uleb = (n) => { const o = []; do { let b = n & 127; n >>>= 7; if (n) b |= 128; o.push(b); } while (n); return o; };
+export const uleb = (n) => { const o = []; do { let b = n & 127; n >>>= 7; if (n) b |= 128; o.push(b); } while (n); return o; };
 const sleb = (n) => { const o = []; for (;;) { const b = n & 127; n >>= 7; if ((n === 0 && !(b & 64)) || (n === -1 && (b & 64))) { o.push(b); return o; } o.push(b | 128); } };
 const sleb64 = (n) => { const o = []; for (;;) { const b = Number(n & 127n); n >>= 7n; if ((n === 0n && !(b & 64)) || (n === -1n && (b & 64))) { o.push(b); return o; } o.push(b | 128); } };
 const floatBuffer = new Float64Array(1);
@@ -297,10 +297,10 @@ const str = (s) => [...uleb(s.length), ...utf8(s)];
 const ARITH = { '+': 0xa0, '-': 0xa1, '*': 0xa2, '/': 0xa3 };
 const COMPARE = { '===': 0x61, '==': 0x61, '!==': 0x62, '!=': 0x62, '<': 0x63, '>': 0x64, '<=': 0x65, '>=': 0x66 };
 /** Names of variables that live in the function: its own, its parameters, repeat counters, lifted globals, temporaries. */
-const LOCAL = /^(?:v_[\w$]*|[pntG]\d+)$/;
+export const LOCAL = /^(?:v_[\w$]*|[pntG]\d+)$/;
 
 /** One function of the module in the making: a function of the work, or a loop taken out of one. */
-class Piece {
+export class Piece {
     /**
      * @param plan    the Plan
      * @param text    the JavaScript the tree was read from
@@ -491,9 +491,9 @@ class Piece {
             case 'num': this.f64(e.v); return 'f';
             case 'truth': this.i32(e.v ? 1 : 0); return 'b';
             case 'id': {
-                if (/^g\d+$/.test(e.n)) { this.i32(0); this.load(0x2b, 3, this.global(e.n)); return 'f'; }
+                if (/^g\d+$/.test(e.n)) { this.getGlobal(e.n); return 'f'; }
                 const v = this.local(e.n);
-                this.get(v.index);
+                this.getLocal(v);
                 return v.t;
             }
             case 'bin': {
@@ -540,6 +540,7 @@ class Piece {
                 const v = this.target(e.l, e.r);
                 this.ex(e.r);
                 this.tee(v.index);
+                this.wrote(v);
                 return v.t;
             }
             case 'of':
@@ -578,6 +579,17 @@ class Piece {
         if (this.plan.globalKind(i) === '') no('variable ' + name);
         this.globals.add(i);
         return this.plan.globalAt(i);
+    }
+    getLocal(v) { this.get(v.index); }
+    /** (called after a local variable was given a value) */
+    wrote() {}
+    getGlobal(name) { this.i32(0); this.load(0x2b, 3, this.global(name)); }
+    /** value: writes what the variable is given */
+    setGlobal(name, value) {
+        const at = this.global(name);
+        this.i32(0);
+        value();
+        this.load(0x39, 3, at);
     }
     list(i) {
         if (this.plan.listKind(i) === '') no('list ' + i);
@@ -828,13 +840,11 @@ class Piece {
                     const v = n.charCodeAt(0) === 116 ? this.target(e.l, r) : this.local(n);
                     if (e.op === '=') this.value(r, v.t); else this.ex(r);
                     this.set(v.index);
+                    this.wrote(v);
                     return;
                 }
                 if (/^g\d+$/.test(n)) {
-                    const at = this.global(n);
-                    this.i32(0);
-                    if (e.op === '=') this.value(r, 'f'); else this.ex(r);
-                    this.load(0x39, 3, at);
+                    this.setGlobal(n, () => { if (e.op === '=') this.value(r, 'f'); else this.ex(r); });
                     return;
                 }
             }
@@ -981,6 +991,7 @@ class Piece {
                     if (init.k === 'num' && Object.is(init.v, 0) && had === undefined && this.depth === 0) continue; // it is 0 as it is
                     this.value(init, 'f');
                     this.set(v.index);
+                    this.wrote(v);
                 }
                 return;
             case 'expr':
@@ -1000,10 +1011,12 @@ class Piece {
                 this.close();
                 return;
             case 'while': case 'for': {
+                const hook = this.plan.hooks === null ? null : this.hookOf(n);
                 this.loops++;
                 this.depth++;
                 this.open(0x02, 0x40, null, 'break');
                 this.open(0x03, 0x40, null, n.k === 'for' ? 'again' : 'continue');
+                if (hook !== null) this.hook(hook);
                 if (n.c !== null && !(n.c.k === 'truth' && n.c.v)) {
                     this.value(n.c, 'b');
                     this.op(0x45);
@@ -1039,6 +1052,67 @@ class Piece {
             default: no(n.k);
         }
     }
+    /**
+     * Where several threads may take over (threads.js): a heavy loop counts its entries, and its rounds
+     * downwards. When that comes to 0 its local variables are put into memory and `par` is called, which
+     * may have done any number of rounds when it comes back: the loop goes on from there.
+     */
+    hookOf(n) {
+        const { plan } = this;
+        const weight = plan.weigh(n);
+        if (plan.c.threads !== 'all' && !(weight >= (HOOK_WORTH[plan.depthOf(this.unit.key) + this.depth] ?? Infinity))) return null;
+        const names = new Set();
+        const written = new Set();
+        visit(n, (x) => {
+            if (x.k === 'id' && LOCAL.test(x.n) && x.n.charCodeAt(0) !== 116) names.add(x.n);
+            if (x.k === 'set' && x.l.k === 'id') written.add(x.l.n);
+            if (x.k === 'step' && x.a.k === 'id') written.add(x.a.n);
+            return true;
+        });
+        const vars = [...names].filter((name) => this.names.has(name) && !this.alias.has(name)).map((name) => { const v = this.names.get(name); return { name, t: v.t, int: v.int, written: written.has(name) }; });
+        if (vars.length > plan.hookRoom) return null;
+        const key = `${this.unit.key}:${n.s}`;
+        const id = plan.hooks.get(key)?.id ?? plan.hooks.size;
+        const hook = { id, key, weight, at: plan.counters + id * 8, vars, alias: new Set(this.alias), text: this.text, start: n.s, types: this.unit.types };
+        plan.hooks.set(key, hook);
+        this.i32(0);
+        this.i32(0);
+        this.load(0x28, 2, hook.at + 4);
+        this.i32(1);
+        this.op(0x6a);
+        this.load(0x36, 2, hook.at + 4);
+        return hook;
+    }
+    hook({ id, at, vars }) {
+        const left = this.scratch('hook', I32);
+        this.i32(0);
+        this.i32(0);
+        this.load(0x28, 2, at);
+        this.i32(1);
+        this.op(0x6b);
+        this.tee(left);
+        this.load(0x36, 2, at);
+        this.get(left);
+        this.op(0x45);
+        this.openLikely(false, 0x40);
+        vars.forEach(({ name, t }, i) => {
+            this.i32(0);
+            this.get(this.local(name).index);
+            if (t === 'b') this.op(0xb8);
+            this.load(0x39, 3, this.plan.hookState + i * 8);
+        });
+        this.i32(id);
+        this.call({ par: true });
+        this.open(0x04, 0x40);
+        vars.forEach(({ name, t, written }, i) => {
+            if (!written || t === 'b') return;
+            this.i32(0);
+            this.load(0x2b, 3, this.plan.hookState + i * 8);
+            this.set(this.local(name).index);
+        });
+        this.close();
+        this.close();
+    }
     /** Out of a loop that was taken out of its function, to somewhere in the function: its number is what the piece gives back. */
     exit(n) {
         if (!this.unit.loop) no('a way out');
@@ -1073,6 +1147,13 @@ class Piece {
     }
 }
 
+/**
+ * A loop is given a hook when one round of it is about so many parts of the text, those of the
+ * functions it calls included and what is in a loop inside counted eight times; and when it is not
+ * deeper than so many loops inside each other, over all the functions. (The hook costs a nanosecond or
+ * two a round, which a small loop in the middle of everything would feel, and there is nothing to win there.)
+ */
+const HOOK_WORTH = [100, 200, 1500]; // the least weight, by how many loops there are around it
 /** Whether working it out may change variables or lists (or takes a random number, whose turn matters). */
 function calls(node) {
     let found = false;
@@ -1080,7 +1161,7 @@ function calls(node) {
     return found;
 }
 /** The kinds noted in a tree go with the temporaries as they were then: noted anew after a failed attempt. */
-function forget(node) { visit(node, (x) => { x.t = undefined; return true; }); }
+export function forget(node) { visit(node, (x) => { x.t = undefined; return true; }); }
 
 /* --------------------------------------------------------------------------- the plan --- */
 
@@ -1104,6 +1185,7 @@ export class Plan {
         this.nLists = m.lists.length;
         this.barred = new Set(); // lists some JavaScript takes as an array
         this.loopy = new Set(); // functions with loops in them or in what they call
+        this.trees = null; // f12 -> its tree
         this.wholes = null; // what only ever holds whole numbers (see wholeSlots), as 'g3', 'L4', 'f5.p0', 'f5.v_x', 'f5' (what it gives back)
         // where things are in memory (bytes): the globals, a few places for what loops hand back, the tables, a header for every list
         this.mail = this.nGlobals * 8;
@@ -1111,6 +1193,62 @@ export class Plan {
         this.tables = this.mail + this.mailSize * 8;
         this.heads = this.tables + 3 * 361 * 8;
         this.heap = (this.heads + this.nLists * 16 + 63) & ~63;
+        this.hooks = null; // for threads.js: the loops several threads may take over, see Piece.hookOf
+    }
+    /** How many parts one round of a loop has: see HOOK_WORTH. */
+    weigh(node) {
+        let sum = 0;
+        let times = 1;
+        const inside = (x) => {
+            if (x !== node && (x.k === 'while' || x.k === 'for')) { times *= 8; visit(x.c, inside); visit(x.b, inside); if (x.u) visit(x.u, inside); times /= 8; return false; }
+            sum += times;
+            if (x.k === 'call' && x.f.k === 'id' && this.trees.has(x.f.n)) sum += times * this.weightOf(x.f.n);
+            return true;
+        };
+        visit(node, inside);
+        return sum;
+    }
+    weightOf(name) {
+        if (!this.heavy.has(name)) {
+            this.heavy.set(name, 1); // (a function that calls itself)
+            this.heavy.set(name, this.weigh(this.trees.get(name).body));
+        }
+        return this.heavy.get(name);
+    }
+    heavy = new Map();
+    /** How many loops there are around a function, at most, wherever it is called from. (Loops that give up the frame do not count.) */
+    depthOf(name, above = new Set()) {
+        if (this.sites === null) {
+            this.sites = new Map(); // f12 -> [the function that calls it, the loops around that place]
+            const waits = (node) => { let found = false; visit(node, (x) => { if (x.k === 'yield') found = true; return !found; }); return found; };
+            for (const [caller, tree] of [...this.trees, ...this.scriptTrees.map((tree, i) => ['s' + i, tree])]) {
+                let depth = 0;
+                const inside = (x) => {
+                    if ((x.k === 'while' || x.k === 'for') && !waits(x)) { depth++; visit([x.c, x.b, x.u ?? null], inside); depth--; return false; }
+                    if (x.k === 'call' && x.f.k === 'id' && this.trees.has(x.f.n)) { if (!this.sites.has(x.f.n)) this.sites.set(x.f.n, []); this.sites.get(x.f.n).push([caller, depth]); }
+                    return true;
+                };
+                visit(tree.body, inside);
+            }
+            this.depths = new Map();
+        }
+        if (this.depths.has(name)) return this.depths.get(name);
+        if (above.has(name)) return 0;
+        above.add(name);
+        let most = 0;
+        for (const [caller, depth] of this.sites.get(name) ?? []) most = Math.max(most, depth + this.depthOf(caller, above));
+        above.delete(name);
+        this.depths.set(name, most);
+        return most;
+    }
+    sites = null;
+    /** Room for the counters of so many loops, and for the local variables of one of them. */
+    makeHooks(count) {
+        this.hooks = new Map();
+        this.counters = this.heap;
+        this.hookRoom = 400;
+        this.hookState = (this.counters + count * 8 + 63) & ~63;
+        this.heap = this.hookState + this.hookRoom * 8;
     }
     /** Whether code with so many bridges for so many operations of its own is better off in the module. */
     worth(bridged, plain) { return bridged * BRIDGE_COST <= plain || this.c.wasmAll; }
@@ -1238,6 +1376,7 @@ export class Plan {
     make(fns, scripts) {
         const c = this.c;
         const gen = (fn) => c.fy.get(fn.id);
+        if (c.threads) this.makeHooks([...fns.map((f) => f.text), ...scripts].reduce((n, text) => n + (text.match(/\b(?:while|for) \(/g)?.length ?? 0), 0));
         const kindOfParam = (t) => (t === 8 ? 'b' : this.kindOf(t) === '' ? '' : 'f');
         for (const text of [...fns.map((f) => f.text), ...scripts]) {
             // a list that stands somewhere else than in the few forms of the compiler stays an array
@@ -1261,6 +1400,8 @@ export class Plan {
         const trees = new Map(); // f12 -> its tree
         for (const { fn, text } of fns) { const tree = read(text); if (tree) trees.set(fn.name, tree); }
         const scriptTrees = scripts.map(read);
+        this.trees = trees;
+        this.scriptTrees = scriptTrees;
         if (trees.size < fns.length || scriptTrees.includes(null)) return null; // (what is not understood may do anything to the lists)
         {
             this.wholes = this.wholeSlots([...fns.map(({ fn }) => ({ name: fn.name, tree: trees.get(fn.name), fn })), ...scriptTrees.map((tree, i) => ({ name: 's' + i, tree, fn: null }))]);
@@ -1283,7 +1424,7 @@ export class Plan {
             const body = tree.body.b.slice();
             const last = body[body.length - 1];
             const ret = fn.isValue && last?.k === 'return' ? body.pop().a : null;
-            const unit = { params: callee.params.map((t, i) => ['p' + i, t]), body, ret, retType: callee.ret === 'b' ? 'b' : 'f', types: typesOf(fn) };
+            const unit = { key: fn.name, params: callee.params.map((t, i) => ['p' + i, t]), body, ret, retType: callee.ret === 'b' ? 'b' : 'f', types: typesOf(fn) };
             try { pieces.set(fn.name, new Piece(this, text, unit).write()); } catch (err) { if (!(err instanceof Unsupported)) throw err; }
         }
 
@@ -1304,7 +1445,7 @@ export class Plan {
 
         // ---- loops of what stays JavaScript
         const loops = []; // { name, piece, args }
-        const cutLoops = (text, tree, fn) => {
+        const cutLoops = (text, tree, fn, key) => {
             const types = typesOf(fn);
             const cuts = [];
             const search = (list) => { for (const n of list) seek(n); };
@@ -1315,7 +1456,7 @@ export class Plan {
                 visit(n, (x) => { if (x.k === 'while' || x.k === 'for') loop = true; else if (x.k === 'yield') waits = true; return !waits; });
                 if (!loop && !waits) return;
                 const own = n.k === 'while' || n.k === 'for' || (n.k === 'block' && n.b[0]?.k === 'let');
-                if (own && !waits) { const cut = this.loopPiece(text, n, types, good, pieces); if (cut) { cuts.push(cut); return; } }
+                if (own && !waits) { const cut = this.loopPiece(text, n, types, good, key); if (cut) { cuts.push(cut); return; } }
                 switch (n.k) {
                     case 'block': search(n.b); return;
                     case 'label': seek(n.a); return;
@@ -1342,8 +1483,8 @@ export class Plan {
             }
             return out + text.slice(at);
         };
-        const cutFns = fns.map(({ fn, text }) => (chosen.has(fn.name) ? text : cutLoops(text, trees.get(fn.name), fn)));
-        const cutScripts = scripts.map((text, i) => cutLoops(text, scriptTrees[i], null));
+        const cutFns = fns.map(({ fn, text }) => (chosen.has(fn.name) ? text : cutLoops(text, trees.get(fn.name), fn, fn.name)));
+        const cutScripts = scripts.map((text, i) => cutLoops(text, scriptTrees[i], null, 's' + i));
         if (!chosen.size && !loops.length) return null;
 
         // ---- what moves into memory
@@ -1365,12 +1506,13 @@ export class Plan {
         const outScripts = cutScripts.map((text) => rewrite(text));
 
         const bytes = this.module(all, chosen, viaModule);
+        if (this.hooks) this.parts = { chosen, texts: new Map(fns.map(({ fn, text }) => [fn.name, text])), typesOf, globals, lists }; // what threads.js writes its modules from
         return { plan: this, fns: outFns, scripts: outScripts, head: this.head(rewrite, all, viaModule), bytes, globals, lists,
             counts: { functions: chosen.size, loops: loops.length, bridges: this.usedBridges.length } };
     }
 
     /** A loop of a function or script that stays JavaScript, as a piece of its own; null when it is not worth it. */
-    loopPiece(text, node, types, good, pieces) {
+    loopPiece(text, node, types, good, key) {
         const reads = new Set();
         const writes = new Set();
         const inner = new Set();
@@ -1387,7 +1529,7 @@ export class Plan {
         const outs = args.filter((n) => writes.has(n));
         if (outs.length > this.mailSize || outs.some((n) => kinds[args.indexOf(n)] !== 'f')) return null;
         const mail = outs.map((n, i) => [n, this.mail + i * 8]);
-        const unit = { params: args.map((n, i) => [n, kinds[i]]), body: [node], ret: null, retType: null, types, outs: mail, loop: true };
+        const unit = { key, params: args.map((n, i) => [n, kinds[i]]), body: [node], ret: null, retType: null, types, outs: mail, loop: true };
         forget(node);
         let piece;
         try { piece = new Piece(this, text, unit).write(); } catch (err) { if (err instanceof Unsupported) return null; throw err; }
@@ -1479,7 +1621,7 @@ export class Plan {
         lines.push('let E = null;', 'const MEM = R.mem;', 'let F = MEM.F, I = MEM.I;');
         const names = [...viaModule].map((n) => `x${n}`).concat(all.filter((x) => /^w/.test(x.name)).map((x) => x.name));
         lines.push(`const { ${names.map((n) => (n[0] === 'x' ? `${n.slice(1)}: ${n}` : n)).join(', ')} } = R.startModule({`,
-            '  grow: (l) => { MEM.grow(l); },', '  spin: () => { O.spin(); },', '  mod: (a, b) => a % b,', ...bridges, ...jsCalls, '});');
+            '  grow: (l) => { MEM.grow(l); },', '  spin: () => { O.spin(); },', '  mod: (a, b) => a % b,', ...(this.hooks ? ['  par: (loop) => R.threads.enter(loop),'] : []), ...bridges, ...jsCalls, '});');
         const views = [...this.views];
         if (views.length) lines.push(`let ${views.map((l) => `V${l} = MEM.view(${l})`).join(', ')};`);
         lines.push(`MEM.moved = (l) => { switch (l) {${views.map((l) => ` case ${l}: V${l} = MEM.view(${l}); break;`).join('')} } };`);
@@ -1496,93 +1638,30 @@ export class Plan {
 
     /** The bytes of the module. */
     module(all, chosen, viaModule) {
-        const types = [];
-        const typeIndex = new Map();
-        const wasmType = (t) => (t === 'b' ? I32 : F64);
-        const typeOf = (params, results) => {
-            const key = `${params}>${results}`;
-            if (!typeIndex.has(key)) { typeIndex.set(key, types.length); types.push([0x60, ...vec(params.map((x) => [x])), ...vec(results.map((x) => [x]))]); }
-            return typeIndex.get(key);
-        };
         // the helpers' code (they may need Math and `mod`)
         const helpers = [...this.helpers].map((name) => ({ name, ...this.helper(name) }));
-        // imports, in the order they are first asked for
-        const imports = new Map(); // key -> { module, name, type }
-        const usedBridges = [];
-        const usedCalls = [];
+        this.usedBridges = [];
+        this.usedCalls = [];
         const importOf = (what) => {
-            let key;
-            let entry;
-            if (what.math) { key = 'math ' + what.math; entry = () => ({ from: 'math', name: what.math, type: typeOf([F64], [F64]) }); }
-            else if (what.grow) { key = 'grow'; entry = () => ({ from: 'js', name: 'grow', type: typeOf([I32], []) }); }
-            else if (what.spin) { key = 'spin'; entry = () => ({ from: 'js', name: 'spin', type: typeOf([], []) }); }
-            else if (what.mod) { key = 'mod'; entry = () => ({ from: 'js', name: 'mod', type: typeOf([F64, F64], [F64]) }); }
-            else if (what.bridge) {
+            if (what.math) return { key: 'math ' + what.math, from: 'math', name: what.math, params: [F64], results: [F64] };
+            if (what.grow) return { name: 'grow', params: [I32], results: [] };
+            if (what.spin) return { name: 'spin', params: [], results: [] };
+            if (what.mod) return { name: 'mod', params: [F64, F64], results: [F64] };
+            if (what.par) return { name: 'par', params: [I32], results: [I32] };
+            if (what.bridge) {
                 const b = what.bridge;
-                key = b.name;
-                entry = () => { usedBridges.push(b); return { from: 'js', name: b.name, type: typeOf(b.params.map((p) => wasmType(p[1])), b.ret === null ? [] : [wasmType(b.ret)]) }; };
-            } else {
-                const f = this.callees.get(what.fn);
-                key = 'j' + what.fn;
-                entry = () => { usedCalls.push(what.fn); return { from: 'js', name: key, type: typeOf(f.params.map(wasmType), f.ret === '' ? [] : [wasmType(f.ret)]) }; };
+                return { name: b.name, params: b.params.map((p) => wasmType(p[1])), results: b.ret === null ? [] : [wasmType(b.ret)], first: () => this.usedBridges.push(b) };
             }
-            if (!imports.has(key)) imports.set(key, { index: imports.size, ...entry() });
-            return imports.get(key).index;
+            const f = this.callees.get(what.fn);
+            return { name: 'j' + what.fn, params: f.params.map(wasmType), results: f.ret === '' ? [] : [wasmType(f.ret)], first: () => this.usedCalls.push(what.fn) };
         };
-        const inside = new Map();
-        const numbers = [];
-        const note = (relocs) => { for (const [, what] of relocs) if (!(what.fn && (chosen.has(what.fn) || what.fn[0] === '$'))) importOf(what); };
-        for (const { piece } of all) note(piece.relocs);
-        for (const h of helpers) note(h.relocs);
-        let next = imports.size;
-        for (const { name } of all) inside.set(name, next++);
-        for (const h of helpers) inside.set(h.name, next++);
-        const indexOf = (what) => (what.fn && inside.has(what.fn) ? inside.get(what.fn) : importOf(what));
-        const codes = [];
-        const hinted = []; // [function, its hints]
-        const finish = (o, relocs, locals, hints = []) => {
-            for (const [at, what] of relocs) {
-                let n = indexOf(what);
-                for (let k = 0; k < 5; k++) { o[at + k] = (n & 127) | (k < 4 ? 128 : 0); n >>>= 7; }
-            }
-            const groups = [];
-            for (const t of locals) { if (groups.length && groups[groups.length - 1][1] === t) groups[groups.length - 1][0]++; else groups.push([1, t]); }
-            const head = vec(groups.map(([n, t]) => [...uleb(n), t]));
-            if (hints.length) hinted.push([...uleb(imports.size + codes.length), ...vec(hints.map(([at, likely]) => [...uleb(head.length + at), 1, likely]))]);
-            codes.push([uleb(head.length + o.length), head, o]);
-        };
-        for (const { name, piece } of all) {
+        const functions = all.map(({ name, piece }) => {
             const f = this.callees.get(name);
-            const params = piece.unit.params.map((p) => wasmType(p[1]));
-            numbers.push(uleb(typeOf(params, piece.unit.loop ? [I32] : !f || f.ret === '' ? [] : [wasmType(f.ret)])));
-            finish(piece.o, piece.relocs, piece.locals, piece.hints);
-        }
-        for (const h of helpers) { numbers.push(uleb(typeOf(h.params, [F64]))); finish(h.o, h.relocs, h.locals); }
-        this.usedBridges = usedBridges;
-        this.usedCalls = usedCalls;
-
-        const out = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0];
-        const section = (id, body) => { out.push(id, ...uleb(body.length)); for (let i = 0; i < body.length; i++) out.push(body[i]); };
-        section(1, vec(types));
-        section(2, vec([[...str('js'), ...str('memory'), 2, 0, 1], ...[...imports.values()].map((m) => [...str(m.from), ...str(m.name), 0, ...uleb(m.type)])]));
-        section(3, vec(numbers));
-        section(6, vec([[I32, 1, 0x41, 0, 0x0b]]));
-        section(7, vec(all.filter((x) => viaModule.has(x.name) || x.piece.unit.loop).map((x) => [...str(x.name), 0, ...uleb(inside.get(x.name))])));
-        section(0, [...str('metadata.code.branch_hint'), ...vec(hinted)]);
-        const count = uleb(codes.length);
-        let size = count.length;
-        for (const parts of codes) for (const p of parts) size += p.length;
-        out.push(10, ...uleb(size), ...count);
-        // the names of the functions, for the browser's profiler and error messages
-        const names = vec([...inside].map(([name, i]) => [...uleb(i), ...str(name)]));
-        const end = [...str('name'), 1, ...uleb(names.length), ...names];
-        const tail = [0, ...uleb(end.length), ...end];
-        const bytes = new Uint8Array(out.length + size - count.length + tail.length);
-        bytes.set(out);
-        let at = out.length;
-        for (const parts of codes) for (const p of parts) { bytes.set(p, at); at += p.length; }
-        bytes.set(tail, at);
-        return bytes;
+            return { name, params: piece.unit.params.map((p) => wasmType(p[1])), results: piece.unit.loop ? [I32] : !f || f.ret === '' ? [] : [wasmType(f.ret)],
+                o: piece.o, relocs: piece.relocs, locals: piece.locals, hints: piece.hints, out: viaModule.has(name) || piece.unit.loop };
+        });
+        for (const h of helpers) functions.push({ ...h, results: [F64] });
+        return assemble({ functions, importOf, shared: this.hooks !== null, globals: [[I32, 1, 0x41, 0, 0x0b]] });
     }
 
     /** $sin, $cos, $tan (of degrees, with the exact values Entry has for some angles) and $mod. */
@@ -1631,6 +1710,76 @@ export class Plan {
     }
 }
 
+const wasmType = (t) => (t === 'b' ? I32 : F64);
+/** The most memory a module may have, in pages of 64 KB: 2 GB, because addresses are kept as signed integers. */
+const MOST_PAGES = 32768;
+/**
+ * The bytes of a module.
+ * @param functions  [{ name, params, results, o (the code), relocs, locals, hints, out (whether it is exported) }]
+ * @param importOf   (what a reloc names) -> { name, from, key, params, results, first: called when it is first needed }
+ * @param shared     the memory is one that several threads use
+ * @param constants  names of the numbers (i32) that are imported: the first globals
+ * @param globals    the module's own global variables, as their bytes
+ */
+export function assemble({ functions, importOf, shared, constants = [], globals }) {
+    const types = [];
+    const typeIndex = new Map();
+    const typeOf = (params, results) => {
+        const key = `${params}>${results}`;
+        if (!typeIndex.has(key)) { typeIndex.set(key, types.length); types.push([0x60, ...vec(params.map((x) => [x])), ...vec(results.map((x) => [x]))]); }
+        return typeIndex.get(key);
+    };
+    const own = new Set(functions.map((f) => f.name));
+    // imports, in the order they are first asked for
+    const imports = new Map(); // key -> { index, from, name, type }
+    const imported = (what) => {
+        const m = importOf(what);
+        const key = m.key ?? m.name;
+        if (!imports.has(key)) { m.first?.(); imports.set(key, { index: imports.size, from: m.from ?? 'js', name: m.name, type: typeOf(m.params, m.results) }); }
+        return imports.get(key).index;
+    };
+    for (const f of functions) for (const [, what] of f.relocs) if (!(what.fn && own.has(what.fn))) imported(what);
+    const inside = new Map(functions.map((f, i) => [f.name, imports.size + i]));
+    const numbers = [];
+    const codes = [];
+    const hinted = []; // [function, its hints]
+    for (const { params, results, o, relocs, locals, hints = [] } of functions) {
+        numbers.push(uleb(typeOf(params, results)));
+        for (const [at, what] of relocs) {
+            let n = what.fn && own.has(what.fn) ? inside.get(what.fn) : imported(what);
+            for (let k = 0; k < 5; k++) { o[at + k] = (n & 127) | (k < 4 ? 128 : 0); n >>>= 7; }
+        }
+        const groups = [];
+        for (const t of locals) { if (groups.length && groups[groups.length - 1][1] === t) groups[groups.length - 1][0]++; else groups.push([1, t]); }
+        const head = vec(groups.map(([n, t]) => [...uleb(n), t]));
+        if (hints.length) hinted.push([...uleb(imports.size + codes.length), ...vec(hints.map(([at, likely]) => [...uleb(head.length + at), 1, likely]))]);
+        codes.push([uleb(head.length + o.length), head, o]);
+    }
+    const out = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0];
+    const section = (id, body) => { out.push(id, ...uleb(body.length)); for (let i = 0; i < body.length; i++) out.push(body[i]); };
+    section(1, vec(types));
+    section(2, vec([[...str('js'), ...str('memory'), 2, ...(shared ? [3, 1, ...uleb(MOST_PAGES)] : [0, 1])], ...constants.map((name) => [...str('js'), ...str(name), 3, I32, 0]),
+        ...[...imports.values()].map((m) => [...str(m.from), ...str(m.name), 0, ...uleb(m.type)])]));
+    section(3, vec(numbers));
+    section(6, vec(globals));
+    section(7, vec(functions.filter((f) => f.out).map((f) => [...str(f.name), 0, ...uleb(inside.get(f.name))])));
+    section(0, [...str('metadata.code.branch_hint'), ...vec(hinted)]);
+    const count = uleb(codes.length);
+    let size = count.length;
+    for (const parts of codes) for (const p of parts) size += p.length;
+    out.push(10, ...uleb(size), ...count);
+    // the names of the functions, for the browser's profiler and error messages
+    const names = vec([...inside].map(([name, i]) => [...uleb(i), ...str(name)]));
+    const end = [...str('name'), 1, ...uleb(names.length), ...names];
+    const tail = [0, ...uleb(end.length), ...end];
+    const bytes = new Uint8Array(out.length + size - count.length + tail.length);
+    bytes.set(out);
+    let at = out.length;
+    for (const parts of codes) for (const p of parts) { bytes.set(p, at); at += p.length; }
+    bytes.set(tail, at);
+    return bytes;
+}
+
 /* ------------------------------------------------------------------------- the memory --- */
 
 /**
@@ -1646,8 +1795,8 @@ export class Memory {
         this.own = lists;
         this.top = plan.heap;
         this.free = []; // [address, bytes], in the order of their addresses
-        // (2 GB at most: the addresses are kept as signed integers)
-        this.memory = new WebAssembly.Memory({ initial: Math.ceil(this.top / 65536) + Memory.spare, maximum: 32768 });
+        const initial = Math.ceil(this.top / 65536) + Memory.spare;
+        this.memory = new WebAssembly.Memory(plan.hooks ? { initial, maximum: MOST_PAGES, shared: true } : { initial, maximum: MOST_PAGES });
         this.moved = () => {};
         this.grown = () => {};
         this.look();

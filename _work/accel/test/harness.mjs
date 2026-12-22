@@ -2,7 +2,14 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { readEnt, findAsset } from '../src/ent.js';
+import { Worker } from 'node:worker_threads';
 import { Vm } from '../src/runtime.js';
+import { Pool } from '../src/threads.js';
+
+/** The threads of src/threads.js, as threads of Node: `new Vm(project, { threads: pool(7) })`. */
+export function pool(count) {
+    return new Pool(count, (program) => { const w = new Worker(program, { eval: true }); w.unref(); w.on('error', (err) => { console.error('a worker failed:', err); process.exitCode = 1; }); return w; });
+}
 
 export async function loadProject(file) {
     const bytes = new Uint8Array(fs.readFileSync(file));

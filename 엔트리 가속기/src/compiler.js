@@ -161,6 +161,7 @@ export class Compiler {
         // the code that only calculates with numbers as WebAssembly (wasm.js); its sums are JavaScript's
         this.wasm = opts.wasm !== false && !this.exact && typeof WebAssembly === 'object';
         this.wasmAll = opts.wasm === 'all'; // for the tests: also where it is not worth it
+        this.threads = opts.threads ?? false; // loops several threads may take over (threads.js)
         this.module = null; // what became of that: see Plan.make
         // For the tests: every sum, product and quotient through the kernels, none worked out in
         // the compiled code itself. With bignumber.js as the kernels (test/oracle.mjs) such a run is
@@ -1865,11 +1866,11 @@ function konstText(s) {
     return s === '0' ? { c: '"0"', t: S } : konst(s);
 }
 
-/** What the runner keeps of a module: not the plan, which holds on to the compiler and all it read. */
+/** What the runner keeps of a module: not the plan, which holds on to the compiler and all it read (threads.js needs it, though). */
 function running(module) {
     if (!module) return null;
     const { plan, bytes, lists, counts } = module;
-    return { heads: plan.heads, tables: plan.tables, heap: plan.heap, bytes, lists, counts };
+    return { heads: plan.heads, tables: plan.tables, heap: plan.heap, bytes, lists, counts, hooks: plan.hooks, plan: plan.hooks ? plan : null };
 }
 export function compileProject(model, opts) {
     const compiler = new Compiler(model, opts);

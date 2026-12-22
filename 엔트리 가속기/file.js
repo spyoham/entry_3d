@@ -6,7 +6,9 @@
 //     which a work file made by the offline Entry names without carrying them, and hands them over in
 //     the frame's name (ea-own=name:type:base64;…). Nothing else is fetched, and nothing is sent.
 //     Without the network (or without the site's permission) it goes on without them;
-//   - keeps what the works save (src/save.js) in the extension's database.
+//   - keeps what the works save (src/save.js) in the extension's database;
+//   - passes on that it may share memory with other threads (src/threads.js), which the manifest's two
+//     cross_origin_… lines give the extension's own pages.
 import { saveKeeper } from './src/savelink.js';
 
 const BASE = 'https://playentry.org/lib/entry-js/images/media/';
@@ -36,7 +38,7 @@ async function get(name) {
 
 const frame = document.createElement('iframe');
 // (a sandboxed page belongs to no origin, so each of these has to be allowed to all: *)
-frame.allow = ['fullscreen', 'autoplay', 'clipboard-read', 'clipboard-write', 'display-capture', 'gamepad'].map((what) => what + ' *').join('; ');
+frame.allow = ['fullscreen', 'autoplay', 'clipboard-read', 'clipboard-write', 'display-capture', 'gamepad', 'cross-origin-isolated'].map((what) => what + ' *').join('; ');
 window.addEventListener('message', ({ source, data, ports }) => {
     if (source !== frame.contentWindow || !data) return;
     if (data.entryAccel === 'title') document.title = String(data.text);

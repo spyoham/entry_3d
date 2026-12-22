@@ -19,7 +19,8 @@ const LEFT_OUT = new Set(['README.md']);
 function filesOf(dir, prefix = '') {
     const list = [];
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name.startsWith('.')) continue;
+        // (_metadata/ is written there by Chrome when it loads the folder with its rules; the store takes no such name)
+        if (/^[._]/.test(entry.name)) continue;
         const name = prefix + entry.name;
         if (entry.isDirectory()) list.push(...filesOf(path.join(dir, entry.name), name + '/'));
         else if (!LEFT_OUT.has(name)) list.push(name);
@@ -30,7 +31,8 @@ const names = filesOf(root).sort((a, b) => (a === 'manifest.json' ? -1 : b === '
 
 // what the manifest names must be there
 const named = [manifest.action?.default_popup, ...Object.values(manifest.icons ?? {}), ...Object.values(manifest.action?.default_icon ?? {}),
-    ...(manifest.content_scripts ?? []).flatMap((c) => c.js ?? []), ...(manifest.sandbox?.pages ?? []), manifest.background?.service_worker].filter(Boolean);
+    ...(manifest.content_scripts ?? []).flatMap((c) => c.js ?? []), ...(manifest.sandbox?.pages ?? []), manifest.background?.service_worker,
+    ...(manifest.declarative_net_request?.rule_resources ?? []).map((r) => r.path)].filter(Boolean);
 for (const file of named) if (!names.includes(file)) throw new Error(`the manifest names ${file}, which is not in the folder`);
 if (!manifest.icons?.['128']) throw new Error('the store asks for a 128 pixel icon');
 // the copy of src/ must be the one of _work/accel/src (build.mjs)

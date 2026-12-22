@@ -1,13 +1,13 @@
 // 엔트리 가속기: 작품 쪽의 실행 화면(/iframe/<id> 틀)을 가속기 실행기로 바꾼다.
 // 실행기는 페이지 쪽에서 돈다(src/embed.js). 작품을 자바스크립트로 옮겨 돌리는데, 확장의 격리된
 // 영역에서는 그렇게 만든 코드를 실행할 수 없기 때문이다. 이 파일은 설정(켜기, 계산 방식, 터보,
-// tessvm 호환)을 확장 저장소에서 읽어 페이지에 알려 주고, 실행기 아래 막대에서 바꾼 것을 저장한다.
+// tessvm 호환, 스레드)을 확장 저장소에서 읽어 페이지에 알려 주고, 실행기 아래 막대에서 바꾼 것을 저장한다.
 // 작품이 저장하는 값(@ 이름, src/save.js)도 여기를 거쳐 확장의 저장소(background.js)로 오간다.
 (() => {
     'use strict';
     const api = globalThis.chrome ?? globalThis.browser;
     if (!api?.runtime?.getURL || !api.storage) return;
-    const DEFAULTS = { enabled: true, mode: 'entry', turbo: false, tessvm: 'auto' };
+    const DEFAULTS = { enabled: true, mode: 'entry', turbo: false, tessvm: 'auto', threads: true };
     const settings = { ...DEFAULTS };
     const send = () => document.dispatchEvent(new CustomEvent('entry-accel:settings', { detail: JSON.stringify(settings) }));
 

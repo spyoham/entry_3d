@@ -3,6 +3,8 @@
 // lists and objects are compared, exactly (types, NaN and -0 included).
 //   node test/wasm.mjs [--frames 60] [--random 600] [--seed 1] [--dump file.json] [--tessvm] [--all] [works.ent ...]
 // --dump: writes the random work of --seed as project JSON and stops.
+// --threads n: the first of the two runs on n more threads as well (src/threads.js), and hands every loop to them that
+//   can be, whether it is worth it or not; --worth: only the loops the accelerator would.
 // --all: everything that can go into the module goes there, also where it is not worth it (the random works run both ways).
 // Without work files only the random works run: functions with parameters (numbers and truth values),
 // local variables and return values, loops of every kind inside each other with every way out,
@@ -11,20 +13,31 @@
 // it (what stays JavaScript), errors, and variables that something outside the work writes to.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadProject, seeded } from './harness.mjs';
+import { loadProject, seeded, pool } from './harness.mjs';
 import { Vm } from '../src/runtime.js';
 import { Bridge } from '../src/bridge.js';
 import * as b from './real/build.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
-const VALUED = ['--frames', '--random', '--seed', '--dump'];
+const VALUED = ['--frames', '--random', '--seed', '--dump', '--threads'];
 const files = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUED.includes(args[i - 1])));
 const frames = Number(opt('frames', 60));
 const randomCount = Number(opt('random', files.length ? 0 : 600));
+const threads = Number(opt('threads', 0)) ? pool(Number(opt('threads', 0))) : undefined;
+if (threads) threads.eager = !args.includes('--worth');
+const shared = { works: 0, loops: 0 }; // what the threads did, over all works
+let last = null;
+const note = (vm) => {
+    if (!vm.threads) return;
+    shared.works++;
+    shared.loops += vm.threads.loops.filter((L) => L.code).length;
+    for (const [k, v] of Object.entries(vm.threads.stats)) shared[k] = (shared[k] ?? 0) + v;
+};
 
 function state(vm) {
     const out = [];
+    if (vm.threads?.error) throw vm.threads.error;
     vm.model.globals.forEach((v, i) => out.push([`var ${v.name}`, vm.globalGet[i]()]));
     vm.model.lists.forEach((v, i) => out.push([`list ${v.name}`, vm.listItems(i)]));
     vm.targets.forEach((t) => {
@@ -55,9 +68,11 @@ function firstDifference(a, b2) {
 const total = { functions: 0, loops: 0, bridges: 0, works: 0, none: 0 };
 /** Runs the work both ways; poke(vm, frame) writes from outside before a frame. */
 function compare(project, count, vmOptions = {}, poke = null, all = false, handles = null) {
-    const make = (wasm) => new Vm(project, { mode: 'js', clock: 'frame', random: seeded(7), spinLimit: 0, wasm, ...vmOptions });
-    const on = make(all ? 'all' : true);
+    const make = (wasm) => new Vm(project, { mode: 'js', clock: 'frame', random: seeded(7), spinLimit: 0, wasm, threads: wasm ? threads : undefined, ...vmOptions });
+    if (last) note(last);
+    const on = last = make(all ? 'all' : true);
     const off = make(false);
+    if (on.threadsError) return { diff: 'the threads failed: ' + on.threadsError.stack?.split('\n').slice(0, 3).join(' ') };
     if (on.wasmError) return { diff: 'the module was refused: ' + on.wasmError.stack?.split('\n').slice(0, 3).join(' ') };
     if (off.module) return { diff: 'the option does not turn it off' };
     if (on.module) { total.works++; for (const k of ['functions', 'loops', 'bridges']) total[k] += on.module.counts[k]; } else total.none++;
@@ -311,5 +326,6 @@ if (randomCount > 0) {
     console.log(`${randomCount} random works, ${ran} runs: ${total.works} with a module (${total.functions} functions, ${total.loops} loops, ${total.bridges} bridges), ` +
         `${total.none} without, ${withErrors} runs ended with an error of the work`);
 }
+if (threads) { note(last); console.log('on threads:', JSON.stringify(shared)); }
 console.log(bad ? `${bad} different` : 'all the same');
 process.exit(bad ? 1 : 0);
