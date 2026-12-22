@@ -221,12 +221,21 @@ export function makeTableOps(vm) {
             if (!t) return null;
             const c = columnOf(field);
             const { rows } = t;
-            // eslint-disable-next-line eqeqeq
-            if (t.fields[c - 1] == value) return read(t, 0, columnOf(wanted));
-            for (let k = 0; k < rows.length; k++) {
+            // Entry compares with ==, which reads a text as a number anew for every cell that holds one:
+            // here it is read once, and only cells that are neither go through ==
+            const text = typeof value === 'string';
+            const n = text ? Number(value) : value;
+            const plain = text || typeof value === 'number';
+            const is = (v) => {
+                if (plain) {
+                    if (typeof v === 'number') return v === n;
+                    if (text && typeof v === 'string') return v === value;
+                }
                 // eslint-disable-next-line eqeqeq
-                if (rows[k][c - 1] == value) return read(t, k + 1, columnOf(wanted));
-            }
+                return v == value;
+            };
+            if (is(t.fields[c - 1])) return read(t, 0, columnOf(wanted));
+            for (let k = 0; k < rows.length; k++) if (is(rows[k][c - 1])) return read(t, k + 1, columnOf(wanted));
             return null;
         },
         showTable(i, seconds) { vm.host.showTable?.(tableAt(i), seconds); },
