@@ -11,7 +11,9 @@ let PLZ = [274, 298, 336, 374, 398];
 // (working variables: ryh, rxl)
 function roadY(ax, az, ay) {
   let x = ax * 1, z = az * 1, y = ay * 1, o = 0, ryh = 0, rxl = 0;
-  if (z > FLY0 && z < FLY3) {
+  M_TOWN(rxl, x, z);
+  if (rxl == 0) o = landY(x, z);
+  else   if (z > FLY0 && z < FLY3) {
     if (x > FLYX - 8.7 && x < FLYX + 8.7) {
       ryh = FLYH;
       if (z < FLY1) ryh = (z - FLY0) * FLYH / (FLY1 - FLY0);

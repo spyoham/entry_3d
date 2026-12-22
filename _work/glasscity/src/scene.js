@@ -16,11 +16,19 @@
 // The first instances are the game's own and are moved about by it (game.js): NCAR cars, NPED people,
 // the player and NBK beacons. An instance whose mesh is 0 is not there.
 // ============================================================
-const NCAR = 117, NPED = 24, NBK = 8, NXT = 16;
-const I_PLAYER = NCAR + NPED + 1, I_BK0 = NCAR + NPED + 1, I_XT0 = NCAR + NPED + 1 + NBK, NOWN = NCAR + NPED + 1 + NBK + NXT;
-const WORLD = 960, PITCH = 96, NBLK = 10;
+const NCAR = 133, NPED = 24, NBK = 12, NXT = 21, NPR = 40;
+const I_PLAYER = NCAR + NPED + 1, I_BK0 = NCAR + NPED + 1, I_XT0 = NCAR + NPED + 1 + NBK;
+// (v0.4) then NPR loose things that something has run into (phys.js), and the limbs of 4 people who fall (things.js)
+const I_PR0 = I_XT0 + NXT, I_LB0 = I_PR0 + NPR, NOWN = I_LB0 + 40;
+// (v0.4) The old town is the north-west corner of a larger world, WORLD metres each way. The lattice of
+// streets covers x from 0 to TOE and z from 0 to 960 (and, east of x = TOC, to TOS): NIX is the last
+// crossing with traffic along x, 9 along z. All the rest is the sea (the plane y = 0 is water there)
+// and land that stands out of it: a height for every corner of the grid's cells (HTV), two triangles
+// a cell, each cell with land in it a primitive of type 8.
+const WORLD = 2304, PITCH = 96, NBLK = 10, NBX = 17, NIX = 15, TOE = 1552, TOS = 976, TOC = 952;
 // the grid's cells (CS wide, GW x GW of them) and the large cells (MS x MS small ones each)
 const CS = 8, MS = 4;
+const GV = 289;
 const GW = WORLD / CS, NCELL = GW * GW, MSZ = CS * MS, GWM = GW / MS, NMAC = GWM * GWM;
 const EPS = 0.0001;
 const BIG = 1000000000;
@@ -39,38 +47,69 @@ let IX = [], IY = [], IZ = [], ICS = [], ISN = [], ISC = [], IIS = [], IMS = [],
 let ni = 0;
 // the instances a cell holds: a chain from DH[c] through DN, the instance in DP; TCH: the cells that hold any
 let DH = [], DP = [], DN = [], TCH = [];
-let nTouch = 0, nLink = 0;
+let DH0 = [];
+// nOwn: the instances that move are the first nOwn (gen/all.js sorts them so); nLink0: the links of the others
+let nTouch = 0, nLink = 0, nLink0 = 0, nOwn = 0;
+// ITL 1: an instance that is turned about more than the upright axis: its own three axes, forward (IFX IFY IFZ),
+// up (IUX ..) and right (IRX ..), stand in these lists, one item for each of the first nOwn
+let ITL = [], IFX = [], IFY = [], IFZ = [], IUX = [], IUY = [], IUZ = [], IRX = [], IRY = [], IRZ = [];
 // styles
 let SK = [], SAR = [], SAG = [], SAB = [], SF0 = [], STR = [], STG = [], STB = [], SMW = [], SFH = [], SFU = [], SFV = [];
 // what a block is: 0 buildings, 1 the square with the mirror ball, 2 park, 3 canal, 4 the square with the pool,
 // 5 park with a pond, 6 the building site, 7 the block of the shops one can go into (both made in site.js)
+// (v0.4, the eastern district: gen/east.js) 9 houses with gardens, 10 a playing field, 11 a yard of works
+// and stores, 12 a car park with a supermarket. NBX a row: the last column and the last row are the
+// strips beyond the outermost streets.
 let BTY = [
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-  0, 0, 0, 0, 1, 4, 0, 0, 0, 0,
-  0, 0, 0, 6, 7, 0, 0, 0, 0, 0,
-  0, 0, 5, 2, 0, 0, 0, 0, 0, 0,
-  0, 0, 2, 2, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 8, 8, 8, 8, 8, 8, 0, 0];
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   0, 9, 9, 9, 9, 11, 9,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   0, 9, 9, 10, 9, 11, 9,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   12, 9, 9, 9, 9, 11, 9,
+  3, 3, 3, 3, 3, 3, 3, 3, 3, 3,   0, 2, 9, 9, 9, 9, 9,
+  0, 0, 0, 0, 1, 4, 0, 0, 0, 0,   0, 0, 12, 9, 9, 9, 9,
+  0, 0, 0, 6, 7, 0, 0, 0, 0, 0,   0, 0, 10, 9, 9, 9, 9,
+  0, 0, 5, 2, 0, 0, 0, 0, 0, 0,   0, 0, 9, 9, 9, 9, 9,
+  0, 0, 2, 2, 0, 0, 0, 0, 0, 0,   0, 11, 9, 9, 9, 9, 9,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   11, 11, 11, 9, 9, 9, 9,
+  0, 0, 8, 8, 8, 8, 8, 8, 0, 0,   11, 11, 11, 9, 9, 9, 9,
+  9, 9, 9, 9, 9, 9, 9, 9, 9, 9,   9, 9, 9, 9, 9, 9, 9];
 // The streets. Line k (0 to 10) of each direction is a street of one class: 0 an ordinary street
 // (16 m from kerb to kerb), 1 a boulevard (20.8 m: two lanes each way, a lane to park in, a
 // median), 2 a lane (10.4 m; nobody parks in it). LCX[k + 1]: the class of the street
 // x = k * PITCH, HWX: half the width of its roadway, LPX: how far from its middle its lamps
 // stand; LCZ, HWZ, LPZ: the same of the street z = k * PITCH.
-let LCX = [0, 0, 0, 2, 0, 1, 0, 0, 0, 2, 0], LCZ = [0, 2, 1, 0, 0, 0, 2, 0, 0, 1, 0];
-let HWX = [8, 8, 8, 5.2, 8, 10.4, 8, 8, 8, 5.2, 8], HWZ = [8, 5.2, 10.4, 8, 8, 8, 5.2, 8, 8, 10.4, 8];
-let LPX = [9.6, 9.6, 9.6, 9.6, 9.6, 11.2, 9.6, 9.6, 9.6, 9.6, 9.6], LPZ = [9.6, 9.6, 11.2, 9.6, 9.6, 9.6, 9.6, 9.6, 9.6, 11.2, 9.6];
+let LCX = [0, 0, 0, 2, 0, 1, 0, 0, 0, 2, 0, 2, 1, 2, 0, 2, 0], LCZ = [0, 2, 1, 0, 0, 0, 2, 0, 0, 1, 0];
+let HWX = [8, 8, 8, 5.2, 8, 10.4, 8, 8, 8, 5.2, 8, 5.2, 10.4, 5.2, 8, 5.2, 8], HWZ = [8, 5.2, 10.4, 8, 8, 8, 5.2, 8, 8, 10.4, 8];
+let LPX = [9.6, 9.6, 9.6, 9.6, 9.6, 11.2, 9.6, 9.6, 9.6, 9.6, 9.6, 9.6, 11.2, 9.6, 9.6, 9.6, 9.6], LPZ = [9.6, 9.6, 11.2, 9.6, 9.6, 9.6, 9.6, 9.6, 9.6, 11.2, 9.6];
 // The road that is carried over the canal: along x = FLYX it rises from z = FLY0 to FLY1, runs
 // FLYH high over the street z = 288, the canal and the street z = 384, and comes down again
 // from FLY2 to FLY3. The other streets cross the canal on bridges with a hump BRH high.
 const FLYX = 672, FLY0 = 210, FLY1 = 268, FLY2 = 404, FLY3 = 462, FLYH = 6.2, BRH = 1.8;
 let gSeed = 20261220;
+// The land. HTV: how high it is at the corner (i, j) of the cells, item j * GV + i + 1, in steps of
+// 1 / 32 m from 8 m below the sea; HGX, HGZ: how steep it is there. GKD: what grows or lies in a cell
+// (0 by height and slope, 1 fields, 2 paving, 3 sand, 4 a lawn, 5 a wood's floor, 6 gravel).
+let HTV = [], HGX = [], HGZ = [], GKD = [];
+// The roads out there: segments from (RSX, RSZ) to (RTX, RTZ), RSW half as wide as the road is, RSK of
+// what kind (1 a road, 2 a dirt track, 3 the runway, 4 a taxiway, 5 paving, 6 the race track), RSL how
+// far along its road it begins. A cell's segments: RGI[RGS[c]] and the RGN[c] - 1 after it.
+let RSX = [], RSZ = [], RTX = [], RTZ = [], RSW = [], RSK = [], RSL = [];
+let nRs = 0;
+let RGS = [], RGN = [], RGI = [];
+// trees that are put up when the work starts: where, how large, 1 a broad one, 2 a pine
+let TRX = [], TRZ = [], TRS = [], TRK = [];
+// what gives way when it is hit (phys.js): its first primitive and how many, its kind, its foot and turn;
+// POB: a primitive's thing (0: none)
+// (LOI: the instance it is, when it is a mesh from the start; LOC: the style of its paint)
+let LOP = [], LON = [], LOI = [], LOK = [], LOX = [], LOY = [], LOZ = [], LOW = [], LOC = [], POB = [], POI = [];
+let nLo = 0;
+const LK_BENCH = 1, LK_BIN = 2, LK_HYDR = 3, LK_TUB = 4, LK_VEND = 5, LK_EXCH = 6, LK_LAMP = 7, LK_CONE = 8, LK_CRATE = 9, LK_BARREL = 10;
+const LK_BALL = 11, LK_BIG = 12, LK_TYRE = 13, LK_PIN = 14, LK_BALE = 15, LK_SIGN = 16, LK_FENCE = 17, LK_BOWL = 18, NLK = 18;
+// a kind's mesh and size
+let LKM = [MESH_BENCH, MESH_BIN, MESH_HYDR, MESH_TUB, MESH_VEND, MESH_EXCH, MESH_LAMPP, MESH_CONE, MESH_CRATE, MESH_BARREL, MESH_BALL, MESH_BALL, MESH_TYRE, MESH_PIN, MESH_BALE, MESH_SIGN, MESH_FENCE, MESH_BALL];
+let LKS = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.16, 1.3, 1, 1, 1, 1, 1, 1.1];
 
 const K_PLAIN = 1, K_FACADE = 2, K_MIRROR = 3, K_SIGN = 4, K_LEAF = 5, K_LAMP = 6, K_SIGNAL = 7;
-const K_ROOM = 8, K_GLASS = 9, K_TRUSS = 10, K_PANEL = 11, K_STRIPE = 12, K_MARK = 13, K_DECK = 14;
+const K_ROOM = 8, K_GLASS = 9, K_TRUSS = 10, K_PANEL = 11, K_STRIPE = 12, K_MARK = 13, K_DECK = 14, K_LAND = 15;
 // what is in rooms; glass; lattices; sheet metal; stripes; what lies about a building site and along the streets
 const ST_WALL = 49, ST_TILE = 50, ST_PLANK = 51, ST_SHELF = 52, ST_CEIL = 53, ST_TARGET = 54, ST_DARKW = 55, ST_COUNTER = 56, ST_BED = 57;
 const ST_PANE = 58, ST_CRANE = 59, ST_SCAF = 60, ST_HOARD = 61, ST_CONT = 62, ST_CONT2 = 63, ST_BARR = 64, ST_WARN = 65;
@@ -80,6 +119,8 @@ const ST_TDOWN = 76, ST_MAT = 77, ST_LIFTW = 78;
 const ST_STAIR = 79, ST_DECKX = 80, ST_DECKZ = 81, ST_DESK = 82, ST_SCREEN = 83, ST_WHITE = 84, ST_BARE = 85;
 // a bridge with its pavements
 const ST_BRIDGE = 86;
+// the land; roofs; houses' walls; hedges, a pool's water, rock, ships, containers, stores
+const ST_LAND = 87, ST_RTILE = 88, N_RTILE = 3, ST_HOUSE = 91, N_HOUSE = 4, ST_HEDGE = 95, ST_POOL = 96, ST_ROCK = 97, ST_HULL = 98, ST_CONT3 = 100, ST_CONT4 = 101, ST_STORE = 102, ST_PINE = 103, ST_RED = 104, ST_TYRE = 105;
 const ST_ROOF = 1, ST_MECH = 2, ST_CONC = 3, ST_STONE = 4, ST_MARBLE = 5, ST_POLE = 6, ST_TRUNK = 7, ST_LEAF = 8, ST_LAMP = 9;
 const ST_CHROME = 10, ST_GOLD = 11, ST_COPPER = 12, ST_STEEL = 13;
 const ST_GLASS = 14, N_GLASS = 5, ST_MASON = 19, N_MASON = 4, ST_NEON = 23, N_NEON = 8, ST_PAINT = 31, N_PAINT = 8, ST_IVORY = 39;
@@ -192,6 +233,25 @@ function styles() {
   addStyle(K_ROOM, 0.86, 0.87, 0.88, 0.04, 1, 1, 1, 0, 0, 0, 0);        // 84 white goods
   addStyle(K_ROOM, 0.46, 0.46, 0.45, 0, 1, 1, 1, 6, 0, 0, 0);           // 85 bare concrete
   addStyle(K_DECK, 0.52, 0.5, 0.46, 0, 1, 1, 1, 3, 0, 0, 0);            // 86 a bridge: roadway and pavements
+  addStyle(K_LAND, 0.1, 0.2, 0.05, 0, 1, 1, 1, 0, 0, 0, 0);             // 87 the land
+  addStyle(K_PANEL, 0.52, 0.2, 0.12, 0, 1, 1, 1, 1100, 0, 0, 0);        // 88 roof tiles, red
+  addStyle(K_PANEL, 0.2, 0.21, 0.24, 0, 1, 1, 1, 1100, 0, 0, 0);        // 89 slate
+  addStyle(K_PANEL, 0.3, 0.2, 0.13, 0, 1, 1, 1, 900, 0, 0, 0);          // 90 brown tiles
+  addStyle(K_FACADE, 0.8, 0.79, 0.75, 0.1, 0.8, 0.85, 0.9, 3.4, 3, 0.3, 0.55);     // 91 a house: white plaster
+  addStyle(K_FACADE, 0.74, 0.62, 0.38, 0.1, 0.8, 0.85, 0.9, 3.1, 3, 0.29, 0.52);   // 92 yellow
+  addStyle(K_FACADE, 0.42, 0.55, 0.62, 0.1, 0.8, 0.85, 0.9, 3.6, 3, 0.32, 0.55);   // 93 blue
+  addStyle(K_FACADE, 0.42, 0.27, 0.16, 0.1, 0.8, 0.85, 0.9, 3, 3, 0.31, 0.55);     // 94 wood
+  addStyle(K_LEAF, 0.07, 0.2, 0.06, 0, 1, 1, 1, 0, 0, 0, 0);            // 95 a hedge
+  addStyle(K_PLAIN, 0.04, 0.25, 0.32, 0.12, 1, 1, 1, 0, 0, 0, 0);       // 96 a pool's water
+  addStyle(K_PLAIN, 0.36, 0.34, 0.31, 0, 1, 1, 1, 0, 0, 0, 0);          // 97 rock
+  addStyle(K_PANEL, 0.08, 0.13, 0.24, 0.04, 1, 1, 1, 60, 0, 0.8, 0);    // 98 a ship's side, blue
+  addStyle(K_PANEL, 0.42, 0.06, 0.05, 0.04, 1, 1, 1, 60, 0, 0.8, 0);    // 99 red
+  addStyle(K_PANEL, 0.06, 0.2, 0.5, 0.03, 1, 1, 1, 1100, 0, 0, 0);      // 100 a container, blue
+  addStyle(K_PANEL, 0.72, 0.46, 0.05, 0.03, 1, 1, 1, 1100, 0, 0, 0);    // 101 yellow
+  addStyle(K_PANEL, 0.56, 0.58, 0.6, 0.03, 1, 1, 1, 700, 0, 0.6, 0);    // 102 a store's sheet metal
+  addStyle(K_LEAF, 0.05, 0.16, 0.06, 0, 1, 1, 1, 0, 0, 0, 0);           // 103 a pine
+  addStyle(K_PLAIN, 0.46, 0.06, 0.045, 0, 1, 1, 1, 0, 0, 0, 0);         // 104 red
+  addStyle(K_PLAIN, 0.03, 0.03, 0.032, 0, 1, 1, 1, 0, 0, 0, 0);         // 105 tyres
 }
 
 // dry 1: nothing is added (the town's random numbers are drawn as ever)
@@ -241,14 +301,32 @@ function addInst(mesh, x, y, z, yaw, scale, style) {
   ni++;
 }
 
+// A thing that gives way: the primitives after the first ap0, or (when there are none) a mesh. y: its
+// foot, or a ball's middle.
+function loosen(ak, ax, ay, az, ayaw, ast, ap0) {
+  let k = ak * 1, p0 = ap0 * 1;
+  LOK.push(k); LOX.push(ax * 1); LOY.push(ay * 1); LOZ.push(az * 1); LOW.push(ayaw * 1); LOC.push(ast * 1);
+  if (np > p0) { LOP.push(p0 + 1); LON.push(np - p0); LOI.push(0); }
+  else { LOP.push(0); LON.push(0); addInst(LKM[k], ax, ay, az, ayaw, LKS[k], ast); LOI.push(ni * 1); }
+  nLo++;
+}
+// a lamp that breaks off when a car hits it
+function lampL(x, z) {
+  let p0 = np * 1;
+  lamp(x, z);
+  loosen(LK_LAMP, x, 0, z, 0, ST_POLE, p0);
+}
 function lamp(x, z) {
   addCyl(x, z, 0.14, 0, 7.2, ST_POLE, 0);
   addSphere(x, 7.5, z, 0.45, ST_LAMP, 0);
 }
 function tree(x, z, size) {
-  let th = 2.2 + 1.6 * size, cr = 1.8 + 1.5 * size;
   let seed = Math.floor(rnd() * 9000) + 1;
-  addCyl(x, z, 0.22 + 0.08 * size, 0, th + 0.6, ST_TRUNK, 0);
+  treeAt(x, 0, z, size, seed);
+}
+function treeAt(ax, ay, az, asize, aseed) {
+  let x = ax * 1, y = ay * 1, z = az * 1, size = asize * 1, seed = aseed * 1, th = y + 2.2 + 1.6 * size, cr = 1.8 + 1.5 * size;
+  addCyl(x, z, 0.22 + 0.08 * size, y, th + 0.6, ST_TRUNK, 0);
   // the crown: a few balls of leaves, pushed into each other
   let a = mod(seed * 37, 360);
   addSphere(x, th + cr * 0.7, z, cr, ST_LEAF, seed);
@@ -324,7 +402,7 @@ function tower(x0, z0, w, d, h) {
 function genBlock(bi, bj) {
   let lpa = 0, lpb = 0, lpc = 0, lpd = 0;
   let bx = bi * PITCH, bz = bj * PITCH;
-  let ty = BTY[bj * NBLK + bi + 1];
+  let ty = BTY[bj * NBX + bi + 1];
   let dxc = bi + 0.5 - 5.2, dzc = bj + 0.5 - 5.6;
   // how high the town is here: highest in the middle
   let hz = 24 + 235 / (1 + (dxc * dxc + dzc * dzc) / 4.5);
@@ -485,10 +563,10 @@ function genBlock(bi, bj) {
   }
   // lamps along the kerb (on a bridge they are the bridge's own), trees along the avenues of the middle
   lpa = LPX[bi + 1]; lpb = PITCH - LPX[bi + 2]; lpc = LPZ[bj + 1]; lpd = PITCH - LPZ[bj + 2];
-  lamp(bx + lpa, bz + lpc); lamp(bx + lpb, bz + lpc); lamp(bx + 48, bz + lpc);
+  lamp(bx + lpa, bz + lpc); lamp(bx + lpb, bz + lpc); lampL(bx + 48, bz + lpc);
   if (ty != 8) {
-    lamp(bx + lpa, bz + lpd); lamp(bx + lpb, bz + lpd); lamp(bx + 48, bz + lpd);
-    if (ty != 3) { lamp(bx + lpa, bz + 48); lamp(bx + lpb, bz + 48); }
+    lamp(bx + lpa, bz + lpd); lamp(bx + lpb, bz + lpd); lampL(bx + 48, bz + lpd);
+    if (ty != 3) { lampL(bx + lpa, bz + 48); lampL(bx + lpb, bz + 48); }
   }
   if (bj >= 4 && bj <= 6 && ty != 3) {
     tree(bx + 28, bz + 10, 0.3 + 0.4 * rnd()); tree(bx + 68, bz + 10, 0.3 + 0.4 * rnd());
@@ -499,11 +577,11 @@ function genBlock(bi, bj) {
 // The traffic lights: at every crossing of two streets a head on each corner's lamp post, facing
 // the cars that come towards it on their side of the street. Its seed: the side with the lamps
 // (as surf numbers a box's sides) * 10 + the crossing's place in the lights' round (0 to 3).
-function genSignals() {
-  let i = 1, j = 1, xc = 0, zc = 0, ph = 0, a = 0, b = 0;
+function genSignals(ai0, ai1) {
+  let i = 1, j = 1, xc = 0, zc = 0, ph = 0, a = 0, b = 0, i0 = ai0 * 1, i1 = ai1 * 1;
   while (j < NBLK) {
-    i = 1;
-    while (i < NBLK) {
+    i = i0;
+    while (i < i1) {
       xc = i * PITCH; zc = j * PITCH;
       ph = mod(i * 7 + j * 11, 4);
       a = LPX[i + 1]; b = LPZ[j + 1];
@@ -522,9 +600,8 @@ function genSignals() {
 
 // the wall along the sea, all round the town
 function genSeaWall() {
-  addBox(0, 0.6, 0, 1.1, 0, WORLD, ST_STONE, 0);
-  addBox(WORLD - 0.6, WORLD, 0, 1.1, 0, WORLD, ST_STONE, 0);
-  addBox(0.6, WORLD - 0.6, 0, 1.1, 0, 0.6, ST_STONE, 0);
+  addBox(0, 0.6, 0, 1.1, 0, 960, ST_STONE, 0);
+  addBox(0.6, TOE, 0, 1.1, 0, 0.6, ST_STONE, 0);
   // (along the south shore: on either side of the beach, beach.js)
 }
 
@@ -543,16 +620,120 @@ function genCity() {
     while (bi < NBLK) { genBlock(bi, bj); bi++; }
     bj++;
   }
-  genSignals();
+  genSignals(1, NBLK);
   genSeaWall();
   genStreet();
   genRoads();
   genBeach();
 }
 
+// what bake.mjs has left out of the lists: the radii squared, and 1 / a mesh's scale
+function squareUp() {
+  let p = 1, i = 1;
+  while (p <= np) {
+    if (PT[p] == 2) PE[p] = PD[p] * PD[p];
+    else if (PT[p] == 3) PF[p] = PC[p] * PC[p];
+    p++;
+  }
+  while (i <= ni) { IIS[i] = 1 / ISC[i]; i++; }
+}
+
+// how high the land's corner k is
+function M_HV(o, k) { o = HTV[k] / 32 - 8; }
+// is (x, z) on the town's level ground? -> o
+function M_TOWN(o, x, z) {
+  o = 0;
+  if (x > 0 && x < TOE && z > 0 && z < TOS) { if (z < 960 || x > TOC) o = 1; }
+}
+
+// The land and all that stands on it, from the lists the build has left (gen/land.js): the slopes at
+// the corners, a primitive for every cell that is not all sea, each cell's roads, the trees.
+function landInit() {
+  let i = 0, j = 0, k = 1, c = 0, a = 0, b = 0, d = 0, e = 0, x = 0, z = 0, t = 0, n = 0, s = 1, h = 0, dx = 0, dz = 0, l2 = 0, cx = 0, cz = 0, cx0 = 0, cx1 = 0, cz0 = 0, cz1 = 0, w = 0, r = 0;
+  while (j < GV) {
+    i = 0;
+    while (i < GV) {
+      a = k; b = k; d = k; e = k;
+      if (i > 0) a = k - 1;
+      if (i < GV - 1) b = k + 1;
+      if (j > 0) d = k - GV;
+      if (j < GV - 1) e = k + GV;
+      HGX.push((HTV[b] - HTV[a]) / 512); HGZ.push((HTV[e] - HTV[d]) / 512);
+      i++; k++;
+    }
+    j++;
+  }
+  j = 0;
+  while (j < GW) {
+    i = 0;
+    while (i < GW) {
+      x = i * CS; z = j * CS;
+      M_TOWN(t, x + 4, z + 4);
+      k = j * GV + i + 1;
+      M_HV(a, k); M_HV(b, k + 1); M_HV(d, k + GV); M_HV(e, k + GV + 1);
+      if (t == 0 && (a > 0 || b > 0 || d > 0 || e > 0)) {
+        PT.push(8); PA.push(x); PB.push(z); PC.push(a); PD.push(b); PE.push(d); PF.push(e); PM.push(ST_LAND); PSD.push(0);
+        np++;
+      }
+      i++;
+    }
+    j++;
+  }
+  // (which roads touch a cell: found when the work was built, gen/all.js)
+  c = 1; k = 1;
+  while (c <= NCELL) { RGS.push(k); k += RGN[c]; c++; }
+  k = 1;
+  while (k <= TRX.length) {
+    x = TRX[k]; z = TRZ[k]; s = TRS[k];
+    h = landY(x, z) - 0.2;
+    if (TRK[k] == 1) treeAt(x, h, z, s, mod(k * 7919, 8999) + 1);
+    else {
+      addCyl(x, z, 0.12 + 0.13 * s, h, h + 3.2 * s, ST_TRUNK, 0);
+      addInst(MESH_PINE, x, h + 1.3 * s, z, mod(k * 97, 360), s, ST_PINE);
+    }
+    k++;
+  }
+  // which things give way when they are hit
+  while (POB.length < np) POB.push(0);
+  while (POI.length < ni) POI.push(0);
+  k = 1;
+  while (k <= nLo) {
+    n = 0;
+    if (LOI[k] > 0) POI[LOI[k]] = k;
+    while (n < LON[k]) { POB[LOP[k] + n] = k; n++; }
+    k++;
+  }
+}
+
+// How high the land is at (x, z) (below 0: the sea's floor); how steep it is there -> lnX, lnZ (its
+// rise per metre along x and z)
+let lnX = 0, lnZ = 0;
+function landY(ax, az) {
+  let x = ax / CS, z = az / CS, i = 0, j = 0, k = 0, u = 0, v = 0, a = 0, b = 0, c = 0, d = 0, gx = 0, gz = 0;
+  if (x < 0) x = 0;
+  if (z < 0) z = 0;
+  if (x > GW - 0.001) x = GW - 0.001;
+  if (z > GW - 0.001) z = GW - 0.001;
+  i = Math.floor(x); j = Math.floor(z);
+  u = x - i; v = z - j;
+  k = j * GV + i + 1;
+  a = HTV[k]; b = HTV[k + 1]; c = HTV[k + GV]; d = HTV[k + GV + 1];
+  // (the cell's two triangles meet along the line from (0, 0) to (1, 1))
+  if (u >= v) { gx = b - a; gz = d - b; } else { gx = d - c; gz = c - a; }
+  lnX = gx / 256; lnZ = gz / 256;
+  return (a + gx * u + gz * v) / 32 - 8;
+}
+
 // the box a primitive lies in, seen from above, and its top
 function M_PBOX(p) {
-  if (PT[p] == 1 || PT[p] >= 4) { x0 = PA[p]; x1 = PB[p]; z0 = PE[p]; z1 = PF[p]; top = PD[p]; }
+  if (PT[p] == 8) {
+    // (a cell of land: it lies in no other)
+    x0 = PA[p] + 0.01; x1 = x0 + CS - 0.02; z0 = PB[p] + 0.01; z1 = z0 + CS - 0.02; top = PC[p];
+    if (PD[p] > top) top = PD[p];
+    if (PE[p] > top) top = PE[p];
+    if (PF[p] > top) top = PF[p];
+  }
+  else if (PT[p] == 1 || PT[p] >= 4) { x0 = PA[p]; x1 = PB[p]; z0 = PE[p]; z1 = PF[p]; top = PD[p]; }
   else if (PT[p] == 2) { x0 = PA[p] - PD[p]; x1 = PA[p] + PD[p]; z0 = PC[p] - PD[p]; z1 = PC[p] + PD[p]; top = PB[p] + PD[p]; }
   else { x0 = PA[p] - PC[p]; x1 = PA[p] + PC[p]; z0 = PB[p] - PC[p]; z1 = PB[p] + PC[p]; top = PE[p]; }
   cx0 = Math.floor(x0 / CS); cx1 = Math.floor(x1 / CS); cz0 = Math.floor(z0 / CS); cz1 = Math.floor(z1 / CS);
@@ -562,78 +743,78 @@ function M_PBOX(p) {
   if (cz1 > GW - 1) cz1 = GW - 1;
 }
 
-function gridBuild() {
-  let c = 1, p = 1, k = 1, cx = 0, cz = 0;
-  while (c <= NCELL) { GS.push(0); GN.push(0); GH.push(0); GH0.push(0); GCUR.push(0); DH.push(0); c++; }
-  while (p <= np) {
-    M_PBOX(p);
-    cz = cz0;
-    while (cz <= cz1) {
-      cx = cx0;
-      while (cx <= cx1) {
-        c = cz * GW + cx + 1;
-        GN[c] += 1;
-        if (top > GH0[c]) GH0[c] = top;
-        cx++;
-      }
-      cz++;
+// the primitive p into the cells it lies in: 0 counted, 1 put down
+function cellPut(ap, aput) {
+  let p = ap * 1, cx = 0, cz = 0, c = 0, x0 = 0, x1 = 0, z0 = 0, z1 = 0, top = 0, cx0 = 0, cx1 = 0, cz0 = 0, cz1 = 0;
+  M_PBOX(p);
+  if (top > hmax) hmax = top;
+  cz = cz0;
+  while (cz <= cz1) {
+    cx = cx0;
+    while (cx <= cx1) {
+      c = cz * GW + cx + 1;
+      if (aput == 1) { GI[GCUR[c]] = p; GCUR[c] += 1; }
+      else { GN[c] += 1; if (top > GH0[c]) GH0[c] = top; }
+      cx++;
     }
-    if (top > hmax) hmax = top;
-    p++;
+    cz++;
   }
-  c = 1; k = 1;
+}
+function gridBuild() {
+  let c = 1, p = 1, k = 1;
+  while (c <= NCELL) { GS.push(0); GN.push(0); GH.push(0); GH0.push(0); GCUR.push(0); DH.push(0); DH0.push(0); c++; }
+  while (p <= np) { cellPut(p, 0); p++; }
+  c = 1;
   while (c <= NCELL) { GS[c] = k; GCUR[c] = k; k += GN[c]; GH[c] = GH0[c]; c++; }
   while (GI.length < k) GI.push(0);
   p = 1;
-  while (p <= np) {
-    M_PBOX(p);
-    cz = cz0;
-    while (cz <= cz1) {
-      cx = cx0;
-      while (cx <= cx1) {
-        c = cz * GW + cx + 1;
-        GI[GCUR[c]] = p;
-        GCUR[c] += 1;
-        cx++;
-      }
-      cz++;
-    }
-    p++;
-  }
+  while (p <= np) { cellPut(p, 1); MB.push(0); p++; }
   hmax = hmax + 1;
   c = 1;
-  while (c <= NMAC) { GM.push(0); c++; }
-  c = 1;
-  while (c <= NCELL) {
-    k = Math.floor(Math.floor((c - 1) / GW) / MS) * GWM + Math.floor(mod(c - 1, GW) / MS) + 1;
-    if (GH0[c] > GM[k]) GM[k] = GH0[c];
-    c++;
-  }
-  c = 1;
-  while (c <= NMAC) { GM0.push(GM[c] * 1); c++; }
+  while (c <= NMAC) { GM.push(0); GM0.push(0); c++; }
   p = 1;
-  while (p <= np) { MB.push(0); p++; }
+  while (p <= ni) { MBI.push(0); ITL.push(0); p++; }
   p = 1;
-  while (p <= ni) { MBI.push(0); p++; }
+  // (one more: the world, as a body - phys.js, WB)
+  while (p <= nOwn + 1) { IFX.push(1); IFY.push(0); IFZ.push(0); IUX.push(0); IUY.push(1); IUZ.push(0); IRX.push(0); IRY.push(0); IRZ.push(1); p++; }
   // room for the instances' chains
   k = 0;
   while (k < ni * 16 + 16) { DP.push(0); DN.push(0); TCH.push(0); k++; }
+  // (those that never move are put into their cells once: the first nOwn are the ones that may)
+  linkInst(nOwn + 1, ni);
+  c = 1;
+  while (c <= NCELL) {
+    GH0[c] = GH[c]; DH0[c] = DH[c];
+    k = Math.floor(Math.floor((c - 1) / GW) / MS) * GWM + Math.floor(mod(c - 1, GW) / MS) + 1;
+    if (GH0[c] > GM0[k]) { GM[k] = GH0[c]; GM0[k] = GH0[c]; }
+    c++;
+  }
+  nTouch = 0; nLink0 = nLink;
 }
 
-// Which cells hold which instances (the cars move, so this is done for every picture)
+// Which cells hold which of the instances that move (this is done for every picture)
 function instBucket() {
-  let k = 1, c = 0, i = 1, cx = 0, cz = 0, rad = 0, top = 0, cx0 = 0, cx1 = 0, cz0 = 0, cz1 = 0;
+  let k = 1, c = 0, cx = 0;
   while (k <= nTouch) {
-    c = TCH[k]; DH[c] = 0; GH[c] = GH0[c];
+    c = TCH[k]; DH[c] = DH0[c]; GH[c] = GH0[c];
     cx = Math.floor(Math.floor((c - 1) / GW) / MS) * GWM + Math.floor(mod(c - 1, GW) / MS) + 1;
     GM[cx] = GM0[cx];
     k++;
   }
-  nTouch = 0; nLink = 0;
-  while (i <= ni) {
+  nTouch = 0; nLink = nLink0;
+  // (only what never moves is in the grid now: the time to look down on it for the maps)
+  if (mqN > 0) mapLook();
+  linkInst(1, nOwn);
+}
+// the instances a .. b into the cells they reach into
+function linkInst(aa, ab) {
+  let i = aa * 1, b = ab * 1, k = 0, c = 0, cx = 0, cz = 0, rad = 0, top = 0, cx0 = 0, cx1 = 0, cz0 = 0, cz1 = 0;
+  while (i <= b) {
     if (IMS[i] > 0) {
     rad = MRD[IMS[i]] * ISC[i];
     top = IY[i] + MHT[IMS[i]] * ISC[i];
+    // (one that leans, or lies on its side)
+    if (ITL[i] == 1) { rad = Math.sqrt(MRD[IMS[i]] * MRD[IMS[i]] + MHT[IMS[i]] * MHT[IMS[i]]) * ISC[i]; top = IY[i] + rad; }
     cx0 = Math.floor((IX[i] - rad) / CS); cx1 = Math.floor((IX[i] + rad) / CS);
     cz0 = Math.floor((IZ[i] - rad) / CS); cz1 = Math.floor((IZ[i] + rad) / CS);
     if (cx0 < 0) cx0 = 0;
@@ -647,7 +828,7 @@ function instBucket() {
         c = cz * GW + cx + 1;
         nLink++;
         DP[nLink] = i; DN[nLink] = DH[c];
-        if (DH[c] == 0) { nTouch++; TCH[nTouch] = c; }
+        if (DH[c] <= nLink0) { nTouch++; TCH[nTouch] = c; }
         DH[c] = nLink;
         if (top > GH[c]) GH[c] = top;
         k = Math.floor(cz / MS) * GWM + Math.floor(cx / MS) + 1;

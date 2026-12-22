@@ -60,15 +60,18 @@ function camBasis() {
 }
 
 // ---------------- the game's pictures ----------------
-// the ray through pixel (X, Y) of a picture mvW wide -> cr cg cb, shades of the screen (0 to 255, not yet whole)
-function M_SHOOT(X, Y) {
-  v = tv - (Y + 0.5) * px; u = (X + 0.5) * px - tanH;
-  dx = fX + uX * v + rX * u; dy = fY + uY * v; dz = fZ + uZ * v + rZ * u;
-  k = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+// The ray through the pixel (x, y), the i-th of the picture: its colour on the screen; and what it has
+// just learnt of the light there, kept for its neighbours
+function shoot(ai, ax, ay) {
+  let i = ai * 1, u = (ax + 0.5) * pixA - tanH, v = (mvH * 0.5 - ay - 0.5) * pixA, dx = fX + uX * v + rX * u, dy = fY + uY * v, dz = fZ + uZ * v + rZ * u;
+  let k = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz), cr = 0, cg = 0, cb = 0;
   radiance(eyeX, eyeY, eyeZ, dx * k, dy * k, dz * k, 0, 0, 0);
-  tc = OUT[1] * expo; cr = TL[Math.floor(tc / (1 + tc) * 4095) + 1];
-  tc = OUT[2] * expo; cg = TL[Math.floor(tc / (1 + tc) * 4095) + 1];
-  tc = OUT[3] * expo; cb = TL[Math.floor(tc / (1 + tc) * 4095) + 1];
+  k = OUT[1] * expo; cr = TL[Math.floor(k / (1 + k) * 4095) + 1];
+  k = OUT[2] * expo; cg = TL[Math.floor(k / (1 + k) * 4095) + 1];
+  k = OUT[3] * expo; cb = TL[Math.floor(k / (1 + k) * 4095) + 1];
+  MVR[i] = cr; MVG[i] = cg; MVB[i] = cb; MVI[i] = hitId;
+  MSV[i] = OUT[4]; MRW[i] = OUT[5]; MRR[i] = OUT[6]; MRG[i] = OUT[7]; MRB[i] = OUT[8];
+  $SCREEN[i] = (Math.floor(cr + 0.5) * 256 + Math.floor(cg + 0.5)) * 256 + Math.floor(cb + 0.5);
 }
 
 // are the pixels at a and b of one thing and nearly of one colour? -> ok (1 and their mean in cr cg cb)
@@ -79,12 +82,6 @@ function M_PAIR(a, b) {
       cr = (MVR[a] + MVR[b]) * 0.5; cg = (MVG[a] + MVG[b]) * 0.5; cb = (MVB[a] + MVB[b]) * 0.5;
     }
   }
-}
-
-// what the ray of the pixel at i has just learnt of the light there, kept for its neighbours
-function M_KEEP(i) {
-  MVR[i] = cr; MVG[i] = cg; MVB[i] = cb; MVI[i] = hitId;
-  MSV[i] = OUT[4]; MRW[i] = OUT[5]; MRR[i] = OUT[6]; MRG[i] = OUT[7]; MRB[i] = OUT[8];
 }
 
 // A picture is made in three rounds.
@@ -118,24 +115,20 @@ function M_CHORD(OFF) {
 
 function moveRowA(ay) {
   let y = ay * 1, w = mvW;
-  let px = 2 * tanH / w, tv = tanH * mvH / w;
-  let x = 0, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, we = w;
+  let x = 0, i = 0, k = 0, tc = 0, we = w;
   if (y >= mmY) x = mmW;
   if (scOn == 1) { M_CHORD(0); }
   i = y * w + x + 1;
   hA = 0; hB = 0; hC = 0; hD = 0;
   while (x < we) {
-    M_SHOOT(x, y);
-    M_KEEP(i);
-    $SCREEN[i] = (Math.floor(cr + 0.5) * 256 + Math.floor(cg + 0.5)) * 256 + Math.floor(cb + 0.5);
+    shoot(i, x, y);
     x += 4; i += 4;
   }
 }
 
 function moveRowB(ay) {
   let y = ay * 1, w = mvW, h = mvH;
-  let px = 2 * tanH / w, tv = tanH * h / w;
-  let x = 0, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, w2 = w * 2, low = 0, n = 0, we = w;
+  let x = 0, i = 0, k = 0, tc = 0, w2 = w * 2, low = 0, n = 0, we = w;
   if (y >= mmY) x = mmW;
   if (scOn == 1) { M_CHORD(0); }
   if (mod(y, 4) == 0) {
@@ -145,9 +138,7 @@ function moveRowB(ay) {
       i = y * w + x + 1;
       hA = i - 2; hB = 0; hC = 0; hD = 0;
       if (x + 2 < w) hB = i + 2;
-      M_SHOOT(x, y);
-      M_KEEP(i);
-      $SCREEN[i] = (Math.floor(cr + 0.5) * 256 + Math.floor(cg + 0.5)) * 256 + Math.floor(cb + 0.5);
+      shoot(i, x, y);
       x += 4; n++;
     }
   } else {
@@ -166,9 +157,7 @@ function moveRowB(ay) {
           if (x + 2 < w) hD = i + w2 + 2;
         }
       }
-      M_SHOOT(x, y);
-      M_KEEP(i);
-      $SCREEN[i] = (Math.floor(cr + 0.5) * 256 + Math.floor(cg + 0.5)) * 256 + Math.floor(cb + 0.5);
+      shoot(i, x, y);
       x += 2; n++;
     }
   }
@@ -177,9 +166,8 @@ function moveRowB(ay) {
 
 function moveRowC(ay) {
   let y = ay * 1, w = mvW, h = mvH;
-  let px = 2 * tanH / w, tv = tanH * h / w;
   let odd = mod(y, 2);
-  let x = 1 - odd, i = 0, v = 0, u = 0, dx = 0, dy = 0, dz = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, ok = 0, a = 0, b = 0, n = 0, we = w;
+  let x = 1 - odd, i = 0, v = 0, u = 0, k = 0, tc = 0, cr = 0, cg = 0, cb = 0, ok = 0, a = 0, b = 0, n = 0, we = w;
   if (y >= mmY) x += mmW;
   if (scOn == 1) { M_CHORD(1 - odd); }
   while (x < we) {
@@ -211,8 +199,8 @@ function moveRowC(ay) {
         }
       }
     }
-    if (ok == 0) { M_SHOOT(x, y); n++; }
-    $SCREEN[i] = (Math.floor(cr + 0.5) * 256 + Math.floor(cg + 0.5)) * 256 + Math.floor(cb + 0.5);
+    if (ok == 0) { shoot(i, x, y); n++; }
+    else $SCREEN[i] = (Math.floor(cr + 0.5) * 256 + Math.floor(cg + 0.5)) * 256 + Math.floor(cb + 0.5);
     x += 1 + (1 - odd);
   }
   mvRays += n;

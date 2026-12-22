@@ -44,7 +44,7 @@ function pedGoal(ak) {
       cr = 2;
       if (b1 == 0) { ej = bj - 1; eq = b0 + 2; } else { ej = bj + 1; eq = b0; }
     }
-    if (ei < 0 || ei > 9 || ej < 0 || ej > 9) ok = 0;
+    if (ei < 0 || ei > NIX || ej < 0 || ej > 9) ok = 0;
     // (the beach's blocks have corners only along the coast road)
     if (ej == 9 && eq >= 2 && ei >= 2 && ei <= 7) ok = 0;
     tries++;
@@ -60,7 +60,7 @@ function pedGoal(ak) {
 function pedHome(ak) {
   let k = ak * 1, i = NCAR + k, bi = Math.floor(IX[i] / PITCH), bj = Math.floor(IZ[i] / PITCH), cq = 0;
   if (bi < 0) bi = 0;
-  if (bi > 9) bi = 9;
+  if (bi > NIX) bi = NIX;
   if (bj < 0) bj = 0;
   if (bj > 9) bj = 9;
   if (IX[i] - bi * PITCH > 48) cq = 1;
@@ -73,6 +73,7 @@ function pedHome(ak) {
 
 function pedDress(ak) {
   let k = ak * 1, i = NCAR + k, sc = 0.93 + rnd() * 0.14;
+  ragOff(QRG[k]);
   IST[i] = ST_CLOTH + Math.floor(rnd() * 7); ISC[i] = sc; IIS[i] = 1 / sc; IY[i] = 0; IDM[i] = 0.8 + rnd() * 0.3;
   QSP[k] = 1.15 + rnd() * 0.55; QOF[k] = rnd() * 1.2 - 0.6; QPH[k] = rnd() * 3;
 }
@@ -85,7 +86,7 @@ function pedSpawn(ak, admin) {
     bi = Math.floor(tgX / PITCH) + Math.floor(rnd() * 3) - 1; bj = Math.floor(tgZ / PITCH) + Math.floor(rnd() * 3) - 1;
     cq = Math.floor(rnd() * 4);
     if (bj == 9 && cq >= 2 && bi >= 2 && bi <= 7) cq -= 2;
-    if (bi >= 0 && bi <= 9 && bj >= 0 && bj <= 9) {
+    if (bi >= 0 && bi <= NIX && bj >= 0 && bj <= 9) {
       x = bi * PITCH + WALK + mod(cq, 2) * (PITCH - 2 * WALK); z = bj * PITCH + WALK + Math.floor(cq / 2) * (PITCH - 2 * WALK);
       dx = x - tgX; dz = z - tgZ; dd = dx * dx + dz * dz;
       if (dd > dmin * dmin && dd < 17000) ok = 1;
@@ -124,7 +125,10 @@ function pedStep(ak, adt) {
   if (st == 4) {
     QT[k] -= dt;
     pose = MESH_MAN_D;
+    n = QRG[k];
+    if (n > 0) { pose = 0; x = RPX[(n - 1) * NPT + 4]; z = RPZ[(n - 1) * NPT + 4]; }
     if (QT[k] <= 0) {
+      ragOff(n); pose = MESH_MAN_S;
       // up again, and away from the road
       st = 3; QT[k] = 2.2;
       dx = x - tgX; dz = z - tgZ; d = Math.sqrt(dx * dx + dz * dz) + 0.001;
@@ -138,7 +142,7 @@ function pedStep(ak, adt) {
       v = VSP[b];
       if (v > 2 || v < -2) {
         dx = x - IX[b]; dz = z - IZ[b];
-        if (dx < 16 && dx > -16 && dz < 16 && dz > -16 && VY[b] < 1.5) {
+        if (dx < 16 && dx > -16 && dz < 16 && dz > -16 && Math.abs(VY[b] - IY[i]) < 1.5) {
           al = dx * ICS[b] + dz * ISN[b]; sd = dz * ICS[b] - dx * ISN[b];
           if (v < 0) { al = 0 - al; v = 0 - v; }
           hl = TYL[VTY[b]]; hw = TYR[VTY[b]];
@@ -148,8 +152,8 @@ function pedStep(ak, adt) {
             if (v > 3.4) {
               // knocked down (and up again in a while)
               st = 4; QT[k] = 5 + rnd() * 3; pose = MESH_MAN_D;
-              yw = VYAW[b] + 180;
-              x += ICS[b] * (1.2 + v * 0.12) - ISN[b] * sg * 0.9; z += ISN[b] * (1.2 + v * 0.12) + ICS[b] * sg * 0.9;
+              ragNew(k, x, IY[i], z, yw, VVX[b] * 0.92 - ISN[b] * sg, 1.2 + v * 0.13, VVZ[b] * 0.92 + ICS[b] * sg, IST[i]);
+              if (QRG[k] > 0) pose = 0;
               if (b == plCar) evPed = 1;
               n = nNear;
             } else { x -= ISN[b] * sg * 0.3; z += ICS[b] * sg * 0.3; }
@@ -182,7 +186,7 @@ function pedStep(ak, adt) {
       // across when the cars that would cross his way have just got their red light
       t = mod(sgT + mod(QWI[k] * 7 + QWJ[k] * 11, 4) * 6 + (2 - QCR[k]) * 12, 24);
       if (t >= 11.5 && t < 14.5) st = 1;
-      if (QWI[k] < 1 || QWI[k] > 9 || QWJ[k] < 1 || QWJ[k] > 9) st = 1;
+      if (QWI[k] < 1 || QWI[k] > NIX || QWJ[k] < 1 || QWJ[k] > 9) st = 1;
     } else if (st == 3) {
       x += QFX[k] * 4.4 * dt; z += QFZ[k] * 4.4 * dt;
       hitWorld(x, z, 0.3, 1.7, 0.25);
@@ -281,6 +285,7 @@ function footStep(amx, amz, arun, ajump, adt) {
         if (v > 3.5 && plHurt > 0.8) {
           evHurt = v; plHurt = 0;
           plVX = VVX[b] * 0.8; plVZ = VVZ[b] * 0.8;
+          if (v > 5.5) plFall(VVX[b] * 0.95, 1 + v * 0.12, VVZ[b] * 0.95, 1.6 + v * 0.05);
         }
         // out through the nearer side (or end)
         if (hw - Math.abs(sd) < hl - Math.abs(al)) {
@@ -296,6 +301,7 @@ function footStep(amx, amz, arun, ajump, adt) {
     }
     n++;
   }
+  footThings();
   v = Math.sqrt(plVX * plVX + plVZ * plVZ);
   if (v > 0.4) {
     plYaw += angDiff(ang(plVX, plVZ), plYaw) * k;
@@ -306,6 +312,7 @@ function footStep(amx, amz, arun, ajump, adt) {
   if (plGnd == 0) pose = MESH_MAN_A;
   if (aimOn == 1) { pose = MESH_MAN_G; plYaw = yaw; }
   IX[i] = plX; IY[i] = plY; IZ[i] = plZ; ICS[i] = cosd(plYaw); ISN[i] = sind(plYaw); IMS[i] = pose;
+  if (plRag > 0) IMS[i] = 0;
   // the parachute over him
   if (plChute == 1) { xtSet(1, MESH_CHUTE, plX, plY + 1.9, plZ, plYaw, ST_PAINT + 6); } else xtOff(1);
   tgX = plX; tgZ = plZ; tgVX = plVX; tgVZ = plVZ; tgSp = v;
@@ -317,7 +324,7 @@ function carAtHand() {
   while (n <= nNear) {
     b = NRC[n];
     dx = plX - IX[b]; dz = plZ - IZ[b];
-    if (dx < 9 && dx > -9 && dz < 9 && dz > -9 && Math.abs(plY - VY[b]) < 1.2) {
+    if (dx < 9 && dx > -9 && dz < 9 && dz > -9 && Math.abs(plY - VY[b]) < 1.9) {
       al = dx * ICS[b] + dz * ISN[b]; sd = dz * ICS[b] - dx * ISN[b];
       hl = TYL[VTY[b]] + 1.5; hw = TYR[VTY[b]] + 1.5;
       if (al < hl && al > 0 - hl && sd < hw && sd > 0 - hw) {
@@ -356,35 +363,30 @@ function carLeave() {
   IMS[I_PLAYER] = MESH_MAN_S; IX[I_PLAYER] = plX; IZ[I_PLAYER] = plZ; IY[I_PLAYER] = plY;
 }
 
-// the player's car, one step (in pieces short enough for walls)
-function driveStep(athr, aste, ahb, arun, adt) {
-  let c = plCar, dt = adt * 1, n = Math.floor(dt / 0.034) + 1, h = dt / n, k = 0, ty = VTY[c], imp = 0;
-  while (k < n) {
-    if (ty == T_HELI) heliStep(c, athr, aste, ahb * 1 - arun * 1, h);
-    else {
-      carStep(c, athr, aste, ahb, h); carWorld(c);
-      // what is under its wheels: a ramp, a bridge, a pier - or the sea
-      floorAt(IX[c], IZ[c], VY[c]);
-      // (off the beach the water is over its bonnet some way out)
-      if (flW == 1 || flY < -0.75) {
-        if (VHP[c] > 0) { VHP[c] = 0; say('차가 물에 빠졌습니다 — F로 내려서 헤엄치세요', 3); }
-        if (flY < -1.05) flY = -1.05;
-      }
-      if (flY < VY[c] - 0.5) { VY[c] -= 14 * h; if (VY[c] < flY) VY[c] = flY; }
-      else VY[c] = flY;
-      IY[c] = VY[c];
-    }
-    k++;
-  }
+// the player's car: what he does at the wheel (the physics do the rest), and, after them, how it went
+function driveStep(athr, aste, ahb, arun) {
+  let c = plCar, ty = VTY[c], up = ahb * 1;
+  if (ty == T_HELI || ty == T_PLANE) up = ahb - arun;
+  VTH[c] = athr * 1; VSR[c] = aste * 1; VHB[c] = up;
+  // (held at the start of a race)
+  if (msFreeze > 0 && msKind == 10) { VTH[c] = 0; VHB[c] = 1; }
+}
+function driveEnd() {
+  let c = plCar, ty = VTY[c], imp = 0;
   tgX = IX[c]; tgZ = IZ[c]; tgVX = VVX[c]; tgVZ = VVZ[c]; tgSp = Math.sqrt(tgVX * tgVX + tgVZ * tgVZ);
   plX = tgX; plZ = tgZ; plY = VY[c];
+  if (VY[c] < -0.7 && ty != T_BOAT && VHP[c] > 0) {
+    imp = gndY(tgX, tgZ);
+    if (gnW == 1) { VHP[c] = 0; VBT[c] = -1; say(str(TYNM[ty], '이(가) 물에 빠졌습니다 — F로 내려서 헤엄치세요'), 3); }
+  }
   // a hard knock throws a rider off his two wheels
   if (ty == T_BIKE || ty == T_CYCLE) {
     imp = evCrash;
     if (evCarHit > imp) imp = evCarHit;
     if (imp > 7.5) {
       carLeave();
-      plHP -= (imp - 5) * 2.2; plHurt = 0; plGnd = 1;
+      plHP -= (imp - 5) * 1.6; plHurt = 0;
+      plFall(tgVX * 0.8 + fX * 3, 2 + imp * 0.15, tgVZ * 0.8 + fZ * 3, 2);
       say('넘어졌습니다!', 1.6);
     }
   }

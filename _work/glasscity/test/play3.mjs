@@ -8,7 +8,7 @@ import { HERE, start, writePng } from './lib.mjs';
 const argv = process.argv.slice(2);
 const file = argv.find((a, i) => !a.startsWith('--') && (i === 0 || argv[i - 1] !== '--only')) || path.join(HERE, '..', 'out', 'city.ent');
 const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1].split(',') : null;
-const NCAR = 117, NPED = 24, I_PLAYER = NCAR + NPED + 1;
+const NCAR = 133, NPED = 24, I_PLAYER = NCAR + NPED + 1;
 const NAMES = ['', 'shop', 'diner', 'cafe', 'clothes', 'chemist', 'guns', 'arcade', 'lobby'];
 const U = { LIFT: 1, STORE: 2, GUNS: 3, DINER: 9, CAFE: 10, CLOTH: 11, PHARM: 12, ARCADE: 13 };
 let failed = 0;
@@ -224,6 +224,7 @@ const tests = {
         w.secs(1);
         w.shot('p3_wreck');
         // far away, the wreck is taken for a car again
+        for (let i = 0; i < 300 && w.get('plRag') > 0; i++) w.tick();
         w.put(700, 0, 480.5, 0);
         w.secs(1);
         check(L('VBT')[c - 1] === 0 && L('VHP')[c - 1] === 100, 'gone when he is far: ' + L('VBT')[c - 1] + ', ' + L('VHP')[c - 1]);

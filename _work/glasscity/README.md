@@ -1,11 +1,11 @@
 # 유리 도시 — 만드는 곳
 
-광선으로 그린 도시에서 차를 몰고 일을 맡는 게임. 엔트리 가속기(`_work/accel`, 확장은 `엔트리 가속기/`)에서만 돈다. 결과물은 저장소 루트의 `유리 도시 v0.3.ent`, 설명서는 `유리 도시 v0.3 설명서.md`(v0.1·v0.2의 것도 루트에 남아 있다). 그리는 부분은 `_work/rt2/`(레이트레이서 v2.0)에서 복사해 와서 고친 것이고, 그 뒤로는 따로 간다.
+광선으로 그린 도시에서 차를 몰고 일을 맡는 게임. 엔트리 가속기(`_work/accel`, 확장은 `엔트리 가속기/`)에서만 돈다. 결과물은 저장소 루트의 `유리 도시 v0.4.ent`, 설명서는 `유리 도시 v0.4 설명서.md`(v0.1 ~ v0.3의 것도 루트에 남아 있다). 그리는 부분은 `_work/rt2/`(레이트레이서 v2.0)에서 복사해 와서 고친 것이고, 그 뒤로는 따로 간다.
 
 ## 만들기
 
 ```
-node build.mjs                    # 루트의 유리 도시 v0.3.ent (판 번호는 build.mjs의 VERSION)
+node build.mjs                    # 루트의 유리 도시 v0.4.ent (판 번호는 build.mjs의 VERSION)
 node build.mjs out/city.ent       # 시험용 (시험들이 기본으로 여는 파일)
 node build.mjs --lint             # 함수마다 쓰는 전역 변수: 매크로 안의 이름이 전역과 겹쳐 조용히 덮어쓰는 것을 찾는다
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie    # test/brute.mjs용
@@ -20,7 +20,12 @@ node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie   
 | 파일 | 내용 |
 |---|---|
 | `build.mjs` | 소스 + 메시 리스트 + 색 바꾸기 표를 묶어 `.ent`로. 버전, 작품 속도(30), 글상자들(`tip`, `hudA1` …), `main` |
-| `mesh.mjs` | 삼각형 물체 27가지(스포츠카는 `assets/sportsCar.obj`, 나머지 차·사람·자전거·오토바이·헬리콥터·굴착기·낙하산·빛기둥·불꽃·드론·야자수의 잎은 코드로; 삼각형 4,292개로 5,000칸 한도 안)와 그 BVH를 리스트로. 삼각형마다 "종류"(칠, 유리, 타이어, 전조등, 경광등 …) |
+| `mesh.mjs` | 삼각형 물체 61가지(스포츠카는 `assets/sportsCar.obj`, 나머지 차·사람·자전거·오토바이·헬리콥터·굴착기·낙하산·빛기둥·불꽃·드론·야자수의 잎은 코드로; v0.4에서 비행기·보트·지프·경주차·팔다리·길가의 물건이 늘었다; 긴 리스트는 묶여 있어 5,000칸 한도와 무관)와 그 BVH를 리스트로. 삼각형마다 "종류"(칠, 유리, 타이어, 전조등, 경광등 …) |
+| `bake.mjs` | 세상을 빌드할 때 짓는다: `genAll()`(gen/all.js)을 Node에서 돌려 바뀐 리스트와 변수만 작품에 넣고, 그 뒤로 안 불리는 함수(도시를 만드는 코드 모두)는 뺀다 |
+| `gen/all.js`, `gen/east.js`, `gen/land.js`, `gen/places.js` | 빌드할 때만 도는 보통의 JS: 순서와 길의 칸(`RGN`·`RGI`) / 도시 동쪽(주택·공장·마트·운동장) / 땅의 높이(`HTV`)·길·나무 / 공항·항구·묘기 공원·경주장·농장·산·섬 |
+| `src/phys.js` | **물리 엔진**: 상자와 공인 강체, 바퀴, 헬기·비행기·보트의 힘, 닿은 점과 그 풀이(`solve`) |
+| `src/things.js` | 부딪치면 빠지는 물건(`free`), 쓰러지는 사람(`ragNew`·`ragStep`), 폭발, 집어 던지기, 탈것 부르기, 점프 보너스 |
+| `src/wild.js` | 도시 밖: 경주의 상대(`aiRace`), 시골길의 교통(`landSpawn`·`aiLand`), 일 네 가지(묘기 대회·서킷·하늘길·섬 바퀴) |
 | `src/scene.js` | 상수, 도시 만들기, 격자(`gridBuild`), 움직이는 물체를 칸에 넣기(`instBucket`) |
 | `src/trace.js` | `trace`(가장 가까운 것), `occl`(가리는 것이 있는지). 격자 걷기 `M_WALK`, 모두 검사 `M_BRUTE` |
 | `src/shade.js` | 닿은 곳의 겉면(`surf`: 길·보도·외벽·차), 하늘, 가로등·전조등, 광선 하나의 빛(`radiance`), 이웃 화소에게서 물려받기(`M_HSUN`, `M_HMIR`) |
@@ -52,14 +57,16 @@ node test/play.mjs                # 대본대로: 걷기·운전·교통·경찰
 node test/play2.mjs               # 가게·계단·뛰기·낙하산·헤엄·총·사격장·두 바퀴·헬리콥터·유리 조각
 node test/play3.mjs               # 방 129곳의 문, 계산대마다 F, 로비의 승강기(옥상 왕복), 계산대 털기, 주먹, 불과 폭발, 경찰 헬기
 node test/play4.mjs               # v0.3: 저격총과 드론, 층(승강기 차림·계단), 도로(다리·고가·3분 교통), 해변 (--only sniper,drones,floors,roads,beach)
+node test/phys.mjs                # v0.4: 물리 - 서기·주행·벽·차끼리·점프·물건·비행·물·경주·쓰러지기·교통 (--only leap,race; -v)
 node test/rooms.mjs               # 방을 종류마다 하나씩 밖과 안에서 찍음(test/shots/room_*)
-node test/speed.mjs               # 실제 시계로: 장면마다 그림 크기, 화소당 광선, 가장 긴 프레임 (--set qual=1 … 3: 화질 단계)
+node test/speed.mjs               # 실제 시계로: 장면마다 그림 크기, 화소당 광선, 가장 긴 프레임 (--set qual=1 … 3: 화질 단계; --only farm,beach: 장면 고르기. 서로 느려지게 하니 하나씩 돌릴 것)
 node test/bench.mjs --browser     # 정해진 그림을 정해진 크기로: 장면마다 한 프레임의 ms와 그림의 해시 (--src 옛가속기,../accel: 가속기 둘을 견줌, --rounds 2)
 node test/types.mjs out/city.ent  # 가속기가 수로 못 알아본 것 ($SCREEN과 글 변수·이름 리스트만 나와야 함)
 node test/sizes.mjs out/city.ent  # 시작할 때 5,000칸을 넘는 리스트가 없는지, 묶어 둔 리스트가 시작한 뒤 빌드의 수와 같은지
-node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie; node test/brute.mjs    # 격자와 모두 검사의 그림이 같은지
+node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie; node test/brute.mjs    # 격자와 모두 검사의 그림이 같은지 (--views 1,2: 나눠서 함께)
 node test/web.mjs                 # 실제 재생 화면(Chromium). --ext 확장 폴더의 재생기, --mode entry 엔트리 연산
 node test/site.mjs                # 실제 엔트리 사이트(로그인 없이, 저장 안 함): 불러오기 주소가 파일을 받는지, 편집기에 넣었다 꺼낸 블록이 같은지, 저장할 때 보낼 크기
+node test/pics4.mjs               # v0.4 설명서의 그림(사진 모드)을 pic/에 (--only leap,race --out test/shots)
 node test/pics3.mjs               # v0.3 설명서의 그림(게임 화면 960×540)을 pic/에 다시 만듦 (--only beach,pier --out test/shots)
 ```
 
@@ -69,7 +76,22 @@ node test/pics3.mjs               # v0.3 설명서의 그림(게임 화면 960×
 
 시험이 쓰는 손잡이(작품 안의 변수): `lvFix`(그림 크기 고정, 16×9의 배수), `tFix`(시계 멈춤), `wxFix`(날씨 멈춤) + `cloud`·`rain`·`wet`, `todH`, `redo`·`stMax`(사진 모드), `gTMin`·`gFar`·`nearC`·`hTol`(그림의 문턱값).
 
+play·phys 시험은 `bash test/par.sh play:walk play2:heli phys:leap …`로 부분을 나눠 함께 돌리면 1분쯤에 끝난다(부분끼리 기대지 않는다). 빌드도 여럿을 함께 돌려도 된다(`.pack/` 안에 저마다의 폴더를 쓴다. 전에는 한 폴더를 같이 써서, 동시에 돌리면 하나가 조용히 실패하고 **옛 파일이 남아** 엉뚱한 비교를 했다).
+
+## v0.4에서 달라진 것
+
+- **세상은 빌드할 때 짓는다**(`bake.mjs`). 작품에는 결과(물체 18,923개의 리스트, 땅의 높이 289×289, 길 토막)만 글자로 묶여 들어가고, 땅의 칸마다의 물체(`PT` 8, 삼각형 둘)와 격자는 시작할 때 만든다(0.6 ~ 0.9초). 수의 자릿수는 `bake.mjs`의 `STEPS`(높이 2 mm, 땅 위의 자리 1 cm), 메시는 0.2 mm. 줄이면 글자 하나씩이 준다.
+- **넓이**: `WORLD` 2304(칸 8 m, 큰 칸 32 m). 시가지는 x 0 ~ 1552, z 0 ~ 976이고(`M_TOWN`) 그 밖은 땅이다. 땅의 높이는 `landY`·`gndY`, 무엇이든 딛는 높이는 `floorAt`.
+- **번호**: 차 1 ~ 133(세워 둔 64, 교통 40, 경찰 6, 특별한 탈것 19 = 헬기 2·두 바퀴 3·비행기 2·보트 4·지프 4·경주차 4, 부른 것 2, 일의 차 2), 사람 24, 플레이어 158, 남는 자리 171 ~ 191, **빠진 물건 40자리**(`I_PR0` = 191), 쓰러진 사람의 팔다리 40, 세상 자신이 272(`WB`: 움직이지 않는 몸).
+- **물리는 가까운 것만**: 플레이어에게서 `PHR`(78 m) 안의 차와 빠진 물건이 몸이 된다(`BON`: 0 아님, 1 깨어 있음, 2 잠, 3 손에 듦). 먼 차는 전처럼 식으로 움직인다(`carStep`의 `BON[c] == 0` 갈래). 한 걸음을 11 ms로 쪼개고 닿은 점은 여덟 번 돌려 푼다.
+- **시골길의 교통**: 도시 밖에서는 교통의 차 40대 가운데 14대가 포장도로(`RSK` 1)의 토막을 따라간다(`VDR` 4 앞으로, 5 거꾸로, `VNI` 토막의 번호).
+- **그리는 값은 하나로**: `trace`와 `occl`을 `cast(o, d, tmax, any)` 하나로, 셰이더의 알갱이 무늬 여섯 곳을 `grain`으로, 물체의 바탕색 아홉 곳을 맨 앞 한 줄로. 앞뒤의 그림이 열두 곳에서 화소 하나 다르지 않다.
+- 운전자가 보이는 탈것(오토바이·자전거·지프·보트)은 탄 모양의 메시를 따로 둔다(`TYM2`).
+
 ## 작품의 크기
+
+v0.4: 블록 61,908개, project.json 4.80 MB, 저장할 때 15.50 MB로 어림(실제 편집기에서 **15.39 MB**). 한도 15.5 MB까지 남은 것이 거의 없다. 다음 판에 무엇을 더하려면 먼저 줄여야 한다.
+
 
 v0.3을 처음 냈을 때 project.json이 19.6 MB(블록 72,851개)여서 사이트의 불러오기가 실패했다(v0.2는 15.49 MB로 우연히 한도 바로 아래였다). 지금은 파일 4.2 MB, 편집기가 저장할 때 보내는 크기 15.15 MB(`test/site.mjs`가 실제 편집기에서 잰 값; 빌드의 `full`은 0.1 MB쯤 크게 어림한다). 셋으로 줄였다.
 

@@ -6,7 +6,7 @@
 // every mesh instance of the cell is tried, and as soon as the nearest meeting found lies inside
 // the cell just left, nothing farther on can be nearer.
 //
-//   trace(o, d, tmax)   the nearest meeting before tmax: its distance (tmax when there is none),
+//   cast(o, d, tmax, 0) the nearest meeting before tmax: its distance (tmax when there is none),
 //                       and in hitP what was met: a primitive (> 0), an instance (< 0, hitK its
 //                       triangle) or nothing (0). For a cylinder hitK is 1 on its lid.
 //   occl(o, d, tmax)    1 when anything at all is in the way before tmax
@@ -35,8 +35,8 @@ function M_INVDIR() {
 
 // one primitive against the ray; ANY: 1 stops the search at the first meeting
 function M_PRIM(p, ANY) {
-  ty = PT[p];
-  if (ty == 1) {
+  ty = PT[p]; tn = -1; kk = 0;
+  if (ty == 1 || (ty >= 4 && ty < 8)) {
     ta = (PA[p] - ox) * idx; tb = (PB[p] - ox) * idx;
     if (ta > tb) { tt = ta; ta = tb; tb = tt; }
     tc = (PC[p] - oy) * idy; td = (PD[p] - oy) * idy;
@@ -48,9 +48,17 @@ function M_PRIM(p, ANY) {
     if (tc > ta) ta = tc;
     if (td < tb) tb = td;
     if (ta <= tb) {
+      if (ty > 1) {
+        // a slope: of the box what lies under the slanting top; how high over the top the ray is: aa + bb * t
+        if (ty <= 5) { ds = (PD[p] - PSD[p]) / (PB[p] - PA[p]); if (ty == 4) { aa = ox - PA[p]; bb = dx; } else { aa = PB[p] - ox; bb = 0 - dx; } }
+        else { ds = (PD[p] - PSD[p]) / (PF[p] - PE[p]); if (ty == 6) { aa = oz - PE[p]; bb = dz; } else { aa = PF[p] - oz; bb = 0 - dz; } }
+        aa = oy - PSD[p] - ds * aa; bb = dy - ds * bb;
+        if (bb > 0.0000001) { tt = (0 - aa) / bb; if (tt < tb) tb = tt; }
+        else if (bb < -0.0000001) { tt = (0 - aa) / bb; if (tt > ta) ta = tt; }
+        else if (aa > 0) tb = ta - 1;
+      }
       // (from inside a box its far wall is what is seen)
-      if (ta < EPS) ta = tb;
-      if (ta > EPS && ta < best) { best = ta; hp = p; hk = 0; if (ANY == 1) { run = 0; k = ke; } }
+      if (ta <= tb) { tn = ta; if (ta < EPS) tn = tb; }
     }
   } else if (ty == 2) {
     lx = PA[p] - ox; ly = PB[p] - oy; lz = PC[p] - oz;
@@ -58,35 +66,23 @@ function M_PRIM(p, ANY) {
     ds = bb * bb - (lx * lx + ly * ly + lz * lz - PE[p]);
     if (ds > 0) {
       ds = Math.sqrt(ds);
-      ta = bb - ds;
-      if (ta < EPS) ta = bb + ds;
-      if (ta > EPS && ta < best) { best = ta; hp = p; hk = 0; if (ANY == 1) { run = 0; k = ke; } }
+      tn = bb - ds;
+      if (tn < EPS) tn = bb + ds;
     }
-  } else if (ty >= 4) {
-    // a slope: the box, and of it what lies under the slanting top
-    ta = (PA[p] - ox) * idx; tb = (PB[p] - ox) * idx;
-    if (ta > tb) { tt = ta; ta = tb; tb = tt; }
-    tc = (PC[p] - oy) * idy; td = (PD[p] - oy) * idy;
-    if (tc > td) { tt = tc; tc = td; td = tt; }
-    if (tc > ta) ta = tc;
-    if (td < tb) tb = td;
-    tc = (PE[p] - oz) * idz; td = (PF[p] - oz) * idz;
-    if (tc > td) { tt = tc; tc = td; td = tt; }
-    if (tc > ta) ta = tc;
-    if (td < tb) tb = td;
-    if (ta <= tb) {
-      // how high over the top the ray is: aa + bb * t
-      if (ty == 4) { ds = (PD[p] - PSD[p]) / (PB[p] - PA[p]); aa = oy - PSD[p] - ds * (ox - PA[p]); bb = dy - ds * dx; }
-      else if (ty == 5) { ds = (PD[p] - PSD[p]) / (PB[p] - PA[p]); aa = oy - PSD[p] - ds * (PB[p] - ox); bb = dy + ds * dx; }
-      else if (ty == 6) { ds = (PD[p] - PSD[p]) / (PF[p] - PE[p]); aa = oy - PSD[p] - ds * (oz - PE[p]); bb = dy - ds * dz; }
-      else { ds = (PD[p] - PSD[p]) / (PF[p] - PE[p]); aa = oy - PSD[p] - ds * (PF[p] - oz); bb = dy + ds * dz; }
-      if (bb > 0.0000001) { tt = (0 - aa) / bb; if (tt < tb) tb = tt; }
-      else if (bb < -0.0000001) { tt = (0 - aa) / bb; if (tt > ta) ta = tt; }
-      else if (aa > 0) tb = ta - 1;
-      if (ta <= tb) {
-        if (ta < EPS) ta = tb;
-        if (ta > EPS && ta < best) { best = ta; hp = p; hk = 0; if (ANY == 1) { run = 0; k = ke; } }
-      }
+  } else if (ty == 8) {
+    // a cell of land: its two triangles (how high over each one's plane the ray is: aa + bb * t)
+    lx = (ox - PA[p]) / CS; lz = (oz - PB[p]) / CS; xx = dx / CS; zz = dz / CS;
+    tc = PD[p] - PC[p]; td = PF[p] - PD[p];
+    aa = oy - PC[p] - tc * lx - td * lz; bb = dy - tc * xx - td * zz;
+    if (bb > 0.0000001 || bb < -0.0000001) {
+      ta = (0 - aa) / bb; tc = lx + xx * ta; td = lz + zz * ta;
+      if (ta > EPS && td >= -0.0001 && tc >= td && tc <= 1.0001) tn = ta;
+    }
+    tc = PF[p] - PE[p]; td = PE[p] - PC[p];
+    aa = oy - PC[p] - tc * lx - td * lz; bb = dy - tc * xx - td * zz;
+    if (bb > 0.0000001 || bb < -0.0000001) {
+      ta = (0 - aa) / bb; tc = lx + xx * ta; td = lz + zz * ta;
+      if (ta > EPS && tc >= -0.0001 && td >= tc && td <= 1.0001) { if (tn < 0 || ta < tn) tn = ta; }
     }
   } else if (ANY == 0 || thinSh == 1 || PC[p] > 0.31) {
     lx = ox - PA[p]; lz = oz - PB[p];
@@ -96,25 +92,35 @@ function M_PRIM(p, ANY) {
       if (ds > 0) {
         ta = (0 - bb - Math.sqrt(ds)) / aa;
         yy = oy + dy * ta;
-        if (ta > EPS && ta < best && yy >= PD[p] && yy <= PE[p]) { best = ta; hp = p; hk = 0; if (ANY == 1) { run = 0; k = ke; } }
+        if (ta > EPS && yy >= PD[p] && yy <= PE[p]) tn = ta;
       }
     }
     // the lid
     ta = (PE[p] - oy) * idy;
-    if (ta > EPS && ta < best) {
+    if (ta > EPS && (tn < 0 || ta < tn)) {
       xx = lx + dx * ta; zz = lz + dz * ta;
-      if (xx * xx + zz * zz <= PF[p]) { best = ta; hp = p; hk = 1; if (ANY == 1) { run = 0; k = ke; } }
+      if (xx * xx + zz * zz <= PF[p]) { tn = ta; kk = 1; }
     }
   }
+  if (tn > EPS && tn < best) { best = tn; hp = p; hk = kk; if (ANY == 1) { run = 0; k = ke; } }
 }
 
 // one instance against the ray: the ray in the mesh's own space, then down the mesh's tree
 function M_INST(i, ANY) {
   inv = IIS[i];
   lx = (ox - IX[i]) * inv; ly = (oy - IY[i]) * inv; lz = (oz - IZ[i]) * inv;
-  ic = ICS[i]; isn = ISN[i];
-  rox = ic * lx + isn * lz; roz = ic * lz - isn * lx;
-  rdx = ic * dx + isn * dz; rdz = ic * dz - isn * dx;
+  if (ITL[i] == 0) {
+    ic = ICS[i]; isn = ISN[i];
+    rox = ic * lx + isn * lz; roy = ly; roz = ic * lz - isn * lx;
+    rdx = ic * dx + isn * dz; rdy = dy; rdz = ic * dz - isn * dx;
+    iry = idy;
+  } else {
+    // (turned about any axis)
+    rox = lx * IFX[i] + ly * IFY[i] + lz * IFZ[i]; roy = lx * IUX[i] + ly * IUY[i] + lz * IUZ[i]; roz = lx * IRX[i] + ly * IRY[i] + lz * IRZ[i];
+    rdx = dx * IFX[i] + dy * IFY[i] + dz * IFZ[i]; rdy = dx * IUX[i] + dy * IUY[i] + dz * IUZ[i]; rdz = dx * IRX[i] + dy * IRY[i] + dz * IRZ[i];
+    ax = rdy; if (Math.abs(ax) < 0.000001) ax = 0.000001;
+    iry = 1 / ax;
+  }
   ax = rdx; if (Math.abs(ax) < 0.000001) ax = 0.000001;
   irx = 1 / ax;
   ax = rdz; if (Math.abs(ax) < 0.000001) ax = 0.000001;
@@ -124,7 +130,7 @@ function M_INST(i, ANY) {
   while (n != 0) {
     ta = (NX0[n] - rox) * irx; tb = (NX1[n] - rox) * irx;
     if (ta > tb) { tt = ta; ta = tb; tb = tt; }
-    tc = (NY0[n] - ly) * idy; td = (NY1[n] - ly) * idy;
+    tc = (NY0[n] - roy) * iry; td = (NY1[n] - roy) * iry;
     if (tc > td) { tt = tc; tc = td; td = tt; }
     if (tc > ta) ta = tc;
     if (td < tb) tb = td;
@@ -138,15 +144,15 @@ function M_INST(i, ANY) {
         f = NFI[n]; fe = f + cn;
         while (f < fe) {
           e1x = TUX[f]; e1y = TUY[f]; e1z = TUZ[f]; e2x = TVX[f]; e2y = TVY[f]; e2z = TVZ[f];
-          pvx = dy * e2z - rdz * e2y; pvy = rdz * e2x - rdx * e2z; pvz = rdx * e2y - dy * e2x;
+          pvx = rdy * e2z - rdz * e2y; pvy = rdz * e2x - rdx * e2z; pvz = rdx * e2y - rdy * e2x;
           det = e1x * pvx + e1y * pvy + e1z * pvz;
           if (det > 0.000001 || det < -0.000001) {
             det = 1 / det;
-            tvx = rox - TAX[f]; tvy = ly - TAY[f]; tvz = roz - TAZ[f];
+            tvx = rox - TAX[f]; tvy = roy - TAY[f]; tvz = roz - TAZ[f];
             uu = (tvx * pvx + tvy * pvy + tvz * pvz) * det;
             if (uu >= 0 && uu <= 1) {
               qvx = tvy * e1z - tvz * e1y; qvy = tvz * e1x - tvx * e1z; qvz = tvx * e1y - tvy * e1x;
-              vv = (rdx * qvx + dy * qvy + rdz * qvz) * det;
+              vv = (rdx * qvx + rdy * qvy + rdz * qvz) * det;
               if (vv >= 0 && uu + vv <= 1) {
                 tt = (e2x * qvx + e2y * qvy + e2z * qvz) * det;
                 if (tt > EPS && tt < bl) {
@@ -288,17 +294,16 @@ function M_BRUTE(ANY) {
 
 // (M_FIND is M_WALK, or M_BRUTE in a build made to check the walk: see build.mjs)
 // (a parameter times 1: the accelerator then knows it for a number, and the rest of the function with it)
-function trace(aox, aoy, aoz, adx, ady, adz, atmax) {
-  let ox = aox * 1, oy = aoy * 1, oz = aoz * 1, dx = adx * 1, dy = ady * 1, dz = adz * 1, tmax = atmax * 1;
-  M_FIND(0);
-  hitP = hp; hitK = hk;
+// (any 1: the first thing in the way will do - and what the last trace has found stays noted. The walk is
+// long: it stands in the work once, for both)
+function cast(aox, aoy, aoz, adx, ady, adz, atmax, aany) {
+  let ox = aox * 1, oy = aoy * 1, oz = aoz * 1, dx = adx * 1, dy = ady * 1, dz = adz * 1, tmax = atmax * 1, any = aany * 1;
+  M_FIND(any);
+  if (any == 0) { hitP = hp; hitK = hk; }
   return best;
 }
-
 function occl(aox, aoy, aoz, adx, ady, adz, atmax) {
-  let ox = aox * 1, oy = aoy * 1, oz = aoz * 1, dx = adx * 1, dy = ady * 1, dz = adz * 1, tmax = atmax * 1;
   let any = 0;
-  M_FIND(1);
-  if (hp != 0) any = 1;
+  if (cast(aox, aoy, aoz, adx, ady, adz, atmax, 1) < atmax * 1) any = 1;
   return any;
 }

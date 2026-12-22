@@ -347,7 +347,8 @@ try {
     await page.keyboard.up('w');
     await shot('over');
     v = await vars(NAMES);
-    check(Math.abs(topY - 6.2) < 0.01, `the car climbs the road over the canal: ${topY.toFixed(2)} m up (pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame)`);
+    // (it rides on springs since v0.4: over the crest it comes up a little)
+    check(topY > 6.15 && topY < 6.6, `the car climbs the road over the canal: ${topY.toFixed(2)} m up (pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame)`);
     await page.keyboard.down(' ');
     await until(`Math.abs(${state('tgSp')}) < 3`, 8000);
     await page.keyboard.up(' ');
@@ -355,6 +356,51 @@ try {
     await until(`${state('plCar')} === 0`, 5000);
     v = await vars(NAMES);
     check(v.plY > 6, `out of the car up there: ${v.plY.toFixed(1)} m`);
+
+    // ---- v0.4: a leap in the stunt ground, tyres knocked over, an aeroplane taking off
+    // (the car 1 is brought to him; he gets in)
+    const bring = async (c, x, y, z, yaw) => {
+        await setVars({ plX: x + Math.sin(yaw * Math.PI / 180) * 1.8, plZ: z - Math.cos(yaw * Math.PI / 180) * 1.8, plY: y + 0.2, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, tgX: x, tgZ: z, yaw, pitch: -6, useT: 0 });
+        await page.evaluate(([c, x, y, z, yaw]) => {
+            const vm = window.player.vm, L = (n) => vm.lists[vm.model.lists.findIndex((v) => v.name === n)], i = c - 1;
+            for (const [n, v] of Object.entries({ IX: x, IY: y, VY: y, IZ: z, VYAW: yaw, ICS: Math.cos(yaw * Math.PI / 180), ISN: Math.sin(yaw * Math.PI / 180), VVX: 0, VVY: 0, VVZ: 0, VSP: 0, WX: 0, WY: 0, WZ: 0, LYW: 9999, VAW: 1, BON: 0, ITL: 0, VHP: 100 })) L(n)[i] = v;
+        }, [c, x, y, z, yaw]);
+        await page.waitForTimeout(900);
+        await page.keyboard.press('f');
+        await until(`${state('plCar')} === ${c}`, 5000);
+    };
+    const push = (c, v) => page.evaluate(([c, v]) => { const vm = window.player.vm, L = (n) => vm.lists[vm.model.lists.findIndex((q) => q.name === n)], i = c - 1; L('VVX')[i] = L('ICS')[i] * v; L('VVZ')[i] = L('ISN')[i] * v; }, [c, v]);
+    await bring(1, 1195, 3.1, 1108.5, 0);
+    await push(1, 30);
+    await page.keyboard.down('w');
+    let high = 0;
+    for (let i = 0; i < 25; i++) { await page.waitForTimeout(100); high = Math.max(high, await listItem('IY', 0)); if (i === 11) await shot('leap'); }
+    await page.keyboard.up('w');
+    check(high > 8, `the car leaps off the ramp: ${(high - 3).toFixed(1)} m high`);
+    await page.keyboard.down(' '); await until(`Math.abs(${state('tgSp')}) < 1`, 8000); await page.keyboard.up(' ');
+    await page.keyboard.press('f'); await until(`${state('plCar')} === 0`, 5000);
+    await bring(1, 1395, 5.1, 1160, 0);
+    const loose0 = await page.evaluate(`${state('stProp')}`);
+    await push(1, 24);
+    await page.waitForTimeout(1300);
+    await shot('tyres');
+    v = await vars(NAMES);
+    const loose = await page.evaluate(`${state('stProp')}`) - loose0;
+    check(loose > 5, `${loose} tyres knocked over (${v.ms.toFixed(1)} ms a frame)`);
+    await page.keyboard.down(' '); await until(`Math.abs(${state('tgSp')}) < 1`, 8000); await page.keyboard.up(' ');
+    await page.keyboard.press('f'); await until(`${state('plCar')} === 0`, 5000);
+    await bring(116, 2080, 3.1, 860, -90);
+    await page.keyboard.down('w');
+    await page.waitForTimeout(6000);
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(4000);
+    await shot('plane');
+    await page.keyboard.up(' '); await page.keyboard.up('w');
+    const py = await listItem('IY', 115);
+    v = await vars(NAMES);
+    check(py > 15, `the aeroplane is ${(py - 3).toFixed(0)} m up after 10 s (pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.ms.toFixed(1)} ms a frame)`);
+    await page.keyboard.press('f'); await until(`${state('plCar')} === 0`, 5000);
+
     await setVars({ plX: 404, plY: 0, plZ: 490.5, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, yaw: 0, pitch: -8 });
     await page.waitForTimeout(800);
 

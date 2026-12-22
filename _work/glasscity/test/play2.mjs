@@ -196,7 +196,7 @@ const tests = {
         check(w.get('offence') > 0, 'the shot is heard: offence ' + w.get('offence'));
         w.shot('p2_gun');
         // somebody set down ten metres off
-        const NCAR = 117, k = 3, i = NCAR + k - 1;
+        const NCAR = 133, k = 3, i = NCAR + k - 1;
         L('IX')[i] = 414; L('IZ')[i] = 491; L('QST')[k - 1] = 2; L('QT')[k - 1] = 30; L('IMS')[i] = 11; L('IY')[i] = 0;
         w.frames(1);
         const o0 = w.get('offence');
@@ -266,7 +266,8 @@ const tests = {
         const d = Math.hypot(L('IX')[h - 1] - x0, L('IZ')[h - 1] - z0), v = L('VSP')[h - 1];
         check(d > 60 && v > 25, 'it flies: ' + f1(d) + ' m in 5 s, ' + f1(v) + ' m/s');
         w.hold([68]); w.secs(1); w.hold([], [68]);
-        // put over the square of the mirror ball and let down onto its pad
+        // put over the square of the mirror ball and let down onto its pad (the other helicopter, that stands there, out of the way)
+        L('IX')[h] = 700; L('IZ')[h] = 900; w.frames(1);
         L('IX')[h - 1] = 432; L('IZ')[h - 1] = 406; L('VVX')[h - 1] = 0; L('VVZ')[h - 1] = 0; L('VY')[h - 1] = 30;
         w.hold([16]);
         let n = 0;
@@ -345,9 +346,9 @@ const tests = {
         w.tap(70); w.frames(2);
         check(w.get('plHP') === 100 && Math.abs(((w.get('todH') - h0 + 24) % 24) - 8) < 0.1, 'slept: hp ' + w.get('plHP') + ', hour ' + f1(h0) + ' -> ' + f1(w.get('todH')));
         w.put(410.1, 0.08, 535.5, 0);
-        const st0 = L('IST')[117 + 24];
+        const st0 = L('IST')[133 + 24];
         w.set('useT', 0); w.tap(70); w.frames(2);
-        check(L('IST')[117 + 24] !== st0, 'other clothes: ' + st0 + ' -> ' + L('IST')[117 + 24]);
+        check(L('IST')[133 + 24] !== st0, 'other clothes: ' + st0 + ' -> ' + L('IST')[133 + 24]);
         w.shot('p2_home');
         console.log('  gems:', n, 'shards');
     },

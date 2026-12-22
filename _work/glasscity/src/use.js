@@ -9,7 +9,8 @@ let useI = 0, gemN = 0, rgT = 0, useT = 0;
 let cafT = 0, robT = 0, stRob = 0;
 // where a helicopter's fares wait and want to go: the tower's roof, the square of the mirror ball,
 // the top of the building site, the square with the pool
-let LSX = [455, 432, 323, 528], LSY = [96.3, 0.3, 18, 0], LSZ = [504, 406, 530, 404];
+// (in the square with the mirror ball beside the pad: the other helicopter stands on it)
+let LSX = [455, 441.5, 323, 528], LSY = [96.3, 0, 18, 0], LSZ = [504, 406, 530, 404];
 let LSNM = ['유리탑 옥상', '거울 공 광장', '공사장 꼭대기', '분수 광장'];
 let hjA = 0, hjB = 0;
 // the rifle's job (8): six delivery drones gone astray, to be brought down from the tower's roof.
@@ -250,7 +251,7 @@ function snStart() {
       // (over the middle of a street)
       if (rnd() < 0.5) x = Math.round(x / PITCH) * PITCH; else z = Math.round(z / PITCH) * PITCH;
       y = 14 + rnd() * 40;
-      if (x > 30 && x < WORLD - 30 && z > 30 && z < WORLD - 30) {
+      if (x > 30 && x < 930 && z > 30 && z < 930) {
         // seen from the middle of the roof's edge on its side?
         ex = cx; ez = cz;
         if (Math.abs(x - cx) > Math.abs(z - cz)) { if (x > cx) ex = cx + 13.3; else ex = cx - 13.3; }

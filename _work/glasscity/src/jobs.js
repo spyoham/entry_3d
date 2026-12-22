@@ -6,12 +6,12 @@
 // has been near for a while; they catch him when he stands still with one beside him.
 //
 // A job is taken by going into its beacon: 1 parcels, 2 taxi, 3 race, 4 drawing the police off,
-// 5 fetching a car. Markers 6 and 7 are the garages.
+// 5 fetching a car. Markers 6 and 7 are the garages, 8 to 11 the jobs outside the town (wild.js).
 // ============================================================
-let JX = [414, 569.5, 300, 774.5, 150, 665.5, 236];
-let JZ = [486.5, 440, 678.5, 200, 294.5, 620, 872.9];
-let JST = [26, 29, 25, 23, 24, 27, 27];
-let JNM = ['퀵 배달', '택시 영업', '거리 경주', '경찰 따돌리기', '차량 회수', '정비소', '정비소'];
+let JX = [414, 569.5, 300, 774.5, 150, 665.5, 236, 1206, 1296, 2062, 960];
+let JZ = [486.5, 440, 678.5, 200, 294.5, 620, 872.9, 1190, 2166, 890, 1236];
+let JST = [26, 29, 25, 23, 24, 27, 27, 23, 25, 28, 26];
+let JNM = ['퀵 배달', '택시 영업', '거리 경주', '경찰 따돌리기', '차량 회수', '정비소', '정비소', '묘기 대회', '서킷 경주', '하늘길 비행', '섬 바퀴 보트'];
 // the races: crossings to pass, (i, j) pairs; RCS where each race starts in RC, RCN how many crossings
 let RC = [4, 7, 6, 7, 6, 4, 3, 4, 3, 6, 1, 6, 1, 8, 4, 8, 4, 7,
   4, 7, 8, 7, 8, 2, 5, 2, 5, 5, 2, 5, 2, 9, 4, 9, 4, 7,
@@ -44,12 +44,11 @@ function crime(apts) {
 
 function markers() {
   let k = 1;
-  while (k <= 5) {
-    if (msKind == 0) bkSet(k, JX[k], JZ[k], JST[k], 0.75); else bkOff(k);
+  while (k <= 11) {
+    if (k < 6 || k > 7) { if (msKind == 0) bkSet(k, JX[k], JZ[k], JST[k], 0.75); else bkOff(k); }
     k++;
   }
   bkSet(6, JX[6], JZ[6], JST[6], 0.55); bkSet(7, JX[7], JZ[7], JST[7], 0.55);
-  bkOff(8);
 }
 
 // ---------------- the police ----------------
@@ -136,7 +135,7 @@ function heatStep(adt) {
 function setDown(ax, az) {
   let c = C_POL0 + 1;
   if (plCar > 0) carLeave();
-  floorClear(); lfOn = 0;
+  floorClear(); lfOn = 0; ragOff(plRag); plRag = 0; hdDrop(0);
   plX = ax * 1; plZ = az * 1; plVX = 0; plVZ = 0; plHP = 100; plHurt = 9;
   plY = 0; plVY = 0; plGnd = 1; plSw = 0; plChute = 0;
   xtOff(1);
@@ -154,6 +153,7 @@ function msEnd() {
   bkOff(1); bkOff(2); bkOff(3);
   rgOn = 0; rgAll(ST_TARGET);
   if (msKind == 8) snEnd();
+  wildEnd();
   if (QST[NPED] == 5 || QST[NPED] == 6) { QST[NPED] = 0; IMS[NCAR + NPED] = 0; }
   msKind = 0; msStage = 0; msCool = 3; msFreeze = 0; msArm = 0;
   markers();
@@ -175,19 +175,11 @@ function msFail(awhy) {
 
 // a place at a kerb for a job, with no car standing on it -> rkX rkZ rkD, msLen (how far it is from (ax, az))
 function jobSpot(ax, az, admin, admax) {
-  let tries = 0, ok = 0, b = 0, dx = 0, dz = 0;
+  let tries = 0, ok = 0, dx = 0, dz = 0;
   while (ok == 0 && tries < 12) {
     tries++;
     rndKerb(ax, az, admin, admax);
-    ok = 1;
-    b = 1;
-    while (b <= NCAR) {
-      if (VKD[b] != CK_NONE) {
-        dx = IX[b] - rkX; dz = IZ[b] - rkZ;
-        if (dx < 7 && dx > -7 && dz < 7 && dz > -7) ok = 0;
-      }
-      b++;
-    }
+    ok = clearAt(0, rkX, rkZ, 7);
   }
   dx = rkX - ax; dz = rkZ - az;
   msLen = Math.sqrt(dx * dx + dz * dz);
@@ -217,12 +209,15 @@ function raceMarks() {
 
 function msStart(akind) {
   let kind = akind * 1, k = 0, b = 0, len = 0, x = 0, z = 0, ty = 0;
-  if (kind == 3 && plCar == 0) {
+  if (kind == 3 && plCar > 0) { if (VTY[plCar] == T_HELI || VTY[plCar] >= T_PLANE) k = 1; }
+  if (kind == 3 && (plCar == 0 || k == 1)) {
     if (msCool <= 0) { say('거리 경주: 차를 타고 오세요', 2.5); msCool = 3; }
   } else {
     msKind = kind; msStage = 1; msCargo = 100; msN = 0; msOut = 0; msClock = 0; msSeen = 0; msFreeze = 0;
     markers();
-    if (kind == 1) {
+    k = 0;
+    if (kind > 8) wildStart(kind);
+    else if (kind == 1) {
       jobSpot(tgX, tgZ, 200, 460);
       msTX = rkX; msTZ = rkZ; msT = msLen / 8 + 30;
       bkSet(1, msTX, msTZ, 26, 1);
@@ -233,7 +228,7 @@ function msStart(akind) {
         // (already in a taxi: that one will do)
         if (plCar != C_S1) {
           carPlace(C_S1, IX[plCar], IZ[plCar], VYAW[plCar], T_TAXI, CK_PLAY, IST[plCar]);
-          VVX[C_S1] = VVX[plCar]; VVZ[C_S1] = VVZ[plCar]; VHP[C_S1] = VHP[plCar]; IDM[C_S1] = IDM[plCar]; VAW[C_S1] = 1;
+          VY[C_S1] = VY[plCar]; IY[C_S1] = VY[plCar]; VVX[C_S1] = VVX[plCar]; VVZ[C_S1] = VVZ[plCar]; VHP[C_S1] = VHP[plCar]; IDM[C_S1] = IDM[plCar]; VAW[C_S1] = 1;
           carHide(plCar);
           plCar = C_S1;
         }
@@ -282,11 +277,12 @@ function msStep(adt) {
   if (msCool > 0) msCool -= dt;
   if (msKind == 0) {
     // free: into a beacon to take its job
-    while (k <= 5) {
+    while (k <= 11) {
       dx = tgX - JX[k]; dz = tgZ - JZ[k];
-      if (dx * dx + dz * dz < 16 && plY < 3) at = k;
+      if (k < 6 || k > 7) { if (dx * dx + dz * dz < 16 && plY < roadY(JX[k], JZ[k], 0) + 3) at = k; }
       k++;
     }
+    if (at > 7) at++;
     if (at == 0) msArm = 1;
     else if (msArm == 1 && msCool <= 0 && tgSp < 5) msStart(at);
   } else {
@@ -361,7 +357,8 @@ function msStep(adt) {
     } else if (msKind == 4) {
       if (heat > 0) msSeen = 1;
       if (msSeen == 1 && heat == 0) msWin(450 + 70 * heatTop, '경찰을 모두 따돌렸습니다');
-    } else if (msKind >= 6) extraJobs(dt, d2);
+    } else if (msKind >= 9) wildStep(dt, d2);
+    else if (msKind >= 6) extraJobs(dt, d2);
     else if (msKind == 5) {
       if (VHP[C_S2] <= 0) msFail('차가 망가졌습니다');
       else if (msStage == 1) {

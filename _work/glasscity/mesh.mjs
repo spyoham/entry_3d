@@ -13,10 +13,12 @@
 //   16  a person aiming a gun   17  a parachute (it hangs from the origin)
 //   18  a motorbike, 19 with its rider   20  a bicycle, 21 with its rider
 //   22  a helicopter (without its rotor), 23 its rotor   24  a digger
+//   (28 on: v0.4, see there)
 //
 // A triangle's class says what it is made of (shade.js, the lists KA.. KE):
 //    0 3  the instance's paint       1 glass          2 tyre            4 skin
 //    5 trousers     6 hair, shoes    7 the beacon's light (the instance's colour)
+//   17 leaves  18 dark wood, straw's end
 //    8 head lamp    9 tail lamp     10 11 the police bar's red and blue
 //   12 the taxi's sign              13 bumpers, the lorry's frame      14 white     15 black    16 wheel hub
 import fs from 'node:fs';
@@ -411,6 +413,20 @@ function rider(b, sx, sy, hx, hy, footY, cls, helmet) {
     }
 }
 
+// somebody sitting on a seat at (sx, sy, sz), bareheaded, the hands on a wheel at (hx, hy)
+function driver(b, sx, sy, sz, hx, hy, footY) {
+    b.box(sx - 0.12, sx + 0.12, sy, sy + 0.56, sz - 0.2, sz + 0.2, 14, [sx, sy, 5]);
+    b.box(sx - 0.13, sx + 0.07, sy + 0.6, sy + 0.82, sz - 0.095, sz + 0.095, 4);
+    b.box(sx - 0.15, sx + 0.07, sy + 0.77, sy + 0.88, sz - 0.105, sz + 0.105, 6);
+    const x = sx - 0.02, y = sy + 0.46, l = Math.hypot(hx - x, hy - y), a = Math.atan2(hy - y, hx - x) * 180 / Math.PI;
+    for (const s of [-1, 1]) {
+        b.box(x, x + l * 0.8, y - 0.05, y + 0.05, sz + s * 0.2 - 0.05, sz + s * 0.2 + 0.05, 14, [x, y, a]);
+        b.box(x + l * 0.8, x + l, y - 0.045, y + 0.045, sz + s * 0.2 - 0.045, sz + s * 0.2 + 0.045, 4, [x, y, a]);
+        b.box(sx - 0.05, sx + 0.44, sy, sy + 0.15, sz + s * 0.11 - 0.08, sz + s * 0.11 + 0.08, 5);
+        b.box(sx + 0.34, sx + 0.46, footY, sy, sz + s * 0.11 - 0.07, sz + s * 0.11 + 0.07, 5);
+    }
+}
+
 // ---- 18, 19: a motorbike (2.1 long), alone or with its rider ----
 function motorbike(withRider) {
     const b = builder(1);
@@ -509,8 +525,231 @@ function digger() {
     return b;
 }
 
+// ============ v0.4 ============
+// a ring of points about the x axis (or the y axis) and skins between rings
+function ringX(b, x, y, z, ry, rz, SEG = 8, ph = 0.5) { return Array.from({ length: SEG }, (_, j) => { const a = (j + ph) * 2 * Math.PI / SEG; return b.P(x, y + ry * Math.sin(a), z + rz * Math.cos(a)); }); }
+function ringY(b, y, r, SEG = 8, cx = 0, cz = 0) { return Array.from({ length: SEG }, (_, j) => { const a = j * 2 * Math.PI / SEG; return b.P(cx + r * Math.cos(a), y, cz + r * Math.sin(a)); }); }
+function skin(b, A, B, cls) { for (let j = 0; j < A.length; j++) { const j1 = (j + 1) % A.length; b.quad(A[j], B[j], B[j1], A[j1], cls); } }
+function capY(b, R, up, cls) { for (let j = 1; j + 1 < R.length; j++) if (up) b.tri(R[0], R[j + 1], R[j], cls); else b.tri(R[0], R[j], R[j + 1], cls); }
+// a body of revolution about y: [radius, height, class of the band below it]
+function lathe(b, prof, SEG = 8, cx = 0, cz = 0) {
+    const rings = prof.map(([r, y]) => ringY(b, y, r, SEG, cx, cz));
+    capY(b, rings[0], false, prof[0][2] ?? 0);
+    for (let k = 0; k + 1 < rings.length; k++) skin(b, rings[k], rings[k + 1], prof[k + 1][2] ?? 0);
+    capY(b, rings[rings.length - 1], true, prof[prof.length - 1][2] ?? 0);
+}
+
+// ---- 28: a pine's crown (3.7 tall, 1.35 across the lowest skirt): four skirts, each a cone
+function pine() {
+    const b = builder(1);
+    const SK = [[0, 1.35, 1.35], [0.75, 1.12, 2.05], [1.55, 0.86, 2.8], [2.35, 0.58, 3.7]];
+    SK.forEach(([y, r, top], k) => {
+        const SEG = 7, rim = [], t = b.P(0, top, 0), m = b.P(0, y + 0.25, 0);
+        for (let j = 0; j < SEG; j++) { const a = (j + k * 0.4) * 2 * Math.PI / SEG, q = r * (0.9 + 0.2 * ((j * 5 + k) % 3) / 2); rim.push(b.P(q * Math.cos(a), y, q * Math.sin(a))); }
+        for (let j = 0; j < SEG; j++) { const j1 = (j + 1) % SEG; b.tri(rim[j], t, rim[j1], 0); b.tri(rim[j], rim[j1], m, 0); }
+    });
+    return b;
+}
+
+// ---- 29: a light aeroplane (8.1 long, 10.8 across, on three wheels), 30: its propeller ----
+function plane() {
+    const b = builder(1);
+    // the fuselage: rings from the nose back
+    const st = [[2.45, 1.32, 0.34, 0.34], [2.3, 1.32, 0.5, 0.5], [1.2, 1.36, 0.62, 0.58], [0.95, 1.5, 0.8, 0.6], [-0.9, 1.52, 0.8, 0.6], [-2.2, 1.55, 0.5, 0.4], [-5.2, 1.72, 0.2, 0.12]];
+    const R = st.map(([x, y, ry, rz]) => ringX(b, x, y, 0, ry, rz, 8));
+    for (let k = 0; k + 1 < R.length; k++) skin(b, R[k + 1], R[k], k === 1 ? 0 : k >= 5 ? 14 : 0);
+    for (let j = 1; j + 1 < 8; j++) { b.tri(R[0][0], R[0][j], R[0][j + 1], 13); b.tri(R[6][0], R[6][j + 1], R[6][j], 14); }
+    // the windows: the screen, the sides
+    b.pane(1.32, 1.72, 0.72, 2.28, 0.5, 1, 0, 1, 0.03);
+    for (const s of [1, -1]) { b.plate([-0.9, 1.6, s * 0.625], [0.75, 1.6, s * 0.625], [0.6, 2.12, s * 0.5], [-0.75, 2.12, s * 0.5], 1); }
+    // the wing over the cabin, its struts; the tail
+    b.box(-0.75, 0.75, 2.27, 2.41, -5.4, 5.4, 14);
+    b.box(-0.76, -0.55, 2.26, 2.42, -5.41, 5.41, 0);
+    for (const s of [1, -1]) {
+        b.plate([0.0, 1.0, s * 0.58], [0.12, 1.0, s * 0.58], [0.12, 2.28, s * 2.7], [0.0, 2.28, s * 2.7], 13);
+        b.plate([0.12, 1.0, s * 0.59], [0.0, 1.0, s * 0.59], [0.0, 2.28, s * 2.72], [0.12, 2.28, s * 2.72], 13);
+        b.box(0.0, 0.14, 2.28, 2.36, s * 5.42 - 0.06, s * 5.42 + 0.06, s > 0 ? 12 : 9);
+        b.box(-5.35, -4.45, 1.78, 1.85, Math.min(0, s * 1.75), Math.max(0, s * 1.75), 14);
+        // the main wheels on their legs
+        b.plate([-0.5, 0.95, s * 0.45], [-0.3, 0.95, s * 0.45], [-0.3, 0.26, s * 1.2], [-0.5, 0.26, s * 1.2], 14);
+        b.plate([-0.3, 0.93, s * 0.45], [-0.5, 0.93, s * 0.45], [-0.5, 0.24, s * 1.2], [-0.3, 0.24, s * 1.2], 14);
+        b.wheel(-0.4, 0.27, 1.3, 0.16, s, 7);
+    }
+    b.extrude([[-5.5, 1.75], [-4.4, 1.85], [-4.95, 3.0], [-5.55, 3.0]], 0.05, 0);
+    b.wheel(1.75, 0.24, 0.07, 0.14, 1, 7);
+    b.box(1.68, 1.8, 0.3, 0.95, -0.04, 0.04, 13);
+    b.box(2.46, 2.5, 1.05, 1.16, -0.1, 0.1, 8);
+    return b;
+}
+function propeller() {
+    const b = builder(1);
+    b.box(-0.03, 0.02, -0.95, 0.95, -0.07, 0.07, 15);
+    b.box(-0.02, 0.16, -0.1, 0.1, -0.1, 0.1, 16);
+    b.box(-0.032, 0.022, 0.86, 0.96, -0.072, 0.072, 12); b.box(-0.032, 0.022, -0.96, -0.86, -0.072, 0.072, 12);
+    return b;
+}
+
+// ---- 31: a speedboat (6.2 long, 2.2 wide; it floats with 0.42 of it under water) ----
+function speedboat(manned) {
+    const b = builder(1);
+    // sections from the stern to the bow: x, half width at the chine and at the gunwale, keel, chine, gunwale
+    const S = [[-2.9, 0.9, 1.08, 0.12, 0.34, 1.0], [-0.8, 0.95, 1.12, 0.05, 0.34, 1.02], [1.2, 0.8, 1.02, 0.05, 0.42, 1.12], [2.4, 0.42, 0.66, 0.22, 0.62, 1.26], [3.3, 0.03, 0.05, 0.75, 0.95, 1.38]];
+    const Q = S.map(([x, c, g, yk, yc, yg]) => ({ k: b.P(x, yk, 0), cl: b.P(x, yc, -c), cr: b.P(x, yc, c), gl: b.P(x, yg, -g), gr: b.P(x, yg, g) }));
+    for (let i = 0; i + 1 < Q.length; i++) {
+        const A = Q[i], B = Q[i + 1];
+        b.quad(A.k, B.k, B.cr, A.cr, 14); b.quad(A.cl, B.cl, B.k, A.k, 14);
+        b.quad(A.cr, B.cr, B.gr, A.gr, 0); b.quad(A.gl, B.gl, B.cl, A.cl, 0);
+    }
+    const A = Q[0]; b.quad(A.k, A.cr, A.gr, A.gl, 0); b.tri(A.k, A.gl, A.cl, 0);
+    // the fore deck, the well with its floor, the seats, the wheel, the screen, the engine
+    b.quad(Q[2].gl, Q[2].gr, Q[3].gr, Q[3].gl, 14); b.quad(Q[3].gl, Q[3].gr, Q[4].gr, Q[4].gl, 14);
+    b.plate([-2.9, 0.55, -1.0], [-2.9, 0.55, 1.0], [1.2, 0.55, 0.95], [1.2, 0.55, -0.95], 13);
+    b.plate([1.2, 0.5, -1.0], [1.2, 0.5, 1.0], [1.2, 1.12, 1.0], [1.2, 1.12, -1.0], 14);
+    for (const s of [1, -1]) {
+        b.plate([-2.9, 1.0, s * 0.86], [-2.9, 1.0, s * 1.08], [-0.8, 1.02, s * 1.12], [-0.8, 1.02, s * 0.9], 14); b.plate([-0.8, 1.02, s * 0.9], [-0.8, 1.02, s * 1.12], [1.2, 1.12, s * 1.02], [1.2, 1.12, s * 0.8], 14);
+        b.box(-0.5, 0.1, 0.55, 0.95, s * 0.48 - 0.28, s * 0.48 + 0.28, 0);
+        b.box(-0.62, -0.46, 0.9, 1.42, s * 0.48 - 0.28, s * 0.48 + 0.28, 14);
+    }
+    b.box(-2.5, -1.9, 0.55, 0.98, -0.85, 0.85, 0);
+    b.plate([1.35, 1.12, -0.9], [1.35, 1.12, 0.9], [0.95, 1.62, 0.75], [0.95, 1.62, -0.75], 1);
+    b.box(0.55, 0.62, 1.05, 1.35, 0.3, 0.66, 15);
+    b.box(-3.3, -2.88, 0.75, 1.5, -0.24, 0.24, 15); b.box(-3.2, -3.02, 0.0, 0.8, -0.07, 0.07, 13);
+    b.box(-2.95, -2.9, 1.5, 1.6, -0.05, 0.05, 9); b.box(3.1, 3.22, 1.32, 1.42, -0.06, 0.06, 8);
+    if (manned) driver(b, -0.24, 0.95, 0.48, 0.55, 1.26, 0.56);
+    return b;
+}
+
+// ---- 32: an open cross-country car (4 long, 1.86 wide, 1.85 high with its bar) ----
+function jeep(manned) {
+    const b = builder(1);
+    const W = 0.76;
+    b.extrude([[-1.95, 0.6], [1.95, 0.6], [1.95, 1.08], [0.7, 1.16], [0.62, 0.86], [-1.2, 0.86], [-1.2, 1.12], [-1.95, 1.12]], W, 0);
+    for (const s of [1, -1]) {
+        b.box(0.75, 1.9, 0.92, 1.0, s * 0.84 - 0.1, s * 0.84 + 0.1, 15); b.box(-1.9, -0.75, 0.92, 1.0, s * 0.84 - 0.1, s * 0.84 + 0.1, 15);
+        b.wheel(1.32, 0.42, 0.95, 0.26, s); b.wheel(-1.32, 0.42, 0.95, 0.26, s);
+        b.plate([1.96, 0.82, s * 0.42], [1.96, 0.82, s * 0.68], [1.96, 1.02, s * 0.68], [1.96, 1.02, s * 0.42], 8);
+        b.plate([-1.96, 0.8, s * 0.52], [-1.96, 0.8, s * 0.72], [-1.96, 1.0, s * 0.72], [-1.96, 1.0, s * 0.52], 9);
+        // seats, the bar over them
+        b.box(-0.35, 0.15, 0.86, 1.02, s * 0.38 - 0.24, s * 0.38 + 0.24, 15); b.box(-0.47, -0.33, 0.95, 1.5, s * 0.38 - 0.24, s * 0.38 + 0.24, 15);
+        b.box(-0.72, -0.64, 0.9, 1.85, s * 0.68 - 0.04, s * 0.68 + 0.04, 13);
+    }
+    b.box(-0.72, -0.64, 1.77, 1.85, -0.72, 0.72, 13);
+    for (const z of [-0.45, -0.15, 0.15, 0.45]) b.box(-0.66, -0.55, 1.85, 1.98, z - 0.08, z + 0.08, 8);
+    b.pane(0.86, 1.13, 0.6, 1.68, 0.7, 1, 0, 1, 0.01); b.pane(0.6, 1.68, 0.86, 1.13, 0.7, 1, 0, 1, 0.01);
+    b.box(0.57, 0.63, 1.64, 1.7, -0.74, 0.74, 15);
+    b.box(1.95, 2.08, 0.55, 0.76, -0.86, 0.86, 13); b.box(-2.05, -1.95, 0.55, 0.72, -0.86, 0.86, 13);
+    b.box(0.3, 0.36, 1.05, 1.32, -0.54, -0.22, 15);
+    if (manned) driver(b, -0.18, 1.02, -0.38, 0.32, 1.24, 0.87);
+    // the spare wheel on the back
+    const sp = []; for (let j = 0; j < 8; j++) { const a = (j + 0.5) * Math.PI / 4; sp.push([0.38 * Math.cos(a), 1.12 + 0.38 * Math.sin(a)]); }
+    const f = sp.map(([z, y]) => b.P(-2.2, y, z)), g = sp.map(([z, y]) => b.P(-1.98, y, z));
+    for (let j = 0; j < 8; j++) { const j1 = (j + 1) % 8; b.quad(f[j], f[j1], g[j1], g[j], 2); }
+    for (let j = 1; j < 7; j++) b.tri(f[0], f[j + 1], f[j], 2);
+    return b;
+}
+
+// ---- 33: a racing car with open wheels (4.7 long, 1.9 wide) ----
+function racer() {
+    const b = builder(1);
+    b.extrude([[-1.9, 0.12], [1.0, 0.12], [2.3, 0.2], [2.35, 0.3], [0.7, 0.62], [0.35, 0.6], [0.3, 0.42], [-0.35, 0.42], [-0.45, 0.95], [-0.75, 0.95], [-1.9, 0.5]], 0.28, 0);
+    b.box(-1.5, 0.35, 0.1, 0.5, -0.72, 0.72, 0);
+    b.box(2.0, 2.4, 0.1, 0.16, -0.9, 0.9, 14); b.box(-2.3, -1.9, 0.86, 0.92, -0.62, 0.62, 14); b.box(-2.3, -1.85, 0.35, 1.0, -0.66, -0.62, 0); b.box(-2.3, -1.85, 0.35, 1.0, 0.62, 0.66, 0);
+    b.box(2.02, 2.42, 0.1, 0.32, -0.94, -0.9, 0); b.box(2.02, 2.42, 0.1, 0.32, 0.9, 0.94, 0);
+    b.box(-0.18, 0.1, 0.6, 0.86, -0.13, 0.13, 12); b.box(0.09, 0.115, 0.68, 0.78, -0.1, 0.1, 1);
+    for (const s of [1, -1]) {
+        b.wheel(1.55, 0.33, 0.95, 0.34, s); b.wheel(-1.5, 0.34, 0.98, 0.42, s);
+        b.box(1.5, 1.6, 0.3, 0.36, Math.min(s * 0.25, s * 0.7), Math.max(s * 0.25, s * 0.7), 15); b.box(-1.55, -1.45, 0.3, 0.36, Math.min(s * 0.25, s * 0.7), Math.max(s * 0.25, s * 0.7), 15);
+    }
+    b.box(-1.95, -1.9, 0.3, 0.4, -0.1, 0.1, 9);
+    return b;
+}
+
+// ---- 34 to 39: what a body that falls is made of: trunk, head, upper and lower arm, thigh and
+// shin, each about its own middle, its long side along y ----
+const limb = (hx, hy, hz, cls, end = null) => { const b = builder(1); b.box(-hx, hx, end ? -hy + end[0] : -hy, hy, -hz, hz, cls); if (end) b.box(-end[1], end[2], -hy, -hy + end[0], -end[3], end[3], end[4]); return b; };
+function headPart() { const b = builder(1); b.box(-0.1, 0.1, -0.15, 0.08, -0.095, 0.095, 4); b.box(-0.115, 0.1, 0.03, 0.15, -0.105, 0.105, 6); return b; }
+
+// ---- 40 to 53: things that stand about and give way ----
+function bench() { const b = builder(1); b.box(-0.22, 0.22, 0.38, 0.46, -0.8, 0.8, 0); b.box(-0.23, -0.17, 0.46, 0.9, -0.8, 0.8, 0); b.box(-0.05, 0.05, 0, 0.38, -0.6, 0.6, 15); return b; }
+function bin() { const b = builder(1); lathe(b, [[0.26, 0], [0.28, 0.78, 0], [0.28, 0.9, 13]], 10); return b; }
+function hydrant() { const b = builder(1); lathe(b, [[0.15, 0], [0.13, 0.08, 0], [0.13, 0.66, 0], [0.15, 0.7, 0], [0.06, 0.85, 0]], 8); b.box(-0.05, 0.05, 0.45, 0.56, -0.2, 0.2, 14); return b; }
+function tub() { const b = builder(1); b.box(-0.55, 0.55, 0, 0.5, -0.55, 0.55, 0); const r = [[0.45, 0.5], [0.62, 0.8, 17], [0.55, 1.2, 17], [0.25, 1.52, 17]]; lathe(b, r, 8); return b; }
+function crate() { const b = builder(1); b.box(-0.5, 0.5, 0, 1, -0.5, 0.5, 0); for (const s of [-1, 1]) for (const y of [0, 0.9]) { b.box(-0.515, 0.515, y - 0.01, y + 0.11, s * 0.455 - 0.06, s * 0.455 + 0.06, 18); b.box(s * 0.455 - 0.06, s * 0.455 + 0.06, y - 0.01, y + 0.11, -0.515, 0.515, 18); } return b; }
+function barrel() { const b = builder(1); lathe(b, [[0.29, 0], [0.3, 0.3, 0], [0.32, 0.33, 0], [0.32, 0.58, 14], [0.3, 0.61, 0], [0.29, 0.9, 0]], 10); return b; }
+function lampPost() { const b = builder(1); lathe(b, [[0.14, 0], [0.11, 7.1, 15]], 6); lathe(b, [[0.2, 7.05], [0.44, 7.35, 12], [0.44, 7.65, 12], [0.2, 7.95, 12]], 8); return b; }
+function cone() { const b = builder(1); b.box(-0.2, 0.2, 0, 0.04, -0.2, 0.2, 15); lathe(b, [[0.14, 0.04], [0.1, 0.28, 0], [0.075, 0.44, 14], [0.03, 0.7, 0]], 8); return b; }
+// a ball of radius 1 about its middle, two colours
+function ball() {
+    const b = builder(1), N = 6, M = 10, rings = [];
+    for (let k = 1; k < N; k++) { const a = Math.PI * (k / N - 0.5); rings.push(ringY(b, Math.sin(a), Math.cos(a), M)); }
+    const lo = b.P(0, -1, 0), hi = b.P(0, 1, 0);
+    for (let j = 0; j < M; j++) { const j1 = (j + 1) % M; b.tri(lo, rings[0][j], rings[0][j1], 0); b.tri(hi, rings[N - 2][j1], rings[N - 2][j], 0); for (let k = 0; k + 1 < rings.length; k++) b.quad(rings[k][j], rings[k + 1][j], rings[k + 1][j1], rings[k][j1], (j + 2 * k) % 4 < 2 ? 0 : 14); }
+    return b;
+}
+function tyre() { const b = builder(1); lathe(b, [[0.24, 0], [0.33, 0.04, 2], [0.33, 0.2, 2], [0.24, 0.24, 2]], 10); const o = ringY(b, 0.241, 0.17, 10); capY(b, o, true, 13); return b; }
+function pin() { const b = builder(1); lathe(b, [[0.24, 0], [0.38, 0.45, 14], [0.4, 0.75, 14], [0.22, 1.35, 14], [0.17, 1.5, 9], [0.17, 1.6, 9], [0.23, 1.85, 14], [0.1, 2.1, 14]], 10); return b; }
+function bale() { const b = builder(1); const A = ringX(b, -0.6, 0.7, 0, 0.7, 0.7, 12), B = ringX(b, 0.6, 0.7, 0, 0.7, 0.7, 12); skin(b, A, B, 0); for (let j = 1; j < 11; j++) { b.tri(A[0], A[j + 1], A[j], 18); b.tri(B[0], B[j], B[j + 1], 18); } return b; }
+// a road sign on its post; a stretch of fence; a box of an exchange; a machine that sells drinks; a postbox
+function sign() { const b = builder(1); b.box(-0.04, 0.04, 0, 2.5, -0.04, 0.04, 13); b.box(0.04, 0.07, 1.75, 2.5, -0.55, 0.55, 0); b.box(0.07, 0.08, 1.95, 2.3, -0.42, 0.42, 14); return b; }
+function fence() { const b = builder(1); for (const z of [-0.95, 0.95]) b.box(-0.05, 0.05, 0, 1.15, z - 0.05, z + 0.05, 0); for (const y of [0.35, 0.68, 0.98]) b.box(-0.025, 0.025, y, y + 0.12, -1.2, 1.2, 0); return b; }
+function exchange() { const b = builder(1); b.box(-0.22, 0.22, 0, 1.15, -0.22, 0.22, 0); b.plate([0.225, 0.7, -0.15], [0.225, 0.7, 0.15], [0.225, 0.95, 0.15], [0.225, 0.95, -0.15], 14); return b; }
+function vending() { const b = builder(1); b.box(-0.35, 0.35, 0, 1.9, -0.5, 0.5, 0); b.plate([0.355, 0.8, -0.42], [0.355, 0.8, 0.22], [0.355, 1.75, 0.22], [0.355, 1.75, -0.42], 12); b.plate([0.355, 0.2, -0.3], [0.355, 0.2, 0.1], [0.355, 0.45, 0.1], [0.355, 0.45, -0.3], 15); return b; }
+// ---- 56: a wind turbine's three blades (18 long), turning about the x axis through the origin
+function blades() {
+    const b = builder(1);
+    for (let k = 0; k < 3; k++) {
+        const a = k * 2 * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), pt = (x, r, w) => b.P(x, r * c - w * s, r * s + w * c);
+        const r0 = [pt(0.2, 0.8, -0.5), pt(0.3, 0.8, 0.5), pt(-0.1, 0.8, 0.5), pt(-0.2, 0.8, -0.5)], r1 = [pt(0.1, 4, -0.9), pt(0.2, 4, 0.7), pt(0, 4, 0.7), pt(-0.1, 4, -0.9)], r2 = [pt(0.05, 18, -0.25), pt(0.07, 18, 0.15), pt(0, 18, 0.15), pt(-0.03, 18, -0.25)];
+        for (const [A, B] of [[r0, r1], [r1, r2]]) for (let j = 0; j < 4; j++) { const j1 = (j + 1) % 4; b.quad(A[j], A[j1], B[j1], B[j], 14); }
+        b.quad(r2[0], r2[1], r2[2], r2[3], 9);
+    }
+    const n = ringX(b, 0.9, 0, 0, 0.35, 0.35, 8), m = ringX(b, 0, 0, 0, 1, 1, 8), q = ringX(b, -0.4, 0, 0, 0.9, 0.9, 8);
+    skin(b, m, n, 14); skin(b, q, m, 14); for (let j = 1; j < 7; j++) b.tri(n[0], n[j], n[j + 1], 14);
+    return b;
+}
+// ---- 57: an airliner (36 long, 34 across), its nose towards +x, standing on its wheels
+function airliner() {
+    const b = builder(1);
+    const st = [[18, 4.0, 0.3, 0.3], [16.8, 4.1, 1.2, 1.2], [14.5, 4.3, 1.85, 1.85], [-9, 4.3, 1.9, 1.9], [-15, 4.9, 1.2, 1.1], [-18, 5.4, 0.35, 0.3]];
+    const R = st.map(([x, y, ry, rz]) => ringX(b, x, y, 0, ry, rz, 10));
+    for (let k = 0; k + 1 < R.length; k++) skin(b, R[k + 1], R[k], k === 4 ? 0 : 14);
+    for (let j = 1; j < 9; j++) { b.tri(R[0][0], R[0][j], R[0][j + 1], 14); b.tri(R[5][0], R[5][j + 1], R[5][j], 0); }
+    b.pane(17.0, 4.7, 15.6, 5.75, 0.8, 1, 0, 1, 0.12);
+    for (const s of [1, -1]) {
+        b.plate([-9, 4.65, s * 1.92], [13.6, 4.65, s * 1.9], [13.6, 5.05, s * 1.78], [-9, 5.05, s * 1.8], 15);
+        b.plate([-9, 3.9, s * 1.93], [13.6, 3.9, s * 1.9], [13.6, 4.3, s * 1.93], [-9, 4.3, s * 1.96], 0);
+        // the swept wing (a slab: above and below), its winglet, the engine
+        const w = [[5, 3.2, 1.5], [-3.6, 3.2, 1.5], [-6.2, 4.4, 17], [-3.8, 4.4, 17]].map(([x, y, z]) => [x, y, s * z]);
+        b.plate(w[0], w[1], w[2], w[3], 14); b.plate(...w.map(([x, y, z]) => [x, y - 0.35, z]).reverse(), 13);
+        b.plate(w[0], w[3], [w[3][0], w[3][1] - 0.35, w[3][2]], [w[0][0], w[0][1] - 0.35, w[0][2]], 13); b.plate(w[2], w[1], [w[1][0], w[1][1] - 0.35, w[1][2]], [w[2][0], w[2][1] - 0.35, w[2][2]], 13);
+        b.plate(w[3], w[2], [-7, 6, s * 17.3], [-6, 6, s * 17.3], 0); b.plate(w[2], w[3], [-6, 6, s * 17.31], [-7, 6, s * 17.31], 0);
+        const e = [[4.6, 0.85], [1.4, 0.8], [0.6, 0.5]].map(([x, r]) => ringX(b, x, 2.3, s * 5.6, r, r, 8));
+        skin(b, e[1], e[0], 0); skin(b, e[2], e[1], 13); for (let j = 1; j < 7; j++) b.tri(e[0][0], e[0][j], e[0][j + 1], 15);
+        const t = [[-13.5, 5.3, 0.6], [-16, 5.3, 0.6], [-18, 5.7, 6], [-16.6, 5.7, 6]].map(([x, y, z]) => [x, y, s * z]);
+        b.plate(...t, 14); b.plate(...t.map(([x, y, z]) => [x, y - 0.15, z]).reverse(), 14);
+        b.wheel(-1.6, 0.6, 3.1, 0.8, s, 8); b.box(-1.8, -1.4, 0.7, 3, s * 2.7 - 0.15, s * 2.7 + 0.15, 13);
+    }
+    b.extrude([[-12.5, 6.0], [-17.6, 5.6], [-19, 10.8], [-17, 10.8]], 0.16, 0);
+    b.wheel(13, 0.45, 0.3, 0.6, 1, 8); b.box(12.85, 13.15, 0.5, 2.8, -0.15, 0.15, 13);
+    return b;
+}
+// ---- 58: water that shoots up where a hydrant stood (5 tall): a column that opens out
+function spray() { const b = builder(1); const A = ringY(b, 0, 0.12, 6), B = ringY(b, 3.2, 0.3, 6), C = ringY(b, 4.6, 0.9, 6), D = ringY(b, 3.4, 1.5, 6), E = ringY(b, 1.4, 1.9, 6); skin(b, A, B, 14); skin(b, B, C, 14); skin(b, C, D, 14); for (let j = 0; j < 6; j += 1) { const j1 = (j + 1) % 6; if (j % 2) b.quad(D[j], E[j], E[j1], D[j1], 14); } return b; }
+// ---- 59: a cow (2.2 long, 1.45 tall)
+function cow() {
+    const b = builder(1);
+    b.box(-0.85, 0.75, 0.65, 1.35, -0.33, 0.33, 14); b.box(-0.5, 0.1, 0.9, 1.37, -0.345, 0.345, 15); b.box(0.35, 0.76, 1.05, 1.36, -0.34, 0.2, 15);
+    b.box(0.7, 1.2, 1.05, 1.45, -0.17, 0.17, 14); b.box(1.18, 1.32, 1.05, 1.24, -0.12, 0.12, 4); b.box(0.86, 0.92, 1.4, 1.58, -0.24, 0.24, 13);
+    for (const x of [-0.7, 0.6]) for (const s of [-1, 1]) b.box(x - 0.08, x + 0.08, 0, 0.68, s * 0.22 - 0.07, s * 0.22 + 0.07, 14);
+    b.box(-0.92, -0.86, 0.7, 1.3, -0.03, 0.03, 15);
+    return b;
+}
+
 export const MESH_NAMES = ['SPORT', 'KNIGHT', 'TOP', 'PYR', 'SALOON', 'TAXI', 'POLICE', 'VAN', 'LORRY', 'BUS', 'MAN_S', 'MAN_A', 'MAN_B', 'MAN_D', 'BEACON',
-    'MAN_G', 'CHUTE', 'BIKE', 'BIKER', 'CYCLE', 'CYCLER', 'HELI', 'ROTOR', 'DIGGER', 'FLAME', 'DRONE', 'PALM'];
+    'MAN_G', 'CHUTE', 'BIKE', 'BIKER', 'CYCLE', 'CYCLER', 'HELI', 'ROTOR', 'DIGGER', 'FLAME', 'DRONE', 'PALM',
+    'PINE', 'PLANE', 'PROP', 'BOAT', 'JEEP', 'RACER', 'L_TORSO', 'L_HEAD', 'L_ARMU', 'L_ARML', 'L_LEGU', 'L_LEGL',
+    'BENCH', 'BIN', 'HYDR', 'TUB', 'CRATE', 'BARREL', 'LAMPP', 'CONE', 'BALL', 'TYRE', 'PIN', 'BALE', 'SIGN', 'FENCE', 'EXCH', 'VEND', 'BLADES', 'AIRL', 'SPRAY', 'COW',
+    'JEEPER', 'BOATER'];
 
 // ---- BVH: split where the surface-area cost is least, at most LEAF triangles a leaf, nodes in depth-first order ----
 // Node i: its first child is i + 1; `skip` is where to go on when the node is missed or done (0: out
@@ -558,11 +797,17 @@ function buildBVH(tris, verts) {
 export function meshData() {
     const meshes = [sportsCar(), knight(), spinTop(), pyramid(), saloon('plain'), saloon('taxi'), saloon('police'), van(), lorry(), bus(),
         person(0), person(24), person(-24), person(0, true), beacon(),
-        person(7, false, true), chute(), motorbike(false), motorbike(true), bicycle(false), bicycle(true), helicopter(), rotor(), digger(), flame(), drone(), palmCrown()];
+        person(7, false, true), chute(), motorbike(false), motorbike(true), bicycle(false), bicycle(true), helicopter(), rotor(), digger(), flame(), drone(), palmCrown(),
+        pine(), plane(), propeller(), speedboat(), jeep(), racer(), limb(0.12, 0.29, 0.2, 0), headPart(), limb(0.055, 0.16, 0.055, 0), limb(0.05, 0.16, 0.05, 0, [0.1, 0.045, 0.045, 0.045, 4]), limb(0.08, 0.21, 0.08, 5), limb(0.07, 0.21, 0.07, 5, [0.08, 0.08, 0.18, 0.075, 6]),
+        bench(), bin(), hydrant(), tub(), crate(), barrel(), lampPost(), cone(), ball(), tyre(), pin(), bale(), sign(), fence(), exchange(), vending(), blades(), airliner(), spray(), cow(),
+        jeep(true), speedboat(true)];
     const L = { TAX: [], TAY: [], TAZ: [], TUX: [], TUY: [], TUZ: [], TVX: [], TVY: [], TVZ: [], TNX: [], TNY: [], TNZ: [], TCL: [],
         NX0: [], NX1: [], NY0: [], NY1: [], NZ0: [], NZ1: [], NFI: [], NCN: [], NSK: [], MRT: [], MHT: [], MRD: [], MLX: [], MLZ: [] };
     const info = [];
+    // (corners to a fifth of a millimetre, before anything is made of them: what two triangles share stays one
+    // place, and three letters are enough for a number)
     for (const { V, T } of meshes) {
+        for (const v of V) for (let k = 0; k < 3; k++) v[k] = Math.round(v[k] * 5000) / 5000;
         const { order, nodes } = buildBVH(T, V);
         const t0 = L.TAX.length, n0 = L.NX0.length;
         for (const i of order) {
@@ -576,7 +821,8 @@ export function meshData() {
         }
         // (list items count from 1)
         for (const n of nodes) {
-            L.NX0.push(n.lo[0]); L.NX1.push(n.hi[0]); L.NY0.push(n.lo[1]); L.NY1.push(n.hi[1]); L.NZ0.push(n.lo[2]); L.NZ1.push(n.hi[2]);
+            const dn = (x) => (Math.round(x * 5000) - 1) / 5000, up = (x) => (Math.round(x * 5000) + 1) / 5000;
+            L.NX0.push(dn(n.lo[0])); L.NX1.push(up(n.hi[0])); L.NY0.push(dn(n.lo[1])); L.NY1.push(up(n.hi[1])); L.NZ0.push(dn(n.lo[2])); L.NZ1.push(up(n.hi[2]));
             L.NFI.push(n.cnt ? t0 + n.first + 1 : 0); L.NCN.push(n.cnt); L.NSK.push(n.skip < 0 ? 0 : n0 + n.skip + 1);
         }
         L.MRT.push(n0 + 1);
@@ -590,10 +836,9 @@ export function meshData() {
     return { L, info };
 }
 
-const fmt = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6));
+const fmt = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1e5) / 1e5));
 export function meshSource() {
     const { L, info } = meshData();
-    for (const [k, v] of Object.entries(L)) if (v.length > 5000) throw new Error(`list ${k}: ${v.length} items (playentry keeps 5000)`);
     // (the lists as numbers, each as it is written: build.mjs packs the long ones)
     const lists = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.map((x) => Number(fmt(x)))]));
     const consts = MESH_NAMES.map((n, i) => `const MESH_${n} = ${i + 1};`).join(' ') + '\n';

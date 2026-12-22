@@ -1,5 +1,5 @@
 // How large the game's pictures get, and how long the frames take, with the real clock.
-//   node test/speed.mjs [file.ent] [--mode entry] [--secs 6]
+//   node test/speed.mjs [file.ent] [--mode entry] [--secs 6] [--only driving,beach]   (names, or parts of them; one run at a time: two would slow each other)
 import path from 'node:path';
 import { HERE, start, writePng } from './lib.mjs';
 
@@ -11,7 +11,9 @@ const mode = opt('mode', 'js'), secs = Number(opt('secs', 6));
 const w = await start(file, { mode });
 w.begin();
 const L = (n) => w.list(n);
+const only = opt('only', '').split(',').filter(Boolean);
 function run(name, seconds) {
+    if (only.length && !only.some((o) => name.includes(o))) return;
     const t0 = performance.now(), f0 = w.get('$SCREEN_FRAME');
     let frames = 0, worst = 0, over = 0, lv = 0, step = 0, n = 0, next = t0, share = 0;
     while (performance.now() - t0 < seconds * 1000) {
@@ -117,4 +119,40 @@ run('the building site', secs);
     w.hold([], [87]);
     put(669.8, 300, 90); L('VY')[0] = 6.2; w.frames(3);
     run('over the canal', secs);
+    w.hold([], [87]);
+}
+// v0.4: outside the town (hills, woods, farmland seen for a kilometre and more), a heap of things knocked over, a race
+if (w.vm.lists && w.vm.model.lists.some((l) => l.name === 'LOK')) {
+    const H = L('HTV'), ground = (x, z) => { const i = Math.floor(x / 8), j = Math.floor(z / 8); return Math.max(H[j * 289 + i], H[j * 289 + i + 1], H[(j + 1) * 289 + i], H[(j + 1) * 289 + i + 1]) / 32 - 8; };
+    const go = (x, z, yaw) => {
+        put(x, z, yaw);
+        for (const n of ['VY', 'IY']) L(n)[0] = ground(x, z) + 0.1;
+        for (const n of ['WX', 'WY', 'WZ', 'VVY']) L(n)[0] = 0;
+        L('LYW')[0] = 9999; L('VAW')[0] = 1; L('BON')[0] = 0; L('VHP')[0] = 100;
+        w.set('tgX', x); w.set('tgZ', z); w.set('yaw', yaw); w.frames(20);
+    };
+    go(1200, 1470, 26); w.hold([87]);
+    run('a farm lane', secs);
+    w.hold([], [87]);
+    // (where most trees stand within 60 m)
+    const X = L('IX'), Z = L('IZ'), M = L('IMS'), trees = [];
+    for (let i = 0; i < M.length; i++) if (M[i] === 28 && X[i] > 1100) trees.push(i);
+    let b = 0, n = 0;
+    for (const i of trees) { let m = 0; for (const j of trees) if (Math.hypot(X[i] - X[j], Z[i] - Z[j]) < 60) m++; if (m > n) { n = m; b = i; } }
+    go(X[b] - 40, Z[b] + 3, 0);
+    run('the woods', secs);
+    go(1880, 420, 30);
+    run('the airport', secs);
+    // (tyres on the ground for leaps, driven into)
+    const K = L('LOK'), PX = L('LOX'), PZ = L('LOZ');
+    n = 0;
+    for (let i = 0; i < K.length; i++) { let m = 0; for (let j = 0; j < K.length; j++) if (Math.hypot(PX[i] - PX[j], PZ[i] - PZ[j]) < 5) m++; if (m > n) { n = m; b = i; } }
+    go(PX[b] - 12, PZ[b], 0); L('VVX')[0] = 24;
+    const t0 = w.get('stProp');
+    run('things knocked over', Math.min(secs, 4));
+    if (!only.length || only.includes('things')) console.log('  (' + (w.get('stProp') - t0) + ' of the ' + n + ' things there)');
+    // (the marker there begins the race: into a racing car, four others ahead)
+    go(1296, 2166, 180); w.frames(120); w.hold([87]);
+    run('the race', secs);
+    w.hold([], [87]);
 }

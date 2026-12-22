@@ -145,13 +145,12 @@ function setLight(ah) {
 // 1 when a key has been pressed since the last frame: it is seen held down now and was not before,
 // or its own script (keyHit, below) has taken the press - a key tapped and let go between two
 // frames is never seen held down.
-function M_EDGE(o, code, slot) {
-  kn = 0;
-  if (key(code)) kn = 1;
-  o = KQ[slot];
-  if (kn == 1 && KP[slot] == 0) o = 1;
-  KQ[slot] = 0;
-  KP[slot] = kn;
+function M_EDGE(o, code, slot) { kn = 0; if (key(code)) kn = 1; o = keyNew(slot, kn); }
+function keyNew(aslot, akn) {
+  let slot = aslot * 1, o = KQ[slot];
+  if (akn == 1 && KP[slot] == 0) o = 1;
+  KQ[slot] = 0; KP[slot] = akn * 1;
+  return o;
 }
 
 // (a key held down keeps "pressing" by itself, and a press that the frame has seen is not counted again)
@@ -182,28 +181,32 @@ function worldInit() {
   while (k < NPED) { pedSpawn(k, 8); k++; }
 }
 
-// the player's car back on the nearest street, in its lane
+// the player's vehicle set on its wheels again: in the town in the nearest street's lane, elsewhere where it is
 function carReset() {
-  let c = plCar, x = IX[c], z = IZ[c], gx = Math.round(x / PITCH), gz = Math.round(z / PITCH), d = 0;
-  if (gx < 1) gx = 1;
-  if (gx > 9) gx = 9;
-  if (gz < 1) gz = 1;
-  if (gz > 9) gz = 9;
-  if (Math.abs(x - gx * PITCH) < Math.abs(z - gz * PITCH)) {
-    d = 3;
-    if (ISN[c] > 0) d = 1;
-    x = gx * PITCH - DZV[d + 1] * LANE;
-  } else {
-    d = 2;
-    if (ICS[c] > 0) d = 0;
-    z = gz * PITCH + DXV[d + 1] * LANE;
+  let c = plCar, x = IX[c], z = IZ[c], gx = Math.round(x / PITCH), gz = Math.round(z / PITCH), d = 0, tn = 0, y = VY[c];
+  M_TOWN(tn, x, z);
+  if (tn == 1 && VTY[c] != T_BOAT && VTY[c] != T_PLANE && z < 950) {
+    if (gx < 1) gx = 1;
+    if (gx > NIX) gx = NIX;
+    if (gz < 1) gz = 1;
+    if (gz > 9) gz = 9;
+    if (Math.abs(x - gx * PITCH) < Math.abs(z - gz * PITCH)) {
+      d = 3;
+      if (ISN[c] > 0) d = 1;
+      x = gx * PITCH - DZV[d + 1] * LANE;
+    } else {
+      d = 2;
+      if (ICS[c] > 0) d = 0;
+      z = gz * PITCH + DXV[d + 1] * LANE;
+    }
+    IX[c] = clampW(x); IZ[c] = clampW(z); VYAW[c] = d * 90; y = roadY(x, z, 0);
+  } else if (VTY[c] == T_BOAT) y = 0;
+  else {
+    // (not into what is over it: up to the floor there, no farther)
+    floorAt(x, z, y + 0.6); y = flY;
   }
-  if (x < 10) x = 10;
-  if (x > WORLD - 10) x = WORLD - 10;
-  if (z < 10) z = 10;
-  if (z > WORLD - 10) z = WORLD - 10;
-  IX[c] = x; IZ[c] = z; VYAW[c] = d * 90; ICS[c] = cosd(d * 90); ISN[c] = sind(d * 90);
-  VVX[c] = 0; VVZ[c] = 0; VSP[c] = 0; VSTE[c] = 0;
+  VY[c] = y + 0.25; IY[c] = VY[c]; bodyUp(c); LYW[c] = 9999;
+  VVX[c] = 0; VVY[c] = 0; VVZ[c] = 0; VSP[c] = 0; VSTE[c] = 0;
   camIdle = 9;
 }
 
@@ -211,8 +214,10 @@ function carReset() {
 function useCar() {
   let c = 0, k = 0;
   if (plCar > 0) {
-    if (Math.abs(VSP[plCar]) < 4 || VTY[plCar] == T_HELI) { carLeave(); camIdle = 0; }
-    else say('거의 멈춰야 내릴 수 있습니다', 1.5);
+    c = plCar; k = tgSp;
+    carLeave(); camIdle = 0;
+    // (out of a car that is going he tumbles over the road)
+    if (k > 5 && VTY[c] != T_HELI && VTY[c] != T_PLANE && VTY[c] != T_BOAT) { plFall(tgVX, 1.5, tgVZ, 1 + k * 0.05); if (k > 8) { plHP -= (k - 8) * 1.5; plHurt = 0; } }
   } else {
     c = carAtHand();
     // (a counter, a lift, a bed at hand comes before a car)
@@ -236,13 +241,19 @@ function gameStep(adt, athr, aste, ahb, amx, amz, arun, ajump, afire, aaim) {
   nearCars(tgX, tgZ);
   gunStep(afire, aaim, dt);
   bulStep(dt);
-  if (plCar > 0) driveStep(athr, aste, ahb, arun, dt); else footStep(amx, amz, arun, ajump, dt);
-  helisStep(dt);
+  if (plRag > 0) plLies(dt);
+  else if (plCar > 0) driveStep(athr, aste, ahb, arun);
+  else footStep(amx, amz, arun, ajump, dt);
   useStep(dt);
   floorStep();
-  if (evHeli > 3) { shake = evHeli * 0.05; if (shake > 0.6) shake = 0.6; }
   carsStep(dt, frameN);
-  carPairs();
+  physStep(dt);
+  if (plCar > 0) driveEnd();
+  if (evHeli > 3) { shake = evHeli * 0.05; if (shake > 0.6) shake = 0.6; }
+  helisStep(dt);
+  thingsStep(dt);
+  ragStep(dt);
+  leapStep(dt);
   burnStep(dt);
   phStep(dt);
   pedsStep(dt, frameN);
@@ -263,7 +274,7 @@ function gameStep(adt, athr, aste, ahb, amx, amz, arun, ajump, afire, aaim) {
   hlOn = 0;
   if (c > 0 && lightsI > 0.3) {
     hlOn = 1;
-    hlX = IX[c] + ICS[c] * (TYL[VTY[c]] - 0.2); hlY = 0.7; hlZ = IZ[c] + ISN[c] * (TYL[VTY[c]] - 0.2);
+    hlX = IX[c] + ICS[c] * (TYL[VTY[c]] - 0.2); hlY = VY[c] + 0.7; hlZ = IZ[c] + ISN[c] * (TYL[VTY[c]] - 0.2);
     hlDX = ICS[c]; hlDZ = ISN[c];
   }
   hudStep(dt);
@@ -288,7 +299,8 @@ function camSet(adt) {
       k = 2.4 * dt;
       if (k > 1) k = 1;
       yaw += angDiff(VYAW[c], yaw) * k;
-      pitch += (-8 - pitch) * k;
+      // (uphill it looks up, downhill down)
+      pitch += (IFY[c] * ITL[c] * 34 - 8 - pitch) * k;
     }
     k = Math.abs(v) / 45;
     if (k > 1) k = 1;
@@ -322,7 +334,7 @@ function camSet(adt) {
     while (i <= NOWN) { MBI[i] = rayN + 1; i++; }
     lim = dist + 0.5;
     if (fY > 0.001) { k = ty / fY; if (k < lim) lim = k; }
-    t = trace(tx, ty, tz, 0 - fX, 0 - fY, 0 - fZ, lim) - 0.5;
+    t = cast(tx, ty, tz, 0 - fX, 0 - fY, 0 - fZ, lim, 0) - 0.5;
     if (t < 0.6) t = 0.6;
     if (t < camD) camD = t;
     else {
@@ -352,10 +364,10 @@ function camSet(adt) {
 }
 
 function titleText() {
-  let s = '유 리   도 시   v0.3\n';
-  s = str(s, '광선으로 그린 도시에서 걷고, 타고, 날고, 일을 맡고, 경찰을 따돌리는 게임\n\n');
+  let s = '유 리   도 시   v0.4\n';
+  s = str(s, '광선으로 그린 도시와 산과 바다에서 걷고, 몰고, 날고, 부딪치고, 일을 맡는 게임\n\n');
   s = str(s, 'W A S D 걷기·운전   ·   F 타기·내리기·쓰기   ·   Space 뛰기·사이드 브레이크\n');
-  s = str(s, '마우스나 방향키 둘러보기   ·   V 시점   ·   M 지도   ·   P 사진 모드   ·   H 도움말\n');
+  s = str(s, '마우스나 방향키 둘러보기   ·   B 탈것 부르기   ·   M 지도   ·   P 사진 모드   ·   H 도움말\n');
   s = str(s, 'K L 화질 (프레임을 낮추고 그림을 더 크고 세밀하게)\n\n');
   if (exact == 1) s = str(s, '※ 지금은 "엔트리 연산"이라 매우 느립니다. 가속기 막대에서 "JS 연산"을 골라 주세요.\n');
   s = str(s, 'Enter 키를 누르거나 화면을 누르면 시작합니다');
@@ -384,7 +396,7 @@ on('start', 'main', function () {
   } else {
     if (pA + pB == 0.3) exact = 1;
     timerStart();
-    // (the meshes and the tone table are kept as texts in the file: build.mjs packLists)
+    // (the town, the meshes and the tone table are kept as texts in the file: build.mjs packLists, bake.mjs)
     unpackLists();
     i = 0;
     while (i < 65536) {
@@ -394,9 +406,15 @@ on('start', 'main', function () {
     }
     i = 0;
     while (i < 1024) { CSN.push(cosd(i * 0.3515625)); SNN.push(sind(i * 0.3515625)); i++; }
-    genCity();
+    i = 0;
+    while (i < MPN * MPN) { MPC.push(0); i++; }
+    i = 0;
+    while (i < MQMAX) { MPQ.push(0); i++; }
+    squareUp();
+    landInit();
     gridBuild();
     dynInit();
+    thingsInit();
     worldInit();
     setLight(todH);
     tipT = titleText(); tipN++;
@@ -432,7 +450,8 @@ on('start', 'main', function () {
       if (yaw > 720) yaw -= 720;
       if (yaw < -720) yaw += 720;
       // ---- the keys that switch something ----
-      if (e != 2) { M_EDGE(e, 13, 11); if (e == 1 && gMode == 0) { gMode = 1; e = 2; } }
+      if (e != 2) { M_EDGE(e, 13, 11); if (e == 1) { if (gMode == 0) { gMode = 1; e = 2; } else if (gMode == 1 && clT > 0) { clT = 0; callVeh(); } } }
+      if (clT > 0) clT -= dt;
       if (e == 2) {
         // the game begins
         tipT = ''; tipN++; helpOn = 0;
@@ -454,7 +473,7 @@ on('start', 'main', function () {
           gMode = 2; mvRound = 0;
           mapDraw();
           tB1 = '지도  ·  흰 점: 나  ·  노랑 퀵 배달 · 주황 택시 · 하늘 경주 · 빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소';
-          tB2 = 'M: 돌아가기  ·  작은 점은 들어갈 수 있는 곳: 연두 편의점 · 주황 식당 · 노랑 카페 · 분홍 옷 · 흰 약국 · 보라 총포사 · 하늘 오락실 · 파랑 승강기(여러 층·옥상)'; tBn++;
+          tB2 = 'M: 돌아가기  ·  작은 점은 들어갈 수 있는 곳: 연두 편의점 · 주황 식당 · 노랑 카페 · 분홍 옷 · 흰 약국 · 보라 총포사 · 하늘 오락실 · 파랑 승강기 · 회색 탈것'; tBn++;
           tA1 = str(' 번 돈 ₩ ', fmtN(stEarn), '  ·  끝낸 일 ', stJobs, '  ·  유리 조각 ', gemN, '/', nGem, ' ');
           tA2 = str(' 쏜 총알 ', stShots, '  ·  턴 계산대 ', stRob, '  ·  터진 차 ', stBoom, '  ·  붙잡힘 ', stBust, '  ·  가장 높았던 수배 ', heatTop, ' '); tAn++;
         } else if (gMode == 2) { gMode = 1; hudT = 0; }
@@ -514,7 +533,12 @@ on('start', 'main', function () {
         else { wxS = 3; wxT = 40; say('날씨: 비가 그칩니다', 1.8); }
       }
       M_EDGE(e, 82, 7);
-      if (e == 1 && gMode == 1 && plCar > 0) { if (Math.abs(VSP[plCar]) < 6 && VTY[plCar] != T_HELI) carReset(); }
+      if (e == 1 && gMode == 1 && plRag == 0) {
+        if (plCar == 0) grab();
+        else if (tgSp < 6 && (VTY[plCar] != T_HELI || IUY[plCar] < 0.6)) carReset();
+      }
+      // B: a vehicle brought here
+      M_EDGE(e, 66, 26); if (e == 1 && gMode == 1) callNext();
       M_EDGE(e, 8, 10);
       if (e == 1 && gMode == 1) msFail('그만두었습니다');
       // K L: coarser and finer pictures
@@ -592,6 +616,9 @@ on('start', 'main', function () {
           shownAt = now;
           lvNow = lv; rateNow = rateA;
         }
+      } else if (gMode == 2) {
+        // ---- the map: drawn again while there are places it has not looked at ----
+        if (mqN > 0) { instBucket(); mapDraw(); }
       } else if (gMode == 3) {
         // ---- the photo mode: the eye flies; a moving picture while it does, the refined one when it rests ----
         sp = 10;
@@ -718,6 +745,7 @@ on('key:80', 'main', function () { keyHit(4); });
 on('key:72', 'main', function () { keyHit(5); });
 on('key:84', 'main', function () { keyHit(6); });
 on('key:82', 'main', function () { keyHit(7); });
+on('key:66', 'main', function () { keyHit(26); });
 on('key:71', 'main', function () { keyHit(16); });
 on('key:90', 'main', function () { keyHit(8); });
 on('key:88', 'main', function () { keyHit(9); });

@@ -8,7 +8,8 @@
 // From four wanted levels on a police helicopter comes: it keeps over the middle of the street
 // the player is in, and gets there along the streets (never through a house).
 // The game's spare instances: 1 the parachute, 2 3 the rotors, 4 5 the police helicopter and its
-// rotor, 6 7 flames, 8 the flash of a blast.
+// rotor, 6 7 flames, 8 the flash of a blast, 9 to 14 drones, 15 a hydrant's water, 16 17 the aeroplanes'
+// propellers, 18 to 21 the wind turbines' blades.
 // ============================================================
 let boomT = 0, boomX = 0, boomY = 0, boomZ = 0, stBoom = 0, evBoom = 0;
 let phOn = 0, phX = 0, phY = 0, phZ = 0, phA = 0;
@@ -21,41 +22,20 @@ function fxSet(ak, ax, ay, az, asc, ayaw) {
 
 // car c blows up
 function boom(ac) {
-  let c = ac * 1, x = IX[c], z = IZ[c], k = 1, i = 0, b = 1, dx = 0, dz = 0, d = 0;
-  stBoom++; evBoom = 1; boomT = 0.4; boomX = x; boomY = VY[c]; boomZ = z;
-  IDM[c] = 0.1; VVX[c] = 0; VVZ[c] = 0; VSP[c] = 0;
-  if (VKD[c] == CK_TRAF || VKD[c] == CK_POL) { VKD[c] = CK_FREE; VPU[c] = 0; VAW[c] = 0; }
-  while (k < NPED) {
-    i = NCAR + k;
-    if (QST[k] >= 1 && QST[k] <= 3) {
-      dx = IX[i] - x; dz = IZ[i] - z;
-      if (dx * dx + dz * dz < 81) { QST[k] = 4; QT[k] = 8 + rnd() * 6; IMS[i] = MESH_MAN_D; }
-    }
-    k++;
-  }
-  while (b <= NCAR) {
-    if (b != c && VKD[b] != CK_NONE && IMS[b] > 0) {
-      dx = IX[b] - x; dz = IZ[b] - z; d = dx * dx + dz * dz;
-      if (d < 64 && Math.abs(VY[b] - VY[c]) < 4) {
-        d = Math.sqrt(d) + 0.5;
-        carHurt(b, 22 * (1 - d / 9) + 2.5);
-        VVX[b] += dx / d * 5; VVZ[b] += dz / d * 5;
-        if (VKD[b] == CK_FREE) VAW[b] = 1;
-      }
-    }
-    b++;
-  }
-  dx = tgX - x; dz = tgZ - z; d = Math.sqrt(dx * dx + dz * dz);
-  if (c == plCar) {
+  let c = ac * 1, mine = 0;
+  if (c == plCar) mine = 1;
+  IDM[c] = 0.1;
+  if (VKD[c] == CK_TRAF || VKD[c] == CK_POL || VKD[c] == CK_RACE) { VKD[c] = CK_FREE; VPU[c] = 0; }
+  blast(IX[c], VY[c] + 0.7, IZ[c], c);
+  // (it is thrown up itself)
+  VAW[c] = 1;
+  if (BON[c] > 0) { wake(c); VVY[c] += 4.5; WX[c] += (rnd() - 0.5) * 4; WZ[c] += (rnd() - 0.5) * 4; }
+  if (mine == 1) {
     plHP -= 75; plHurt = 0;
     carLeave();
+    plFall(VVX[c] + 3, 5, VVZ[c], 2);
     say('차가 폭발했습니다!', 2.5);
-  } else if (d < 10 && plCar == 0 && Math.abs(plY - VY[c]) < 4) {
-    plHP -= 62 * (1 - d / 10); plHurt = 0;
-    plVX += dx / (d + 0.1) * 7; plVZ += dz / (d + 0.1) * 7;
   }
-  if (d < 45) shake = 0.9 * (1 - d / 45);
-  pedsScare(x, z, 45);
 }
 
 function burnStep(adt) {
@@ -87,7 +67,8 @@ function burnStep(adt) {
       if (VHP[c] > 0) VBT[c] = 0;
       else if (dx * dx + dz * dz > 32400 && c != plCar) {
         VBT[c] = 0;
-        if (c > NPARK && c <= C_X0) carHide(c);
+        if (c > C_X0 && c <= C_CL0) specHome(c - C_X0);
+        else if (c > NPARK || VY[c] < -0.5) carHide(c);
         else { VHP[c] = 100; IDM[c] = 1; }
       }
     }
@@ -101,18 +82,18 @@ function burnStep(adt) {
 }
 
 // the nearest street's middle line to a place, one way: a (whole streets only)
-function M_STREET(o, a) {
+function M_STREET(o, a, last) {
   o = Math.round(a / PITCH);
   if (o < 1) o = 1;
-  if (o > NBLK - 1) o = NBLK - 1;
+  if (o > last) o = last;
   o = o * PITCH;
 }
 
 function phStep(adt) {
   let dt = adt * 1, gx = 0, gz = 0, hx = 0, hz = 0, tx = 0, tz = 0, wx = 0, wz = 0, wy = 46, dx = 0, dz = 0, d = 0, k = 0, off = 20 * sind(gT * 24);
   if (heat >= 4 && gMode == 1) {
-    M_STREET(gx, tgX);
-    M_STREET(gz, tgZ);
+    M_STREET(gx, tgX, NIX);
+    M_STREET(gz, tgZ, 9);
     if (phOn == 0) {
       // it comes in along the player's street, from three blocks away
       phOn = 1; phY = 120;
@@ -120,22 +101,26 @@ function phStep(adt) {
       else { phZ = gz; phX = gx - 3 * PITCH; if (phX < PITCH) phX = gx + 3 * PITCH; }
       say('경찰 헬기가 떴습니다', 2.5);
     }
-    M_STREET(hx, phX);
-    M_STREET(hz, phZ);
+    M_STREET(hx, phX, NIX);
+    M_STREET(hz, phZ, 9);
+    M_TOWN(k, tgX, tgZ);
+    // (out in the open it flies straight to him, high over the hills)
+    if (k == 0) { wx = tgX + off; wz = tgZ; wy = landY(phX, phZ); if (plY > wy) wy = plY; wy += 42; }
+    else
     if (Math.abs(tgX - gx) < Math.abs(tgZ - gz)) {
       // he is in the street x = gx
       tx = gx; tz = tgZ + off;
       wx = tx; wz = tz;
       if (Math.abs(phX - tx) > 1) {
         if (Math.abs(phZ - hz) < 1) wz = hz;
-        else { wx = hx; M_STREET(wz, tz); }
+        else { wx = hx; M_STREET(wz, tz, 9); }
       }
     } else {
       tx = tgX + off; tz = gz;
       wx = tx; wz = tz;
       if (Math.abs(phZ - tz) > 1) {
         if (Math.abs(phX - hx) < 1) wx = hx;
-        else { wz = hz; M_STREET(wx, tx); }
+        else { wz = hz; M_STREET(wx, tx, NIX); }
       }
     }
   } else if (phOn == 1) {

@@ -48,16 +48,27 @@ function M_PELLET() {
   tG = 160;
   if (dy < -0.000001) { tG = (0 - eyeY) / dy; if (tG > 160) tG = 160; }
   MBI[I_PLAYER] = rayN + 1;
-  t = trace(eyeX, eyeY, eyeZ, dx, dy, dz, tG);
+  t = cast(eyeX, eyeY, eyeZ, dx, dy, dz, tG, 0);
   shotHit(dmg);
   if (shN < 8) { shN++; SHX[shN] = eyeX + dx * t; SHY[shN] = eyeY + dy * t; SHZ[shN] = eyeZ + dz * t; }
 }
 
 // what a shot that has met hitP does there (dmg: what it does to a car)
 function shotHit(admg) {
-  let dmg = admg * 1, i = 0, pk = 0;
+  let dmg = admg * 1, i = 0, pk = 0, k = 0, q = 0;
+  if (hitP > 0) k = POB[hitP]; else if (hitP < 0 - NOWN) k = POI[0 - hitP];
+  if (k > 0) {
+    // (a thing that stood fast until now: it comes loose)
+    free(k);
+    if (LOB[k] > 0) hitP = 0 - I_PR0 - LOB[k];
+  }
   if (hitP < 0) {
     i = 0 - hitP;
+    if (i <= NCAR || (i > I_PR0 && i <= I_PR0 + NPR)) {
+      // the shot pushes it
+      if (BON[i] > 0 && BON[i] < 3) { wake(i); q = dmg * 0.012 / (PKM[BKI[i]] + 0.03); if (q > 7) q = 7; VVX[i] += fX * q; VVY[i] += fY * q + q * 0.25; VVZ[i] += fZ * q; WX[i] += (rnd() - 0.5) * q; WY[i] += (rnd() - 0.5) * q; WZ[i] += (rnd() - 0.5) * q; }
+      if (i > I_PR0) { PAG[i - I_PR0] = 0; if (BKI[i] == NTY + LK_BARREL && PFU[i - I_PR0] == 0) PFU[i - I_PR0] = 0.05; }
+    }
     if (i <= NCAR) {
       // a car: its engine suffers; whoever drives it steps on it
       VHP[i] -= dmg * 0.4;
@@ -70,10 +81,12 @@ function shotHit(admg) {
       // somebody: down he goes, and stays down
       pk = i - NCAR;
       if (QST[pk] >= 1 && QST[pk] <= 3) {
-        QST[pk] = 4; QT[pk] = 25; IMS[i] = MESH_MAN_D;
+        q = dmg * 0.09;
+        if (q > 6) q = 6;
+        pedDown(pk, fX * q, 0.6, fZ * q); QT[pk] = 25;
         evShotPed = 1;
       }
-    } else if (i > I_XT0 + 8) droneHit(i - I_XT0 - 8);
+    } else if (i > I_XT0 + 8 && i <= I_XT0 + 14) droneHit(i - I_XT0 - 8);
   } else if (hitP > 0) {
     if (PM[hitP] == ST_TARGET) { PM[hitP] = ST_TDOWN; evShotTg++; }
   }
@@ -110,7 +123,7 @@ function bulStep(adt) {
         tG = len;
         if (dy < -0.000001) { t = (0 - y) / dy; if (t < tG) tG = t; }
         MBI[I_PLAYER] = rayN + 1;
-        t = trace(x, y, z, dx, dy, dz, tG);
+        t = cast(x, y, z, dx, dy, dz, tG, 0);
         go = 0; pane = 0;
         if (hitP > 0) { if (PM[hitP] == ST_PANE && n < 4) pane = 1; }
         if (pane == 1) {
@@ -146,7 +159,7 @@ function scAim() {
     tG = 1500;
     if (dy < -0.000001) { tG = (0 - eyeY) / dy; if (tG > 1500) tG = 1500; }
     MBI[I_PLAYER] = rayN + 1;
-    t = trace(eyeX, eyeY, eyeZ, dx, dy, dz, tG);
+    t = cast(eyeX, eyeY, eyeZ, dx, dy, dz, tG, 0);
     d = t;
     if (d > 900) d = 900;
     k++;
@@ -223,8 +236,7 @@ function gunStep(afire, aaim, adt) {
       if (QST[k] >= 1 && QST[k] <= 3) {
         dx = IX[i] - plX; dz = IZ[i] - plZ;
         if (dx * dx + dz * dz < 2.9 && dx * cosd(yaw) + dz * sind(yaw) > 0.2) {
-          QST[k] = 4; QT[k] = 5 + rnd() * 3; IMS[i] = MESH_MAN_D;
-          IX[i] += cosd(yaw) * 0.7; IZ[i] += sind(yaw) * 0.7;
+          pedDown(k, cosd(yaw) * 4.2, 1.6, sind(yaw) * 4.2);
           crime(1.1); shake = 0.2; evPunch = 1;
           k = NPED;
         }
@@ -249,11 +261,11 @@ function polFire(adt) {
           // (does it see him? its own car and his are not in the way)
           MBI[c] = rayN + 1; MBI[I_PLAYER] = rayN + 1;
           if (plCar > 0) MBI[plCar] = rayN + 1;
-          t = trace(IX[c], 1.5, IZ[c], dx / d, (ty - 1.5) / d, dz / d, d);
+          t = cast(IX[c], VY[c] + 1.5, IZ[c], dx / d, (ty - VY[c] - 1.5) / d, dz / d, d, 0);
           if (hitP == 0) {
             hit = 1;
             shN = 1; shPic = 2; shFoe = 1;
-            mzX = IX[c]; mzY = 1.5; mzZ = IZ[c];
+            mzX = IX[c]; mzY = VY[c] + 1.5; mzZ = IZ[c];
             SHX[1] = tgX + (rnd() - 0.5) * 1.2; SHY[1] = ty + (rnd() - 0.5) * 0.8; SHZ[1] = tgZ + (rnd() - 0.5) * 1.2;
             if (rnd() < 0.3 + 0.05 * heat) {
               if (plCar > 0) { VHP[plCar] -= 3; if (VHP[plCar] < 0) VHP[plCar] = 0; IDM[plCar] = 0.3 + 0.7 * VHP[plCar] / 100; }

@@ -13,12 +13,13 @@ import { compileProgram } from './ejs.mjs';
 import { expandMacros, declareImplicit } from './inline.mjs';
 import { packEnt } from './pack.mjs';
 import { meshSource } from './mesh.mjs';
+import { bake, putBaked } from './bake.mjs';
 
 const require = createRequire(new URL('../../entry-vibe-coding/package.json', import.meta.url));
 const acorn = require('acorn');
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '0.3';
+export const VERSION = '0.4';
 export const NAME = '유리 도시';
 // Frames a second. A frame of this work is 25 ms of work (FRAME in render.js): at 60 a second the
 // accelerator's timer would call for frames faster than they are done, and the page would stop answering.
@@ -26,7 +27,7 @@ const SPEED = 30;
 // The most letters of project.json a build may have (the site's limit is about 16.1 MB; see build()).
 export const JSON_MAX = 15.5e6;
 export const OUT = path.join(HERE, '..', '..', `${NAME} v${VERSION}.ent`);
-export const FILES = ['scene.js', 'site.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'heli.js', 'guns.js', 'use.js', 'rooms.js', 'floors.js', 'roads.js', 'beach.js', 'fx.js', 'jobs.js', 'hud.js', 'render.js', 'main.js'];
+export const FILES = ['scene.js', 'site.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'heli.js', 'guns.js', 'use.js', 'rooms.js', 'floors.js', 'roads.js', 'beach.js', 'fx.js', 'phys.js', 'things.js', 'jobs.js', 'wild.js', 'hud.js', 'render.js', 'main.js'];
 
 const read = (f) => fs.readFileSync(path.join(HERE, 'src', f), 'utf8');
 
@@ -35,51 +36,62 @@ const read = (f) => fs.readFileSync(path.join(HERE, 'src', f), 'utf8');
 // the site takes a work of a limited size (JSON_MAX). So a list of 64 numbers or more starts empty, and
 // its numbers stand in PKS: each as a whole number (of millionths, where it has decimals) less the
 // list's smallest, in w digits of 64 (PKA), in texts of up to 8000 letters, each led by a P so that it
-// stays a text. unpackLists() - the first thing the work does - fills the lists. -> the source for it
+// stays a text. ~ and two digits: the number before it so many times more. Lists that are equally long are
+// filled in one loop. unpackLists() - the first thing the work does - fills them. -> the source for it
 const PKA = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/';
+const SCALES = [1, 10, 100, 500, 1000, 5000, 10000, 100000, 1000000];
 export function packLists(L) {
-    const parts = [], texts = [], unpack = [];
-    let first = '', items = 0;
+    const parts = [], texts = [], groups = new Map();
+    let first = '', items = 0, lists = 0;
     for (const [k, v0] of Object.entries(L)) {
         const plain = () => parts.push(`let ${k} = [${v0.join(',')}];`);
         if (process.env.NOPACK === '1' || v0.length < 64 || !v0.every((x) => typeof x === 'number' && Number.isFinite(x))) { plain(); continue; }
-        let S = 1;
-        while (S <= 1e6 && !v0.every((x) => Math.round(x * S) / S === x)) S *= 10;
-        if (S > 1e6) { plain(); continue; }
+        const S = SCALES.find((m) => v0.every((x) => Math.round(x * m) / m === x));
+        if (!S) { plain(); continue; }
         const v = v0.map((x) => Math.round(x * S));
         let mn = v[0], mx = v[0];
         for (const x of v) { if (x < mn) mn = x; if (x > mx) mx = x; }
         let w = 1; while (64 ** w <= mx - mn) w++;
         if (w > 5) { plain(); continue; }
-        const per = Math.floor(7999 / w), a = texts.length + 1;
-        for (let s = 0; s < v.length; s += per) {
-            let t = 'P';
-            for (const x of v.slice(s, s + per)) { let d = x - mn, q = ''; for (let j = 0; j < w; j++) { q = PKA[d % 64] + q; d = Math.floor(d / 64); } t += q; }
-            texts.push(t);
+        const dig = (d, n) => { let q = ''; for (let j = 0; j < n; j++) { q = PKA[d % 64] + q; d = Math.floor(d / 64); } return q; };
+        const a = texts.length + 1;
+        let t = 'P';
+        const put = (q) => { if (t.length + q.length > 8000) { texts.push(t); t = 'P'; } t += q; };
+        for (let s = 0; s < v.length;) {
+            let e = s + 1; while (e < v.length && v[e] === v[s] && e - s < 4095) e++;
+            put(dig(v[s] - mn, w));
+            if ((e - s - 1) * w > 3) { put('~' + dig(e - s - 1, 2)); s = e; } else s++;
         }
+        texts.push(t);
         // (what the work will do with it, done here: every number must come back as it was)
-        let at = 0;
-        for (let c = a; c <= texts.length; c++) for (let j = 1; j < texts[c - 1].length; j += w, at++) {
-            let x = 0;
-            for (let q = 0; q < w; q++) x = x * 64 + PKA.indexOf(texts[c - 1][j + q]);
-            if ((S === 1 ? x + mn : (x + mn) / S) !== v0[at]) throw new Error(`packing ${k}: item ${at + 1} does not come back as it was`);
+        const back = [];
+        for (let c = a; c <= texts.length; c++) for (let j = 1; j < texts[c - 1].length;) {
+            const s = texts[c - 1];
+            if (s[j] === '~') { for (let r = PKA.indexOf(s[j + 1]) * 64 + PKA.indexOf(s[j + 2]); r > 0; r--) back.push(back[back.length - 1]); j += 3; continue; }
+            let x = 0; for (let q = 0; q < w; q++) x = x * 64 + PKA.indexOf(s[j + q]);
+            back.push((x + mn) / S); j += w;
         }
-        if (at !== v0.length) throw new Error(`packing ${k}: ${at} items of ${v0.length}`);
-        unpack.push(`    unpk(${a}, ${texts.length}, ${w}, ${mn}); i = 1; while (i <= UPK.length) { ${k}.push(${S === 1 ? 'UPK[i]' : 'UPK[i] / ' + S}); i = i + 1; }`);
+        if (back.length !== v0.length || !back.every((x, i) => x === v0[i])) throw new Error(`packing ${k}: it does not come back as it was`);
+        if (!groups.has(v.length)) groups.set(v.length, []);
+        groups.get(v.length).push([k, `unpk(${a}, ${texts.length}, ${w}, ${mn}, ${S});`]);
         parts.push(`let ${k} = [];`);
         if (!first) first = k;
-        items += v0.length;
+        items += v0.length; lists++;
     }
+    const unpack = [...groups].map(([n, g]) => `    UPK = []; ${g.map((x) => x[1]).join(' ')} i = 1; while (i <= ${n}) { ${g.map((x, j) => `${x[0]}.push(UPK[${j ? 'i + ' + j * n : 'i'}]);`).join(' ')} i = i + 1; }`);
     parts.push(`let PKS = [${texts.map((t) => JSON.stringify(t)).join(', ')}];`, `let PKA = '${PKA}';`, 'let UPK = [];');
-    // one decoder fills UPK, each list only copies it
+    // one decoder adds to UPK, each list only copies its part of it
     // (the parameters as numbers, x = ax * 1: or the accelerator would not know the lists for lists of numbers)
-    parts.push(`function unpk(aa, ab, aw, amn) {
-  UPK = []; let c = aa * 1, b = ab * 1, w = aw * 1, mn = amn * 1, s = ' ', n = 0, j = 0, v = 0, q = 0;
-  while (c <= b) { s = PKS[c]; n = strlen(s); j = 2; while (j <= n) { v = 0; q = 0; while (q < w) { v = v * 64 + indexOf(PKA, charAt(s, j + q)) - 1; q = q + 1; } UPK.push(v + mn); j = j + w; } c = c + 1; }
+    parts.push(`function unpk(aa, ab, aw, amn, asc) {
+  let c = aa * 1, b = ab * 1, w = aw * 1, mn = amn * 1, sc = asc * 1, s = ' ', n = 0, j = 0, v = 0, q = 0, x = 0;
+  while (c <= b) { s = PKS[c]; n = strlen(s); j = 2; while (j <= n) {
+    if (charAt(s, j) == '~') { q = indexOf(PKA, charAt(s, j + 1)) * 64 + indexOf(PKA, charAt(s, j + 2)) - 65; j = j + 3; while (q > 0) { UPK.push(x); q = q - 1; } }
+    else { v = 0; q = 0; while (q < w) { v = v * 64 + indexOf(PKA, charAt(s, j + q)) - 1; q = q + 1; } x = (v + mn) / sc; UPK.push(x); j = j + w; }
+  } c = c + 1; }
 }`);
     // (only once: a list that is not empty has been filled already)
     parts.push(`function unpackLists() {\n  let i = 0;\n${first ? `  if (${first}.length == 0) {\n${unpack.join('\n')}\n  }\n` : ''}  UPK = [];\n}`);
-    return { src: parts.join('\n') + '\n', packed: unpack.length, items, texts: texts.length };
+    return { src: parts.join('\n') + '\n', packed: lists, items, texts: texts.length };
 }
 
 // From light to a shade of the screen. Item 1 + floor(s * 4095) is for the light v = s / (1 - s):
@@ -135,9 +147,11 @@ export function lint(src) {
 
 export function sources({ brute = false, tie = false, debug = false } = {}) {
     const mesh = meshSource();
-    const packed = packLists({ ...mesh.lists, TL: toneTable() });
+    const lists = { ...mesh.lists, TL: toneTable() };
     let raw = [
-        packed.src, mesh.consts,
+        // (their numbers are put in last: the text is read once for every macro)
+        Object.keys(lists).map((k) => `let ${k} = [];`).join('\n'),
+        'function unpackLists() { }', mesh.consts,
         read('scene.js'), read('site.js'), read('trace.js'),
         `function M_FIND(ANY) { ${brute ? 'M_BRUTE' : 'M_WALK'}(ANY); }`,
         // --debug: every ray of a picture leaves what it met in the list DBG (for test/brute.mjs)
@@ -145,16 +159,23 @@ export function sources({ brute = false, tie = false, debug = false } = {}) {
         ...FILES.slice(3).map(read),
     ].join('\n');
     if (tie) {
-        const n = raw.split('ta > EPS && ta < best').length - 1;
-        if (n !== 5) throw new Error('--tie: ' + n + ' places');
-        raw = raw.replaceAll('ta > EPS && ta < best', 'ta > EPS && (ta < best || (ta == best && hp > 0 && p < hp))');
+        const n = raw.split('tn > EPS && tn < best').length - 1;
+        if (n !== 1) throw new Error('--tie: ' + n + ' places');
+        raw = raw.replaceAll('tn > EPS && tn < best', 'tn > EPS && (tn < best || (tn == best && hp > 0 && p < hp))');
     }
-    const { src, count } = expandMacros(raw);
-    return { src: declareImplicit(src), expanded: src, count, mesh: mesh.info };
+    const { src: expanded, count } = expandMacros(raw);
+    // the town is made here (bake.mjs); the long lists - the meshes', the tone table's, the town's - are packed
+    const gen = fs.readdirSync(path.join(HERE, 'gen')).filter((f) => f.endsWith('.js')).sort().map((f) => fs.readFileSync(path.join(HERE, 'gen', f), 'utf8')).join('\n');
+    const whole = declareImplicit(expanded);
+    const baked = bake(whole, gen, lists);
+    const all = { ...lists, ...baked.lists };
+    const packed = packLists(all);
+    const src = packed.src + putBaked(whole, { lists: { ...all }, vars: baked.vars }).replace('function unpackLists() { }', '');
+    return { src, expanded, count, mesh: mesh.info, lists: all, baked };
 }
 
 export function build(out = OUT, opts = {}) {
-    const { src, count, mesh } = sources(opts);
+    const { src, count, mesh, baked } = sources(opts);
     const prog = compileProgram([src], { consts: {}, constPool: false, plainNumbers: true });
     // front to back
     const objects = [
@@ -172,13 +193,15 @@ export function build(out = OUT, opts = {}) {
     for (const k of Object.keys(prog.objectScripts)) if (!objects.some((o) => o.id === k)) throw new Error('script for an unknown object: ' + k);
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
     const sizes = {};
-    const project = packEnt(out, { name: opts.name ?? `${NAME} v${VERSION}`, tmpDir: path.join(HERE, '.pack'), variables: prog.variables, functions: prog.functions, messages: prog.messages, objects, speed: SPEED, slim: process.env.SLIM !== '0', sizes });
+    // (a folder of its own: several builds may run at the same time)
+    const tmpDir = path.join(HERE, '.pack', String(process.pid));
+    const project = packEnt(out, { name: opts.name ?? `${NAME} v${VERSION}`, tmpDir, variables: prog.variables, functions: prog.functions, messages: prog.messages, objects, speed: SPEED, slim: process.env.SLIM !== '0', sizes });
     // The site does not open a work whose project.json is over about 16.1 MB ("업로드에 실패했어요": v0.3 as
     // first written, 19.6 MB with every block in full). `full` is what the editor itself sends when it
     // saves the work: over the limit, the work is saved with the 엔트리 작품 줄여 저장 extension only.
     if (sizes.json > JSON_MAX) throw new Error(`project.json is ${(sizes.json / 1e6).toFixed(2)} MB: the site takes ${(JSON_MAX / 1e6).toFixed(1)} MB`);
     const blocks = prog.functions.reduce((a, f) => a + f.content.split('"type"').length - 1, 0) + JSON.stringify(objects.map((o) => o.script)).split('"type"').length - 1;
-    return { project, src, stats: { macros: count, mesh, globals: prog.variables.filter((v) => v.variableType === 'variable').length, lists: prog.variables.filter((v) => v.variableType === 'list').length, functions: prog.functions.length, blocks, json: sizes.json, full: sizes.full, bytes: fs.statSync(out).size } };
+    return { project, src, stats: { macros: count, mesh, made: baked.info, globals: prog.variables.filter((v) => v.variableType === 'variable').length, lists: prog.variables.filter((v) => v.variableType === 'list').length, functions: prog.functions.length, blocks, json: sizes.json, full: sizes.full, bytes: fs.statSync(out).size } };
 }
 
 if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) {

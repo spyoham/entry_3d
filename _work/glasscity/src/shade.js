@@ -73,10 +73,10 @@ let MSV = [], MRW = [], MRR = [], MRG = [], MRB = [];
 // thinSh 0: posts and trunks throw no shadow (shadows thinner than the pixels are apart only flicker)
 let thinSh = 1;
 // what a mesh's triangle is made of, by its class (see mesh.mjs): colour, how much it mirrors
-let KAR = [0.02, 0.025, 0.5, 0.78, 0.12, 0.05, 0, 0.8, 0.35, 0.3, 0.05, 0.9, 0.08, 0.82, 0.03, 0.45];
-let KAG = [0.02, 0.025, 0.5, 0.56, 0.14, 0.04, 0, 0.8, 0.02, 0.03, 0.08, 0.75, 0.08, 0.82, 0.03, 0.45];
-let KAB = [0.025, 0.025, 0.5, 0.44, 0.22, 0.035, 0, 0.75, 0.02, 0.03, 0.3, 0.1, 0.085, 0.8, 0.035, 0.47];
-let KF0 = [0.35, 0, 0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.05, 0, 0.05, 0.07, 0.2];
+let KAR = [0.02, 0.025, 0.5, 0.78, 0.12, 0.05, 0, 0.8, 0.35, 0.3, 0.05, 0.9, 0.08, 0.82, 0.03, 0.45, 0.08, 0.26];
+let KAG = [0.02, 0.025, 0.5, 0.56, 0.14, 0.04, 0, 0.8, 0.02, 0.03, 0.08, 0.75, 0.08, 0.82, 0.03, 0.45, 0.22, 0.17];
+let KAB = [0.025, 0.025, 0.5, 0.44, 0.22, 0.035, 0, 0.75, 0.02, 0.03, 0.3, 0.1, 0.085, 0.8, 0.035, 0.47, 0.06, 0.09];
+let KF0 = [0.35, 0, 0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.05, 0, 0.05, 0.07, 0.2, 0, 0];
 // how bright an instance's paint is (a wrecked car is dark)
 let IDM = [];
 
@@ -179,7 +179,7 @@ function M_SKY(dx, dy, dz, r, g, b, FULL) { sky(dx, dy, dz, FULL); r = skOR; g =
 // The nearest street lamp's light on the place (px py pz, facing nx ny nz). The lamps stand in the
 // same eight places of every block. SHADOW: 1 looks whether something is in the way.
 function M_LAMP() {
-  if (px > 0 && px < WORLD && pz > 0 && pz < WORLD && (pz < BCHW + 8 || px < BCHX0 || px > BCHX1)) {
+  if (px > 0 && px < TOE && pz > 0 && pz < 960 && (pz < BCHW + 8 || px < BCHX0 || px > BCHX1)) {
     bu = mod(px, PITCH); bv = mod(pz, PITCH);
     // (how far in from the streets on the block's four sides its lamps stand)
     k = Math.floor(px / PITCH); k2 = Math.floor(pz / PITCH);
@@ -264,8 +264,7 @@ function M_BEACH() {
       M_NOISE(n1, px * 0.23 + 7, pz * 0.23 + 2);
       M_NOISE(n2, px * 2.9 + 1, pz * 2.9 + 5);
       k = 0.86 + 0.16 * n1 + 0.1 * n2;
-      M_NEAR(w1, 0.06);
-      if (w1 > 0) { M_HASH(hh, Math.floor(px * 31), Math.floor(pz * 31), 9); k += (hh - 0.5) * 0.16 * w1; }
+      k += grain(px, pz, fq / 0.06, 31, 9, 0.16);
       M_NEAR(w2, 0.25);
       if (w2 > 0) k += 0.035 * w2 * sind(pz * 420 + 60 * n1);
       ar = 0.63 * k; ag = 0.53 * k; ab = 0.35 * k; f0 = 0; gl = 0.04;
@@ -282,7 +281,12 @@ function M_BEACH() {
       // water: the sand shows through where it is shallow; foam at the edge and where a wave breaks
       k3 = d2 / 16;
       if (k3 > 1) k3 = 1;
-      M_WATER(0.012 + 0.058 * k3);
+      gk = 1; wa = 0.012 + 0.058 * k3; sea = 2;
+    }
+  }
+}
+// (what comes after the water itself)
+function M_SURGE() {
       k2 = (1 - k3) * (1 - k3);
       ar = 0.012 + 0.33 * k2; ag = 0.03 + 0.43 * k2; ab = 0.035 + 0.36 * k2;
       M_NOISE(n1, px * 0.6 + wt * 0.4, pz * 1.7);
@@ -291,12 +295,17 @@ function M_BEACH() {
       pk = Math.abs(d2 - 5.5 - 1.8 * sind(wt * 36 + px * 1.3)) / (0.25 + 0.5 * n1);
       if (pk < 1 && d2 < 12) { if (1 - pk > k) k = 1 - pk; }
       if (k > 0) { ar += (0.86 - ar) * k; ag += (0.9 - ag) * k; ab += (0.9 - ab) * k; f0 = f0 * (1 - k); }
-    }
-  }
 }
 
 // 1 where a pixel covers much less than `size` metres of the ground, 0 where it covers more: what
 // is finer than a pixel is left out of the picture (it would only flicker in it)
+// the grain of a ground: cells of 1 / an metres, each a little lighter or darker; none where it is finer
+// than a pixel (aq: a pixel's width over there as a share of the width at which it is gone)
+function grain(ax, az, aq, an, as, aa) {
+  let w = 1 - aq, n = an * 1;
+  if (w > 0) w = (hash(Math.floor(ax * n), Math.floor(az * n), as) - 0.5) * aa * w; else w = 0;
+  return w;
+}
 function M_NEAR(o, size) {
   o = 1 - fq / size;
   if (o < 0) o = 0;
@@ -340,20 +349,191 @@ function M_WALKWAY() {
       }
       ar = 0.72 * k; ag = 0.55 * k; ab = 0.07 * k; f0 = 0; gl = 0.05;
     } else {
-      M_SLABS(2, 0.44, 0.43, 0.405, 11);
-      if (ax < hx + 1.1 || az < hz + 1.1) { ar = ar * 1.08; ag = ag * 0.78; ab = ab * 0.68; }
+      gk = 2; gS = 2; gR = 0.44; gG = 0.43; gB = 0.405; gQ = 11;
+      if (ax < hx + 1.1 || az < hz + 1.1) { gR = 0.475; gG = 0.335; gB = 0.275; }
     }
+  }
+}
+
+// asphalt's shade -> k (n1, n2: its noises)
+function M_ASPH() {
+  M_NOISE(n1, px * 0.19 + 11, pz * 0.19 + 5);
+  M_NOISE(n2, px * 1.7 + 3, pz * 1.7 + 8);
+  k = 0.8 + 0.3 * n1 + 0.12 * n2;
+  M_NEAR(w1, 0.07);
+  if (w1 > 0) { M_HASH(hh, Math.floor(px * 27), Math.floor(pz * 27), 5); k += (hh - 0.5) * 0.28 * w1; }
+}
+
+// The sea: clear over the sand near a shore, foam where it meets the land, dark farther out.
+function M_SEA() {
+  k3 = 1; d2 = 9;
+  if (px > 0 && px < WORLD && pz > 0 && pz < WORLD) { d2 = 0 - landY(px, pz); k3 = d2 / 3; if (k3 > 1) k3 = 1; }
+  gk = 1; wa = 0.02 + 0.05 * k3; sea = 1;
+}
+function M_SHOAL() {
+  if (k3 < 1) {
+    k2 = (1 - k3) * (1 - k3);
+    ar = 0.012 + 0.3 * k2; ag = 0.03 + 0.4 * k2; ab = 0.035 + 0.34 * k2;
+    M_NOISE(n1, px * 0.5 + wt * 0.35, pz * 0.5);
+    k = 1 - (d2 - 0.06 * sind(wt * 60 + px * 9 + pz * 7)) / (0.12 + 0.5 * n1 * n1);
+    if (k > 0) { ar += (0.86 - ar) * k; ag += (0.9 - ag) * k; ab += (0.9 - ab) * k; f0 = f0 * (1 - k); }
+  }
+}
+
+// What is painted on a road outside the town: acr metres from its middle, alg along it, hw half its
+// width, rk its kind (RSK), rl the length of the segment.
+function M_LANE() {
+  mk = 0; f0 = 0;
+  if (rk == 2) {
+    // a track of beaten earth: two ruts, stones between
+    M_NOISE(n1, px * 0.5 + 3, pz * 0.5 + 9);
+    M_NOISE(n2, px * 3.1 + 4, pz * 3.1 + 1);
+    k = 0.75 + 0.3 * n1 + 0.2 * n2;
+    if (Math.abs(acr - 0.85) < 0.3) k = k * 0.82;
+    k += grain(px, pz, fq / 0.06, 35, 5, 0.3);
+    k = k * (1 - 0.3 * wet);
+    ar = 0.4 * k; ag = 0.31 * k; ab = 0.2 * k;
+  } else if (rk == 5) { gk = 2; gS = 0.2; gR = 0.42; gG = 0.42; gB = 0.41; gQ = 37; }
+  else {
+    M_ASPH();
+    gl = 0.2;
+    if (rk == 7) {
+      // (a car park: its bays)
+      u = mod(lx - 14, 16);
+      if (lz > 32 && (u < 5 || u > 11)) { if (mod(lz, 2.7) < 0.11) mk = 1; }
+    } else if (rk == 1) {
+      if (acr < 0.24) { if (acr > 0.1) mk = 2; }
+      else if (Math.abs(acr - hw + 0.4) < 0.075) mk = 1;
+      else if (Math.abs(Math.abs(acr - hw * 0.5) - 0.8) < 0.3) { k -= 0.07; gl = 0.32; }
+    } else if (rk == 3) {
+      k = k * 0.8;
+      far = alg;
+      if (rl - alg < far) far = rl - alg;
+      if (acr < 0.45 && far > 60) { if (mod(alg, 50) < 30) mk = 1; }
+      else if (Math.abs(acr - hw + 1) < 0.45) mk = 1;
+      else if (far > 6 && far < 36) { if (mod(acr, 3.6) > 1.6 && acr < hw - 3) mk = 1; }
+      else if (far > 150 && far < 195) { if (acr > 6 && acr < 11) mk = 1; }
+      // (black where the tyres come down)
+      if (mk == 0 && far > 90 && far < 260 && acr < 8) k = k * (0.6 + 0.4 * n2);
+    } else if (rk == 4) {
+      if (acr < 0.12) mk = 2;
+      else if (Math.abs(acr - hw + 0.6) < 0.1) mk = 2;
+    } else {
+      // the race track: kerbs in red and white, a line inside them, the line to start from
+      k = k * 0.92;
+      if (acr > hw - 0.9) {
+        mk = 3; k = 0.85 + 0.2 * n1;
+        if (mod(Math.floor(alg / 1.3), 2) == 0) { ar = 0.62 * k; ag = 0.06 * k; ab = 0.05 * k; } else { ar = 0.72 * k; ag = 0.72 * k; ab = 0.7 * k; }
+      } else if (acr > hw - 1.1) mk = 1;
+      else if (alg < 1.8) { mk = 3; k = 0.05; if (mod(Math.floor(acr / 0.6) + Math.floor(alg / 0.6), 2) == 0) k = 0.75; ar = k; ag = k; ab = k; }
+      else if (Math.abs(acr - 1.6) < 1) k -= 0.08;
+    }
+    if (mk != 3) { ar = 0.118 * k; ag = 0.118 * k; ab = 0.126 * k; }
+    if (mk > 0 && mk < 3) {
+      pk = 1 - fq * 1.2;
+      if (rk == 3) pk = 1 - fq * 0.3;
+      if (pk < 0) pk = 0;
+      pk = pk * (0.72 + 0.28 * n2);
+      if (mk == 2) { ar += (0.62 - ar) * pk; ag += (0.45 - ag) * pk; ab += (0.03 - ab) * pk; }
+      else { ar += (0.66 - ar) * pk; ag += (0.66 - ag) * pk; ab += (0.63 - ab) * pk; }
+    }
+    if (wet > 0.4) { k2 = (wet - 0.4) * 1.6; ar = ar * (1 - 0.35 * k2); ag = ag * (1 - 0.35 * k2); ab = ab * (1 - 0.32 * k2); f0 = 0.02 * k2; gl += 0.4 * k2; }
+  }
+}
+
+// The land at (px, pz): the road that runs there, or what covers it - grass, a wood's floor, fields
+// in their rows, sand by the sea, rock where it is steep.
+function M_LAND() {
+  fq = fp / (0.1 + Math.abs(dy)); gl = 0;
+  x0 = px / CS; z0 = pz / CS; i = Math.floor(x0); f = Math.floor(z0); x0 = x0 - i; z0 = z0 - f;
+  cl = f * GV + i + 1; m = f * GW + i + 1;
+  u = (1 - x0) * (1 - z0); v = x0 * (1 - z0); x1 = (1 - x0) * z0; z1 = x0 * z0;
+  nx = 0 - (HGX[cl] * u + HGX[cl + 1] * v + HGX[cl + GV] * x1 + HGX[cl + GV + 1] * z1);
+  nz = 0 - (HGZ[cl] * u + HGZ[cl + 1] * v + HGZ[cl + GV] * x1 + HGZ[cl + GV + 1] * z1);
+  inv = 1 / Math.sqrt(1 + nx * nx + nz * nz);
+  nx = nx * inv; ny = inv; nz = nz * inv;
+  rk = 0; acr = 1000; far = 1000;
+  i = RGS[m]; f = i + RGN[m];
+  while (i < f) {
+    side = RGI[i];
+    y0 = RTX[side] - RSX[side]; y1 = RTZ[side] - RSZ[side]; wd = px - RSX[side]; ht = pz - RSZ[side];
+    d2 = y0 * y0 + y1 * y1; k = (wd * y0 + ht * y1) / d2;
+    base = k;
+    if (k < 0) k = 0;
+    if (k > 1) k = 1;
+    wd -= y0 * k; ht -= y1 * k;
+    k2 = Math.sqrt(wd * wd + ht * ht);
+    // (a runway and paving end square)
+    if (base != k && RSK[side] >= 3 && RSK[side] <= 5) k2 = 1000;
+    if (k2 < RSW[side] && k2 - RSW[side] < far) { far = k2 - RSW[side]; acr = k2; rk = RSK[side]; hw = RSW[side]; rl = Math.sqrt(d2); alg = RSL[side] + k * rl; }
+    i++;
+  }
+  side = 0;
+  if (rk > 0) gk = 7;
+  else {
+    M_NOISE(n1, px * 0.021 + 5, pz * 0.021 + 1);
+    M_NOISE(n2, px * 0.31 + 8, pz * 0.31 + 4);
+    M_NOISE(n3, px * 2.3 + 2, pz * 2.3 + 6);
+    // (what covers a cell ends in a ragged line, not where the cell ends)
+    i = Math.floor((px + (n2 - 0.5) * 9) / CS); f = Math.floor((pz + (n3 - 0.5) * 6) / CS);
+    if (i < 0) i = 0;
+    if (i > GW - 1) i = GW - 1;
+    if (f < 0) f = 0;
+    if (f > GW - 1) f = GW - 1;
+    i = GKD[f * GW + i + 1];
+    k = 0.62 + 0.4 * n2 + 0.34 * n3;
+    k += grain(px, pz, fq / 0.08, 29, 3, 0.5);
+    // grass: green in the low land, drier up the hills and in patches
+    k2 = (n1 - 0.45) * 2.2 + py * 0.008;
+    if (k2 < 0) k2 = 0;
+    if (k2 > 1) k2 = 1;
+    ar = (0.1 + 0.115 * k2) * k; ag = (0.165 + 0.02 * k2) * k; ab = (0.052 + 0.022 * k2) * k;
+    if (i == 1) {
+      // a field: its own crop, in rows
+      u = Math.floor(px / 56); v = Math.floor(pz / 72);
+      M_HASH(hh, u, v, 77);
+      wd = mod(px, 56); if (hh > 0.5) wd = mod(pz, 72);
+      M_NEAR(w2, 0.6);
+      k2 = 0;
+      if (mod(wd, 1.1) < 0.45) k2 = 0.35 * w2;
+      k = k * (1 - k2);
+      if (wd > 1.2) {
+        if (hh < 0.3) { ar = 0.62 * k; ag = 0.47 * k; ab = 0.16 * k; }
+        else if (hh < 0.55) { ar = 0.27 * k; ag = 0.17 * k; ab = 0.1 * k; }
+        else if (hh < 0.8) { ar = 0.1 * k; ag = 0.26 * k; ab = 0.05 * k; }
+        else { ar = 0.5 * k; ag = 0.48 * k; ab = 0.07 * k; }
+      }
+    } else if (i == 2) { gk = 2; gS = 0.25; gR = 0.4; gG = 0.395; gB = 0.385; gQ = 41; }
+    else if (i == 4) { k2 = 0.9 + 0.12 * mod(Math.floor((px + pz) / 3), 2); ar = 0.088 * k * k2; ag = 0.158 * k * k2; ab = 0.05 * k * k2; }
+    else if (i == 5) { ar = 0.14 * k; ag = 0.12 * k; ab = 0.055 * k; }
+    else if (i == 6) { ar = 0.44 * k; ag = 0.4 * k; ab = 0.33 * k; }
+    // sand by the sea and where the ground is sand
+    k2 = (1.35 + 0.8 * (n2 - 0.5) - py) * 3;
+    if (i == 1 || i == 2 || i == 4 || i == 7) k2 = 0;
+    if (i == 3) k2 = 1;
+    if (k2 > 0) {
+      if (k2 > 1) k2 = 1;
+      k = 0.82 + 0.16 * n2 + 0.14 * n3;
+      if (py < 0.35 && i != 3) k = k * 0.62;
+      ar += (0.63 * k - ar) * k2; ag += (0.53 * k - ag) * k2; ab += (0.35 * k - ab) * k2;
+    }
+    // rock where it is steep
+    k2 = (0.86 - ny + (n2 - 0.5) * 0.1) * 9;
+    if (k2 > 0 && i != 3) {
+      if (k2 > 1) k2 = 1;
+      M_NOISE(n3, px * 0.7 + pz * 0.5, py * 1.9);
+      k = 0.55 + 0.75 * n3;
+      ar += (0.36 * k - ar) * k2; ag += (0.335 * k - ag) * k2; ab += (0.3 * k - ab) * k2;
+    }
+    k = 1 - 0.25 * wet;
+    ar = ar * k; ag = ag * k; ab = ab * k;
   }
 }
 
 // A street: asphalt in older and newer stretches with the grain of its stones, worn dark where the
 // tyres run; what is painted on it (worn too); manhole lids; and rain water, in the hollows first.
 function M_ROAD() {
-  M_NOISE(n1, px * 0.19 + 11, pz * 0.19 + 5);
-  M_NOISE(n2, px * 1.7 + 3, pz * 1.7 + 8);
-  k = 0.8 + 0.3 * n1 + 0.12 * n2;
-  M_NEAR(w1, 0.07);
-  if (w1 > 0) { M_HASH(hh, Math.floor(px * 27), Math.floor(pz * 27), 5); k += (hh - 0.5) * 0.28 * w1; }
+  M_ASPH();
   // a patch of newer asphalt here and there
   iu = Math.floor(px / 5.3); iv = Math.floor(pz / 5.3);
   M_HASH(h2, iu, iv, 21);
@@ -482,8 +662,7 @@ function M_GRASS() {
   M_NOISE(n2, px * 2.3 + 8, pz * 2.3 + 4);
   // (mown in stripes)
   k = 0.62 + 0.5 * n1 + 0.3 * n2 + 0.07 * mod(Math.floor((px + pz) / 2.6), 2);
-  M_NEAR(w1, 0.06);
-  if (w1 > 0) { M_HASH(hh, Math.floor(px * 37), Math.floor(pz * 37), 3); k += (hh - 0.5) * 0.5 * w1; }
+  k += grain(px, pz, fq / 0.06, 37, 3, 0.5);
   ar = 0.075 * k; ag = 0.17 * k; ab = 0.04 * k; f0 = 0;
   if (n1 > 0.7) {
     // worn, dry patches
@@ -496,8 +675,7 @@ function M_GRASS() {
 function M_GRAVEL() {
   M_NOISE(n1, px * 1.1 + 2, pz * 1.1 + 7);
   k = 0.82 + 0.3 * n1;
-  M_NEAR(w1, 0.05);
-  if (w1 > 0) { M_HASH(hh, Math.floor(px * 45), Math.floor(pz * 45), 6); k += (hh - 0.5) * 0.4 * w1; }
+  k += grain(px, pz, fq / 0.05, 45, 6, 0.4);
   ar = 0.46 * k; ag = 0.41 * k; ab = 0.33 * k; f0 = 0;
 }
 
@@ -506,8 +684,7 @@ function M_DIRT() {
   M_NOISE(n1, px * 0.33 + 3, pz * 0.33 + 9);
   M_NOISE(n2, px * 2.2 + 40, pz * 2.2 + 11);
   k = 0.72 + 0.34 * n1 + 0.22 * n2;
-  M_NEAR(w1, 0.05);
-  if (w1 > 0) { M_HASH(hh, Math.floor(px * 43), Math.floor(pz * 43), 5); k += (hh - 0.5) * 0.3 * w1; }
+  k += grain(px, pz, fq / 0.05, 43, 5, 0.3);
   M_NEAR(w2, 0.5);
   if (w2 > 0) { if (mod(px + n1 * 2.6, 2.3) < 0.36) k -= 0.2 * w2; }
   ar = 0.34 * k * (1 - 0.3 * wet); ag = 0.255 * k * (1 - 0.3 * wet); ab = 0.165 * k * (1 - 0.32 * wet); f0 = 0;
@@ -521,7 +698,7 @@ function M_DIRT() {
 // What is in a room. It is lit by the room's own lamps: the same at any hour.
 //   SMW  0 plain  1 tiles  2 planks  3 shelves of goods  4 a lamp  5 a target  6 a mat of stripes
 function M_ROOM() {
-  ar = SAR[st]; ag = SAG[st]; ab = SAB[st]; f0 = SF0[st];
+  f0 = SF0[st];
   m = SMW[st]; k = 1;
   if (m == 1) {
     if (mod(Math.floor(px / 0.6) + Math.floor(pz / 0.6), 2) == 0) k = 0.8;
@@ -572,7 +749,7 @@ function M_ROOM() {
 // A lattice of steel: the chords along its edges, a rung at every bay, a brace across each bay;
 // between them the ray goes on. SMW: a bay's length, SFU: how thick the steel is.
 function M_TRUSS() {
-  ar = SAR[st]; ag = SAG[st]; ab = SAB[st]; f0 = 0;
+  f0 = 0;
   m = SMW[st]; k = SFU[st];
   if (fp * 0.8 > k) k = fp * 0.8;
   if (side == 0) { wd = x1 - x0; ht = z1 - z0; }
@@ -593,9 +770,11 @@ function M_GROUND() {
   // how much ground a pixel covers there: more the flatter the ray comes in
   fq = fp / (0.1 + Math.abs(dy));
   gl = 0;
-  if (px < 0 || px > WORLD || pz < 0 || pz > WORLD) { M_WATER(0.07); }
+  M_TOWN(bt, px, pz);
+  if (bt == 0) gk = 9;
   else if (pz > BCHZ && px > BCHX0 && px < BCHX1) { M_BEACH(); }
-  else if (px < 8 || px > WORLD - 8 || pz < 8 || pz > WORLD - 8) { M_SLABS(0.8, 0.47, 0.45, 0.41, 17); }
+  else if (px > 1544 || pz > 968) gk = 4;
+  else if (px < 8 || pz < 8 || (pz > 952 && px < TOC)) { gk = 2; gS = 0.8; gR = 0.47; gG = 0.45; gB = 0.41; gQ = 17; }
   else {
     lx = mod(px, PITCH); lz = mod(pz, PITCH);
     ax = lx; if (ax > 48) ax = PITCH - ax;
@@ -605,27 +784,57 @@ function M_GROUND() {
     if (pz > 318 && pz < 354 && px > 84 && px < 876) { if (px < FLYX - 12 || px > FLYX + 12) ax = 48; }
     // (the streets from the town end at the coast road: beyond it is the beach)
     if (pz > 864 && ax < hx && px > BCHX0 && px < BCHX1) ax = 48;
-    if (ax < hx || az < hz) { M_ROAD(); }
-    else if (ax < 12 || az < 12) { M_WALKWAY(); }
+    if (ax < hx || az < hz) gk = 3;
+    else if (ax < 12 || az < 12) gk = 8;
     else {
-      bt = BTY[Math.floor(pz / PITCH) * NBLK + Math.floor(px / PITCH) + 1];
-      if (bt == 1) { M_GRANITE(); }
+      bt = BTY[Math.floor(pz / PITCH) * NBX + Math.floor(px / PITCH) + 1];
+      if (bt == 1) gk = 5;
       else if (bt == 4) {
         k = Math.abs(lx - 48);
         if (Math.abs(lz - 48) > k) k = Math.abs(lz - 48);
-        if (k < 20) { M_WATER(0.025); }
-        else { M_GRANITE(); }
+        gk = 5;
+        if (k < 20) { gk = 1; wa = 0.025; }
       } else if (bt == 2 || bt == 5) {
         k = (lx - 48) * (lx - 48) + (lz - 48) * (lz - 48);
-        if (bt == 5 && k < 380) { M_WATER(0.03); }
-        else if (bt == 5 && k < 440) { M_SLABS(1.6, 0.5, 0.48, 0.45, 29); }
+        if (bt == 5 && k < 380) { gk = 1; wa = 0.03; }
+        else if (bt == 5 && k < 440) { gk = 2; gS = 1.6; gR = 0.5; gG = 0.48; gB = 0.45; gQ = 29; }
         else if (Math.abs(lx - 48) < 1.8 || Math.abs(lz - 48) < 1.8) { M_GRAVEL(); }
-        else { M_GRASS(); }
-      } else if (bt == 3) { M_WATER(0.035); }
+        else gk = 6;
+      } else if (bt == 3) { gk = 1; wa = 0.035; }
       else if (bt == 6) { M_DIRT(); }
-      else { M_SLABS(0.8, 0.37, 0.365, 0.36, 23); }
+      else if (bt == 9 || bt == 10) gk = 6;
+      else if (bt == 12) { gk = 7; rk = 7; }
+      else { gk = 2; gS = 0.8; gR = 0.37; gG = 0.365; gB = 0.36; gQ = 23; }
     }
   }
+}
+// a playing field: its lines on the grass
+function M_LINES() {
+        u = Math.abs(lx - 48); v = Math.abs(lz - 48); k2 = 0;
+        d2 = Math.sqrt(u * u + v * v);
+        if (u < 22.06 && v < 32.06) {
+          if (u > 21.94 || v > 31.94 || v < 0.06 || Math.abs(d2 - 7) < 0.06) k2 = 1;
+          if (u < 12.06 && v > 21.94 && (u > 11.94 || v < 22.06)) k2 = 1;
+        }
+        if (k2 == 1) { k = 1 - fq * 2; if (k < 0.15) k = 0.15; ar += (0.75 - ar) * k; ag += (0.75 - ag) * k; ab += (0.72 - ab) * k; }
+}
+// What M_GROUND, the land and the bridges have chosen, painted: each of these stands here once (gk: 1
+// water, 2 slabs, 3 a street, 4 the land, 5 granite, 6 grass, 7 a road outside the town, 8 a pavement, 9 the sea)
+function M_PAINT() {
+  if (gk == 4) { M_LAND(); }
+  if (gk == 7) { M_LANE(); }
+  else if (gk == 3) { M_ROAD(); }
+  else if (gk == 8) { M_WALKWAY(); }
+  else if (gk == 5) { M_GRANITE(); }
+  else if (gk == 6) { M_GRASS(); if (bt == 10) { M_LINES(); } }
+  else if (gk == 9) { M_SEA(); }
+  if (gk == 2) { M_SLABS(gS, gR, gG, gB, gQ); }
+  else if (gk == 1) {
+    M_WATER(wa);
+    if (sea == 1) { M_SHOAL(); }
+    else if (sea == 2) { M_SURGE(); }
+  }
+  if (dk == 1) { nx = gnx; nz = gnz; ny = gny; }
 }
 
 // A wall with windows: u along it, wd its width, v above its foot, ht its height, base the height
@@ -646,7 +855,7 @@ function M_FACADE() {
   if (fu > hu && fu < 1 - hu && fv > hv * 0.6 && fv < 1 - hv * 0.4) win = 1;
   if (v > ht - 0.8) win = 0;
   shop = 0;
-  if (base == 0 && v < 4.6) {
+  if (base == 0 && v < 4.6 && st < ST_HOUSE) {
     // at the street: shop windows under a band of signs
     win = 0; shop = 1;
     su = u / 6; iu = Math.floor(su); su = su - iu;
@@ -722,7 +931,6 @@ function M_FACADE() {
     M_NOISE(n1, u * 0.9 + sd, v * 0.08 + sd * 0.37);
     M_NOISE(n2, u * 0.21 + sd * 0.7, v * 0.19);
     k = (0.94 + 0.12 * h2) * (0.76 + 0.22 * n1 + 0.16 * n2);
-    ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
     if (mas == 1) {
       // brick: courses of 8 cm, every other one shifted by half a brick; mortar between
       w1 = 1 - fp / 0.09;
@@ -778,17 +986,20 @@ function M_FACADE() {
 }
 
 function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
-  let dx = adx * 1, dy = ady * 1, dz = adz * 1, t = at * 1, fp = afp * 1, zi = 0;
+  let dx = adx * 1, dy = ady * 1, dz = adz * 1, t = at * 1, fp = afp * 1;
   let px = aox * 1 + dx * t, py = aoy * 1 + dy * t, pz = aoz * 1 + dz * t;
   let nx = 0, ny = 1, nz = 0;
   let ar = 0.5, ag = 0.5, ab = 0.5, er = 0, eg = 0, eb = 0, f0 = 0, sr = 1, sg = 1, sb = 1;
   let p = hitP, st = 0, kind = 0, ty = 0, u = 0, v = 0, wd = 1, ht = 1, side = 0, base = 1, sd = 0, face = 0;
   let x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0, m = 0, d2 = 0, inv = 0, k = 0, hh = 0, h2 = 0, i = 0, f = 0, cl = 0;
   // gl: how strongly the sun glints on it; tu, tw: how far a pane of glass is out of line (along the wall, and up)
+  // gk: what covers the ground (M_PAINT), gS .. gQ, wa, sea: its numbers; dk 1: on a bridge
+  let gk = 0, gS = 1, gR = 0, gG = 0, gB = 0, gQ = 0, wa = 0, sea = 0, dk = 0, rk = 0, k3 = 1, bt = 0;
   let gl = 0, tu = 0, tw = 0, fq = fp, thru = 0, hx = 8, hz = 8, hw = 8, gnx = 0, gny = 0, gnz = 0;
   if (p > 0) {
     ty = PT[p]; st = PM[p]; kind = SK[st]; sd = PSD[p];
-    if (ty >= 4) {
+    ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
+    if (ty >= 4 && ty < 8) {
       // a slope: on its slanting top, or on one of its upright sides (then it is a box)?
       x0 = PA[p]; x1 = PB[p]; y0 = PC[p]; y1 = PD[p]; z0 = PE[p]; z1 = PF[p];
       if (ty == 4) { k = (y1 - sd) / (x1 - x0); d2 = py - sd - k * (px - x0); nx = 0 - k; nz = 0; }
@@ -819,7 +1030,7 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
       else if (face == 5) { nz = -1; u = x1 - px; wd = x1 - x0; side = 1; }
       else { nz = 1; u = px - x0; wd = x1 - x0; side = 1; }
       if (side == 1) { v = py - y0; ht = y1 - y0; base = y0; }
-    } else if (ty >= 4) { ty = 1; }
+    } else if (ty >= 4) { if (ty < 8) ty = 1; }
     else if (ty == 2) {
       inv = 1 / PD[p];
       nx = (px - PA[p]) * inv; ny = (py - PB[p]) * inv; nz = (pz - PC[p]) * inv;
@@ -852,7 +1063,7 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
         if (ty == 1) { if (px - x0 < 0.4 || x1 - px < 0.4 || pz - z0 < 0.4 || z1 - pz < 0.4) { ar = 0.5; ag = 0.49; ab = 0.47; } }
       }
     } else if (kind == K_PLAIN) {
-      ar = SAR[st]; ag = SAG[st]; ab = SAB[st]; f0 = SF0[st];
+      f0 = SF0[st];
       if (st <= ST_TRUNK) {
         // concrete, stone and marble are blotched, bark is streaked, a roof's machines have slats
         k = 1;
@@ -890,7 +1101,6 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
       if (hh + h2 < 0.8) k = k * (0.45 + 0.68 * (hh + h2));
       ar = SAR[st] * k * 1.1; ag = SAG[st] * k; ab = SAB[st] * k * (0.6 + 0.5 * hh);
     } else if (kind == K_SIGNAL) {
-      ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
       k = Math.floor(sd / 10);
       if (face == k) {
         // three lamps in a row: red, amber, green
@@ -906,7 +1116,8 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
           else { ar = 0.01; ag = 0.1; ab = 0.05; if (f == 0) { er = 0.2; eg = 6; eb = 2.2; } }
         }
       }
-    } else if (kind == K_ROOM) { M_ROOM(); }
+    } else if (kind == K_LAND) gk = 4;
+    else if (kind == K_ROOM) { M_ROOM(); }
     else if (kind == K_GLASS) {
       // a pane in its frame, a bar across it every SMW metres; through the glass the ray goes on, a little dimmer
       ar = 0.07; ag = 0.075; ab = 0.08; f0 = 0.2;
@@ -927,31 +1138,38 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
         ax = Math.abs(px - (x0 + x1) * 0.5); az = 48; hz = 8; hx = 8;
         if (SMW[st] == 3) hx = HWX[Math.round(px / PITCH) + 1];
         gnx = nx; gnz = nz; gny = ny;
-        if (ax < hx) { M_ROAD(); } else { M_WALKWAY(); }
-        nx = gnx; nz = gnz; ny = gny;
+        // (SMW 1: the bridge to the island, along x)
+        if (SMW[st] == 1) { rk = 1; acr = Math.abs(pz - (z0 + z1) * 0.5); alg = px; hw = (z1 - z0) * 0.5; rl = 1; gk = 7; }
+        else if (ax < hx) gk = 3;
+        else gk = 8;
+        dk = 1;
       } else {
         M_NOISE(hh, px * 0.9 + py * 0.6, pz * 0.9 + py * 0.45);
         k = 0.85 + 0.3 * hh;
-        ar = SAR[st] * k; ag = SAG[st] * k; ab = SAB[st] * k;
+        ar = ar * k; ag = ag * k; ab = ab * k;
       }
     }
     else if (kind == K_PANEL) {
       // ribbed sheet, with a band of white along its top (SFU high) when it is a fence
-      ar = SAR[st]; ag = SAG[st]; ab = SAB[st]; f0 = SF0[st];
+      f0 = SF0[st];
       if (side == 1) {
         k = 0.9;
         if (fp < 0.1) k = 0.82 + 0.18 * sind(u * SMW[st]);
         if (v > ht - SFU[st]) { ar = 0.82; ag = 0.82; ab = 0.8; }
         ar = ar * k; ag = ag * k; ab = ab * k;
+      } else if (face == 4) {
+        // (a roof: its ribs run down the slope)
+        if (nx != 0) u = v;
+        k = 0.86;
+        if (fp < 0.12) k = 0.78 + 0.22 * sind(u * SMW[st]);
+        ar = ar * k; ag = ag * k; ab = ab * k;
       }
     } else if (kind == K_STRIPE) {
       // slanting stripes of two colours, SMW wide
-      ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
       if (side == 0) v = 0;
       if (mod(Math.floor((u + v) / SMW[st]), 2) == 1) { ar = STR[st]; ag = STG[st]; ab = STB[st]; }
     } else if (kind == K_MARK) {
       // a landing place: a ring and an H painted on its top
-      ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
       if (face == 4) {
         u = px - (x0 + x1) * 0.5; v = pz - (z0 + z1) * 0.5;
         d2 = Math.sqrt(u * u + v * v);
@@ -962,18 +1180,21 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
         }
       }
     } else {
-      ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
       er = STR[st] * lampI; eg = STG[st] * lampI; eb = STB[st] * lampI;
     }
   } else if (p < 0) {
     // a triangle of a mesh: its normal, turned as the instance is
     i = 0 - p; f = hitK;
     nx = ICS[i] * TNX[f] - ISN[i] * TNZ[f]; ny = TNY[f]; nz = ISN[i] * TNX[f] + ICS[i] * TNZ[f];
+    if (ITL[i] == 1) {
+      nx = IFX[i] * TNX[f] + IUX[i] * TNY[f] + IRX[i] * TNZ[f]; ny = IFY[i] * TNX[f] + IUY[i] * TNY[f] + IRY[i] * TNZ[f]; nz = IFZ[i] * TNX[f] + IUZ[i] * TNY[f] + IRZ[i] * TNZ[f];
+    }
     cl = TCL[f]; st = IST[i];
     if (cl == 0 || cl == 3) {
       k = IDM[i];
       ar = SAR[st] * k; ag = SAG[st] * k; ab = SAB[st] * k; f0 = SF0[st];
       if (SK[st] == K_MIRROR) { sr = STR[st]; sg = STG[st]; sb = STB[st]; }
+      else if (SK[st] == K_LEAF) { M_NOISE(hh, px * 2.6 + py * 1.9, pz * 2.6 - py * 1.3); k = 0.35 + 1.1 * hh; ar = ar * k; ag = ag * k; ab = ab * k; }
       else if (f0 > 0) gl = 0.5;
     } else {
       ar = KAR[cl]; ag = KAG[cl]; ab = KAB[cl]; f0 = KF0[cl];
@@ -998,10 +1219,12 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
   } else {
     M_GROUND();
   }
-  if (nx * dx + ny * dy + nz * dz > 0) { nx = 0 - nx; ny = 0 - ny; nz = 0 - nz; }
-  SF[zi + 1] = px; SF[zi + 2] = py; SF[zi + 3] = pz; SF[zi + 4] = nx; SF[zi + 5] = ny; SF[zi + 6] = nz;
-  SF[zi + 7] = ar; SF[zi + 8] = ag; SF[zi + 9] = ab; SF[zi + 10] = er; SF[zi + 11] = eg; SF[zi + 12] = eb;
-  SF[zi + 13] = f0; SF[zi + 14] = sr; SF[zi + 15] = sg; SF[zi + 16] = sb; SF[zi + 17] = gl; SF[zi + 18] = thru;
+  if (gk > 0) { M_PAINT(); }
+  // (not the land's, whose normal is smoothed: at a hill's edge it may well look away a little)
+  if (nx * dx + ny * dy + nz * dz > 0 && ty != 8) { nx = 0 - nx; ny = 0 - ny; nz = 0 - nz; }
+  SF[1] = px; SF[2] = py; SF[3] = pz; SF[4] = nx; SF[5] = ny; SF[6] = nz;
+  SF[7] = ar; SF[8] = ag; SF[9] = ab; SF[10] = er; SF[11] = eg; SF[12] = eb;
+  SF[13] = f0; SF[14] = sr; SF[15] = sg; SF[16] = sb; SF[17] = gl; SF[18] = thru;
 }
 
 // numbers from 0 to 1 for a sample: spread evenly over the samples of a pixel (rb: the pixel's
@@ -1028,7 +1251,7 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
   while (run == 1) {
     tG = BIG;
     if (dy < -0.000001) tG = (0 - oy) / dy;
-    t = trace(ox, oy, oz, dx, dy, dz, tG);
+    t = cast(ox, oy, oz, dx, dy, dz, tG, 0);
     M_DBG();
     if (depth == 0) {
       hitId = hitP;
@@ -1064,6 +1287,8 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
       }
       kd = 1 - fr;
       qx = px + nx * 0.002; qy = py + ny * 0.002; qz = pz + nz * 0.002;
+      // (the land's normal is a smooth one, not its triangle's)
+      if (hitP > 0) { if (PT[hitP] == 8) qy += 0.03; }
       lr = 0; lg = 0; lb = 0; sv = 0;
       if (kd * (ar + ag + ab) > 0.004) {
         if (mode == 0) {
@@ -1104,7 +1329,7 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
             gx = hx * ux + hy * bx + hz * nx; gy = hx * uy + hy * by + hz * ny; gz = hx * uz + hy * bz + hz * nz;
             tG = BIG;
             if (gy < -0.000001) tG = (0 - qy) / gy;
-            t2 = trace(qx, qy, qz, gx, gy, gz, tG);
+            t2 = cast(qx, qy, qz, gx, gy, gz, tG, 0);
             if (hitP == 0 && tG >= BIG) {
               M_SKY(gx, gy, gz, kr, kg, kb, 0);
               lr += kr; lg += kg; lb += kb;

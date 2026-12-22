@@ -10,17 +10,14 @@ let hudT = 0, helpOn = 0;
 // the small map: its side in pixels, the corner block it takes (mmW wide and high, from row mmY), metres a pixel
 let mmS = 0, mmW = 0, mmY = 100000, mmPP = 2;
 // what is marked on the maps: where, colour, 1 when it stays at the small map's edge while it is off it
-let MKX = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], MKZ = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-let MKC = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], MKE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+let MKX = [], MKZ = [], MKC = [], MKE = [];
 let mkN = 0;
 // the beacons' colours on the maps (styles 23 .. 30)
 let BKC = [0xff3a2a, 0xff4fa0, 0x30e0ff, 0xffd428, 0x46e060, 0x5a8cff, 0xff8a20, 0xffffff];
 
-const C_SITE = 0x7a6248;
 // the colours of the rooms' dots on the maps, by kind
 let RMC = [0x7dff8a, 0xff9a3c, 0xffe060, 0xff7ad0, 0xffffff, 0xc890ff, 0x40e8ff, 0x6aa0ff];
-const C_SAND = 0xcdb98a;
-const C_SEA = 0x1d3f63, C_PROM = 0xb4ad9f, C_ROAD = 0x8b9099, C_PAVE = 0x5d6169, C_BLD = 0x2a2f38, C_PLAZA = 0x6a645c, C_PARK = 0x2f6b36, C_WATER = 0x2d6a9c, C_FRAME = 0x0c0f15;
+const C_SEA = 0x1d3f63, C_BLD = 0x2a2f38, C_FRAME = 0x0c0f15;
 
 // a whole number with a comma at the thousands
 function fmtN(an) {
@@ -37,42 +34,41 @@ function fmtN(an) {
   return s;
 }
 
-// what is at a place of the town, as a colour of the map
-function M_MAPC(col, wx, wz) {
-  if (wx < 0 || wx > WORLD || wz < 0 || wz > WORLD) col = C_SEA;
-  else if (wz > BCHZ && wx > BCHX0 && wx < BCHX1) {
-    // the beach: planks, sand, the sea, the pier
-    col = C_SAND;
-    if (wz < BCHW) col = C_PROM;
-    else if (wz > 934) col = C_SEA;
-    if (wz > BCHW && wx > PIERX - 3 && wx < PIERX + 3) col = C_PROM;
+// The maps show the world as it looks from above: for each square of MPS metres the colour of what a
+// ray straight down meets. That is found when a map first needs it - what is still missing is noted
+// in MPQ, and mapLook sees to it before the next picture.
+const MPS = 4, MPN = 576, MQMAX = 5000;
+let MPC = [], MPQ = [], mqN = 0;
+function mapLook() {
+  let k = 1, i = 0, x = 0, z = 0, t = 0, r = 0, g = 0, b = 0, q = 0;
+  while (k <= mqN) {
+    i = MPQ[k]; x = (mod(i - 1, MPN) + 0.52) * MPS; z = (Math.floor((i - 1) / MPN) + 0.52) * MPS;
+    t = cast(x, 900, z, 0.00001, -1, 0.00001, 900, 0);
+    surf(x, 900, z, 0.00001, -1, 0.00001, t, 1.5);
+    // (what is upright to the light from the north-west is brighter; water, that mirrors, is blue; a thing that glows, in its colour)
+    q = 1.25 + 0.9 * (0 - SF[4] - SF[6]); if (q < 0.5) q = 0.5;
+    r = SF[7] * q + SF[10] * 0.2; g = SF[8] * q + SF[11] * 0.2; b = SF[9] * q + SF[12] * 0.2;
+    if (hitP == 0 && SF[13] > 0.015 && SF[7] < 0.09) { r += 0.02; g += 0.09; b += 0.19; }
+    if (r > 1) r = 1;
+    if (g > 1) g = 1;
+    if (b > 1) b = 1;
+    MPC[i] = (Math.floor(Math.sqrt(r) * 250) * 256 + Math.floor(Math.sqrt(g) * 250)) * 256 + Math.floor(Math.sqrt(b) * 250) + 1;
+    k++;
   }
-  else if (wx < 8 || wx > WORLD - 8 || wz < 8 || wz > WORLD - 8) col = C_PROM;
-  else {
-    lx = mod(wx, PITCH); lz = mod(wz, PITCH);
-    ax = lx; if (ax > 48) ax = PITCH - ax;
-    az = lz; if (az > 48) az = PITCH - az;
-    if (ax < HWX[Math.round(wx / PITCH) + 1] || az < HWZ[Math.round(wz / PITCH) + 1]) col = C_ROAD;
-    else if (ax < 12 || az < 12) col = C_PAVE;
-    else {
-      bt = BTY[Math.floor(wz / PITCH) * NBLK + Math.floor(wx / PITCH) + 1];
-      col = C_BLD;
-      if (bt == 1) col = C_PLAZA;
-      else if (bt == 2) col = C_PARK;
-      else if (bt == 3) col = C_WATER;
-      else if (bt == 4) { col = C_PLAZA; if (Math.abs(lx - 48) < 20 && Math.abs(lz - 48) < 20) col = C_WATER; }
-      else if (bt == 5) { col = C_PARK; if ((lx - 48) * (lx - 48) + (lz - 48) * (lz - 48) < 380) col = C_WATER; }
-      else if (bt == 6) { col = C_SITE; if (lx > 20 && lx < 50 && lz > 38 && lz < 62) col = C_BLD; }
-      else if (bt == 7) { if (lx < 34 && lz > 26 && lz < 46) col = C_PLAZA; }
-    }
+  mqN = 0;
+}
+function M_MAPC(col, wx, wz) {
+  col = C_SEA;
+  if (wx > 0 && wx < WORLD && wz > 0 && wz < WORLD) {
+    a = Math.floor(wz / MPS) * MPN + Math.floor(wx / MPS) + 1; col = MPC[a];
+    if (col == 0) { col = C_BLD; if (mqN < MQMAX) { mqN++; MPQ[mqN] = a; } }
   }
 }
 
 function mkAdd(ax, az, acol, aedge) {
-  if (mkN < 20) {
-    mkN++;
-    MKX[mkN] = ax * 1; MKZ[mkN] = az * 1; MKC[mkN] = acol * 1; MKE[mkN] = aedge * 1;
-  }
+  mkN++;
+  if (MKX.length < mkN) { MKX.push(0); MKZ.push(0); MKC.push(0); MKE.push(0); }
+  MKX[mkN] = ax * 1; MKZ[mkN] = az * 1; MKC[mkN] = acol * 1; MKE[mkN] = aedge * 1;
 }
 
 // what the maps mark now: the job's places (or the jobs to take), the garages, the police
@@ -80,7 +76,7 @@ function marksNow() {
   let k = 1, c = C_POL0 + 1, col = 0;
   mkN = 0;
   if (msKind == 0) {
-    while (k <= 5) { mkAdd(JX[k], JZ[k], BKC[JST[k] - 22], 0); k++; }
+    while (k <= 11) { mkAdd(JX[k], JZ[k], BKC[JST[k] - 22], 0); k++; }
   } else {
     k = 1;
     while (k <= 2) {
@@ -93,9 +89,10 @@ function marksNow() {
     k = 1;
     while (k <= NDR) { if (DRS[k] == 1) mkAdd(DRX[k], DRZ[k], 0xff5040, 0); k++; }
   }
-  // the corner shop, the gun shop, home, the helicopters
+  // the corner shop, the gun shop, home; helicopters, aeroplanes, boats, jeeps, racing cars
   mkAdd(406, 497, 0xa8ffb0, 0); mkAdd(426, 497, 0xc890ff, 0); mkAdd(408, 529, 0xffffff, 0);
-  mkAdd(IX[C_X0 + 1], IZ[C_X0 + 1], 0xb8c0c8, 0); mkAdd(IX[C_X0 + 2], IZ[C_X0 + 2], 0xb8c0c8, 0);
+  k = C_X0 + 1;
+  while (k <= C_CL0) { if (IMS[k] > 0 && VKD[k] == CK_FREE) mkAdd(IX[k], IZ[k], 0xb8c0c8, 0); k++; }
   if (phOn == 1) mkAdd(phX, phZ, 0x3060ff, 0);
   col = 0x3060ff;
   if (mod(Math.floor(gT * 4), 2) == 0) col = 0xff3030;
@@ -111,7 +108,7 @@ function marksNow() {
 // bottom left corner of the picture that has just been made (mvW wide).
 function miniDraw(acx, acz) {
   let cx = acx * 1, cz = acz * 1, S = mmS, pad = 2, w = mvW, cy = cosd(yaw), sy = sind(yaw), pp = mmPP, mh = mvH - mmY, top = mvH - mmY - mmS - 2;
-  let py = 0, px = 0, i = 0, wx = 0, wz = 0, u = 0, v = 0, col = 0, lx = 0, lz = 0, ax = 0, az = 0, bt = 0, k = 1, dx = 0, dz = 0, sz = 1, x0 = 0, y0 = 0, e = 0, a = 0;
+  let py = 0, px = 0, i = 0, wx = 0, wz = 0, u = 0, v = 0, col = 0, k = 1, dx = 0, dz = 0, sz = 1, x0 = 0, y0 = 0, e = 0, a = 0;
   let sxu = 0 - sy * pp, szu = cy * pp, half = S / 2;
   while (py < mh) {
     i = (mmY + py) * w + 1;
@@ -189,10 +186,10 @@ function miniDraw(acx, acz) {
   $SCREEN[(mmY + py) * w + px + 1] = 0xffffff;
 }
 
-// The whole town as a map (north is up), 480 x 270, with everything that is marked.
+// The whole world as a map (north is up), 480 x 270, with everything that is marked.
 function mapDraw() {
   let w = 480, h = 270, S = 262, x0 = 109, y0 = 4, pp = WORLD / S;
-  let py = 0, px = 0, i = 1, wx = 0, wz = 0, col = 0, lx = 0, lz = 0, ax = 0, az = 0, bt = 0, k = 1, mx = 0, my = 0, a = 0;
+  let py = 0, px = 0, i = 1, wx = 0, wz = 0, col = 0, k = 1, mx = 0, my = 0, a = 0;
   while ($SCREEN.length < w * h) $SCREEN.push(0);
   while (py < h) {
     px = 0;
@@ -252,18 +249,17 @@ function mapDraw() {
 }
 
 function helpText() {
-  let s = '유리 도시 v0.3  —  조작\n';
-  s = str(s, 'W A S D  걷기 · 운전 (W 가속, S 브레이크·후진, A D 핸들)  ·  Shift 달리기\n');
-  s = str(s, 'Space 뛰기(떨어지는 중엔 낙하산) · 사이드 브레이크  ·  F 타기·내리기·쓰기(승강기, 계산대, 침대)\n');
-  s = str(s, '총: 1 맨손(주먹) 2 권총 3 기관단총 4 산탄총 5 저격총 · 왼쪽 버튼(E) 쏘기·치기 · 오른쪽 버튼(Q) 조준\n');
-  s = str(s, '저격총: 조준하면 조준경(C 배율 4·10배, Shift 숨 참기). 총알은 날아가는 동안 떨어집니다: 초록 표시가 탄착점\n');
-  s = str(s, '헬기: W S 앞뒤 · A D 돌기 · Space 올라가기 · Shift 내려가기\n');
-  s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)·방향키 둘러보기  ·  V 시점  ·  M 지도  ·  P 사진 모드  ·  R 차를 길 위로\n');
-  s = str(s, '로비의 승강기: F로 열고 W S(한 층)·A D(다섯 층)로 층을 골라 F. 층 사이는 계단으로도 다닙니다  ·  남쪽 해변: 바다로 걸어 들어가 헤엄\n');
-  s = str(s, 'K L 화질(30장 · 15장 · 8장 · 4장/초: 느릴수록 크고 세밀)  ·  Z X 반사 횟수  ·  T 시간 넘기기  ·  G 날씨\n');
-  s = str(s, '간판이 켜진 유리문 가게는 들어갈 수 있습니다(지도 M에 점으로 표시)  ·  Backspace 일 그만두기  ·  H 도움말\n');
-  s = str(s, '빛기둥에 들어가면 일을 맡습니다: 노랑 퀵 배달 · 주황 택시 · 하늘 경주\n');
-  s = str(s, '빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소(수리, 수배 풀기)');
+  let s = '유리 도시 v0.4  —  조작\n';
+  s = str(s, 'W A S D 걷기·운전 · Shift 달리기 · Space 뛰기(떨어질 땐 낙하산)·사이드 브레이크 · F 타기·내리기·쓰기\n');
+  s = str(s, 'R 물건 집기·던지기, 차에서는 길 위로 세우기 · B 탈것 고르기 → Enter 부르기(돈이 듭니다)\n');
+  s = str(s, '차로 뛰어올랐을 때: A D 구르기 · S 앞머리 들기. 바퀴로 내려앉으면 점프 보너스\n');
+  s = str(s, '헬기: W S 앞뒤 · A D 돌기 · Space 위 · Shift 아래   /   비행기: W 엔진 · A D 기울이기 · Space 기수 위 · Shift 아래\n');
+  s = str(s, '총: 1 맨손 2 권총 3 기관단총 4 산탄총 5 저격총 · 왼쪽 버튼(E) 쏘기 · 오른쪽 버튼(Q) 조준 · 조준경: C 배율, Shift 숨 참기\n');
+  s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)·방향키 둘러보기 · V 시점 · M 지도 · P 사진 모드 · T 시간 · G 날씨\n');
+  s = str(s, 'K L 화질(30·15·8·4장/초) · Z X 반사 횟수 · Backspace 일 그만두기 · H 도움말 · 승강기: F로 열고 W S A D로 층, F로 가기\n');
+  s = str(s, '일(빛기둥): 노랑 퀵 배달 · 주황 택시 · 하늘 경주 · 빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소(수리, 수배 풀기)\n');
+  s = str(s, '도시 밖의 일: 묘기 공원(남동쪽) · 서킷 경주(남쪽) · 비행장(동쪽 끝) · 보트 선착장(남쪽 바닷가)\n');
+  s = str(s, '지도의 회색 점은 서 있는 비행기·헬기·보트·지프·경주차');
   return s;
 }
 
@@ -313,7 +309,7 @@ function hudStep(adt) {
         if (msKind == 6) s2 = str(s2, '  ·  맞힌 과녁 ', msN);
         if (msKind == 8) s2 = str(s2, '  ·  드론 ', drN, '/', NDR, '  ·  탄약 ', WAMMO[4], '발');
         d = Math.sqrt((tgX - msTX) * (tgX - msTX) + (tgZ - msTZ) * (tgZ - msTZ));
-        if (msKind != 4 && msKind != 6 && msKind != 8) s2 = str(s2, '  ·  ', Math.round(d), ' m');
+        if (msKind != 4 && msKind != 6 && (msKind < 8 || msKind > 10)) s2 = str(s2, '  ·  ', Math.round(d), ' m');
       }
       if (heat > 0 && bustT > 0.5) s2 = '경찰이 붙었습니다! 움직이세요';
     } else if (heat > 0) {
@@ -326,6 +322,7 @@ function hudStep(adt) {
       else if (c > 0) s = str('F: ', TYNM[VTY[c]], ' 타기');
       else if (plChute == 1) s = '낙하산: W A S D 로 방향을 잡습니다';
       else if (plGnd == 0 && plVY < -9) s = 'Space: 낙하산 펴기';
+      else if (hdI > 0) s = 'R: 던지기';
     } else if (VBT[plCar] > 0) s = '차에 불이 붙었습니다! F로 내려서 멀리 떨어지세요';
     else if (VHP[plCar] <= 0) s = '고장났습니다. F로 내려 다른 탈것을 구하세요';
     if (msKind != 0 && plCar == 0 && useI > 0) { if (UK[useI] == U_LIFT || UK[useI] == U_LIFT2) s2 = useText(); }
@@ -337,7 +334,7 @@ function hudStep(adt) {
     }
     if (s == '' && msKind == 0) {
       k = 1;
-      while (k <= 7) {
+      while (k <= 11) {
         if (Math.abs(tgX - JX[k]) < 30 && Math.abs(tgZ - JZ[k]) < 30) s = str(JNM[k], ': 빛기둥 안에 서면 됩니다');
         k++;
       }
@@ -357,7 +354,7 @@ function hudStep(adt) {
     s = '';
     if (plCar > 0) {
       s = str(' ', Math.round(Math.abs(VSP[plCar]) * 3.6), ' km/h ');
-      if (VTY[plCar] == T_HELI) s = str(' 높이 ', Math.round(VY[plCar]), ' m  · ', s);
+      if (VTY[plCar] == T_HELI || VTY[plCar] == T_PLANE) s = str(' 높이 ', Math.round(VY[plCar]), ' m  · ', s);
     } else if (plY > 2.5) s = str(' 높이 ', Math.round(plY), ' m ');
     if (s != tD) { tD = s; tDn++; }
   }

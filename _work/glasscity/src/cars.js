@@ -1,36 +1,35 @@
 // ============================================================
-// The cars: how one drives, what happens when it meets something, and who drives the others.
+// The cars: what kinds there are, and who drives the others. (How one moves and what happens when it
+// meets something: phys.js - for those near the player. The others go on rails: carStep.)
 //
 // A car's number is its instance's (1 to NCAR): its place is IX, IZ and its heading's cosine and
-// sine are ICS, ISN. The V.. lists hold the rest. A car is a few circles in a row for everything
-// that can be in its way (TYN of them, TYR across their half, the outermost TYO from the middle).
+// sine are ICS, ISN. The V.. lists hold the rest.
 //
-//   kind (VKD)  0 nobody's (parked or left standing)   1 traffic   2 police   3 the player's   4 not there
+//   kind (VKD)  0 nobody's (parked or left standing)   1 traffic   2 police   3 the player's   4 not there   5 a rival in a race
 //   numbers     1 .. NPARK parked ones, then NTRAF of the traffic, NPOL police, NSPC that have
-//               their own places (two helicopters, three two-wheelers: heli.js), 2 for the jobs
+//               their own places (two helicopters, three two-wheelers, two aeroplanes, four boats, four jeeps, four
+//               racing cars: heli.js), 2 that the player has had brought, 2 for the jobs
 // A motorbike and a bicycle are cars with two wheels: the mesh with a rider (TYM2) while somebody
-// rides one. A helicopter (heli.js) is as high as VY says.
+// rides one. VY: how high it is.
 // ============================================================
-const T_SPORT = 1, T_SALOON = 2, T_TAXI = 3, T_POLICE = 4, T_VAN = 5, T_LORRY = 6, T_BUS = 7, T_BIKE = 8, T_CYCLE = 9, T_HELI = 10;
+const T_SPORT = 1, T_SALOON = 2, T_TAXI = 3, T_POLICE = 4, T_VAN = 5, T_LORRY = 6, T_BUS = 7, T_BIKE = 8, T_CYCLE = 9, T_HELI = 10, T_JEEP = 11, T_RACER = 12, T_PLANE = 13, T_BOAT = 14;
 const NSPC = 5;
-const CK_FREE = 0, CK_TRAF = 1, CK_POL = 2, CK_PLAY = 3, CK_NONE = 4;
+const CK_FREE = 0, CK_TRAF = 1, CK_POL = 2, CK_PLAY = 3, CK_NONE = 4, CK_RACE = 5;
 const NPARK = 64, NTRAF = 40, NPOL = 6;
-const C_TRAF0 = NPARK, C_POL0 = NPARK + NTRAF, C_X0 = NPARK + NTRAF + NPOL, C_S1 = NCAR - 1, C_S2 = NCAR;
+const C_TRAF0 = NPARK, C_POL0 = NPARK + NTRAF, C_X0 = NPARK + NTRAF + NPOL, C_PL0 = C_X0 + NSPC, C_RC0 = C_PL0 + 10, C_CL0 = C_RC0 + 4, C_S1 = NCAR - 1, C_S2 = NCAR;
 
-// a kind of car: its mesh; how hard it pulls (m/s2); its top speed (m/s); its tyres' grip; its weight
-// (a saloon is about 1); from axle to axle; how far behind it and how high the eye follows
-let TYM = [MESH_SPORT, MESH_SALOON, MESH_TAXI, MESH_POLICE, MESH_VAN, MESH_LORRY, MESH_BUS, MESH_BIKE, MESH_CYCLE, MESH_HELI];
-let TYM2 = [0, 0, 0, 0, 0, 0, 0, MESH_BIKER, MESH_CYCLER, 0];
-let TYA = [9.5, 6, 6.2, 8.8, 4.6, 3.6, 3, 12.5, 3.4, 9];
-let TYV = [52, 42, 43, 50, 35, 29, 26, 56, 11.5, 55];
-let TYG = [9.5, 8, 8, 9, 7, 6.5, 6, 10, 9, 5];
-let TYW = [1, 1.1, 1.1, 1.25, 1.6, 3, 5, 0.3, 0.12, 2.5];
-let TYB = [2.6, 2.7, 2.7, 2.7, 2.95, 4, 6.2, 1.45, 1.08, 4];
-let TYC = [6.2, 6.4, 6.4, 6.4, 7.6, 10, 14.5, 5, 4.6, 13];
-let TYK = [1.2, 1.45, 1.5, 1.5, 1.9, 2.6, 2.9, 1.4, 1.45, 2.7];
-// (worked out from the meshes when the work starts: half its length, the circles)
-let TYL = [], TYR = [], TYO = [], TYN = [];
-let TYNM = ['스포츠카', '승용차', '택시', '경찰차', '승합차', '화물차', '버스', '오토바이', '자전거', '헬리콥터'];
+// a kind of car: its mesh; how hard it pulls (m/s2); its top speed (m/s); its tyres' grip; from axle to axle; how far behind it and how high the eye follows
+let TYM = [MESH_SPORT, MESH_SALOON, MESH_TAXI, MESH_POLICE, MESH_VAN, MESH_LORRY, MESH_BUS, MESH_BIKE, MESH_CYCLE, MESH_HELI, MESH_JEEP, MESH_RACER, MESH_PLANE, MESH_BOAT];
+let TYM2 = [0, 0, 0, 0, 0, 0, 0, MESH_BIKER, MESH_CYCLER, 0, MESH_JEEPER, 0, 0, MESH_BOATER];
+let TYA = [9.5, 6, 6.2, 8.8, 4.6, 3.6, 3, 12.5, 3.4, 9, 8.6, 17, 6, 7.5];
+let TYV = [52, 42, 43, 50, 35, 29, 26, 56, 11.5, 55, 41, 76, 78, 27];
+let TYG = [10.5, 8.8, 8.8, 9.8, 7.6, 6.8, 6.4, 11, 9.5, 5, 9.4, 17, 8, 5];
+let TYB = [2.6, 2.7, 2.7, 2.7, 2.95, 4, 6.2, 1.45, 1.08, 4, 2.64, 3.05, 3.2, 3];
+let TYC = [6.2, 6.4, 6.4, 6.4, 7.6, 10, 14.5, 5, 4.6, 13, 7, 6.4, 12.5, 9.5];
+let TYK = [1.2, 1.45, 1.5, 1.5, 1.9, 2.6, 2.9, 1.4, 1.45, 2.7, 1.75, 1.15, 2.6, 2];
+// (worked out from the meshes when the work starts: half its length, half its width)
+let TYL = [], TYR = [];
+let TYNM = ['스포츠카', '승용차', '택시', '경찰차', '승합차', '화물차', '버스', '오토바이', '자전거', '헬리콥터', '지프', '경주차', '경비행기', '모터보트'];
 
 let VYAW = [], VVX = [], VVZ = [], VSTE = [], VHP = [], VKD = [], VTY = [], VSP = [], VAW = [];
 // how high it is (a car: 0) and how fast it rises
@@ -54,15 +53,13 @@ let evCrash = 0, evPolHit = 0, evCarHit = 0;
 let spOk = 0;
 
 function carsInit() {
-  let c = 1, t = 1, m = 0, r = 0, o = 0;
-  while (t <= 10) {
+  let c = 1, t = 1, m = 0;
+  while (t <= 14) {
     m = TYM[t];
-    r = MLZ[m] + 0.04; o = MLX[m] - r;
-    // (a helicopter: its cabin and skids, without the tail)
-    if (t == T_HELI) { TYL.push(2.2); r = 1.2; o = 1.3; }
-    else TYL.push(MLX[m] * 1);
-    TYR.push(r); TYO.push(o);
-    if (o > r * 1.7) TYN.push(5); else TYN.push(3);
+    // (a helicopter: its cabin and skids, without the tail; an aeroplane without its wings)
+    if (t == T_HELI) { TYL.push(2.2); TYR.push(1.2); }
+    else if (t == T_PLANE) { TYL.push(2.5); TYR.push(1.4); }
+    else { TYL.push(MLX[m] * 1); TYR.push(MLZ[m] + 0.04); }
     t++;
   }
   while (c <= NCAR) {
@@ -75,9 +72,10 @@ function carsInit() {
 }
 
 function carPlace(ac, ax, az, ayaw, atype, akind, astyle) {
-  let c = ac * 1, ty = atype * 1, yw = ayaw * 1;
-  IX[c] = ax * 1; IY[c] = 0; IZ[c] = az * 1; ICS[c] = cosd(yw); ISN[c] = sind(yw); ISC[c] = 1; IIS[c] = 1;
-  IMS[c] = TYM[ty]; IST[c] = astyle * 1; IDM[c] = 1; VY[c] = 0; VVY[c] = 0;
+  let c = ac * 1, ty = atype * 1, yw = ayaw * 1, y = roadY(ax, az, 0);
+  if (y < -0.4) y = -0.4;
+  IX[c] = ax * 1; IY[c] = y; IZ[c] = az * 1; BON[c] = 0; ITL[c] = 0; LYW[c] = 9999; VFL[c] = 0; VTH[c] = 0; VSR[c] = 0; VHB[c] = 0; WX[c] = 0; WY[c] = 0; WZ[c] = 0; ICS[c] = cosd(yw); ISN[c] = sind(yw); ISC[c] = 1; IIS[c] = 1;
+  IMS[c] = TYM[ty]; IST[c] = astyle * 1; IDM[c] = 1; VY[c] = y; VVY[c] = 0;
   if (TYM2[ty] > 0 && akind * 1 == CK_TRAF) IMS[c] = TYM2[ty];
   VYAW[c] = yw; VVX[c] = 0; VVZ[c] = 0; VSTE[c] = 0; VHP[c] = 100; VKD[c] = akind * 1; VTY[c] = ty; VSP[c] = 0; VAW[c] = 0;
   VOB[c] = 99; VBLK[c] = 0; VKO[c] = 0; VSTK[c] = 0; VREV[c] = 0; VPU[c] = 0; VMD[c] = 0; VBT[c] = 0;
@@ -85,7 +83,7 @@ function carPlace(ac, ax, az, ayaw, atype, akind, astyle) {
 
 function carHide(ac) {
   let c = ac * 1;
-  IMS[c] = 0; VKD[c] = CK_NONE; VAW[c] = 0; VPU[c] = 0; VVX[c] = 0; VVZ[c] = 0; VSP[c] = 0;
+  IMS[c] = 0; VKD[c] = CK_NONE; VAW[c] = 0; BON[c] = 0; VPU[c] = 0; VVX[c] = 0; VVZ[c] = 0; VSP[c] = 0;
 }
 
 // a kind of car for the traffic, and a paint for a kind
@@ -115,13 +113,17 @@ function M_LOCKDEG(o, v, ty) {
   if (lk < 0.62) o = atand(lk);
 }
 
-// One step of a car. thr: 1 full ahead .. -1 brake, then back; ste: -1 left .. 1 right; hb: 1 the hand brake
+// What a car is to do in this step. thr: 1 full ahead .. -1 brake, then back; ste: -1 left .. 1 right;
+// hb: 1 the hand brake. A body of the physics does it there; one far from the player is moved here, as
+// if the world were flat and nothing in its way.
 function carStep(ac, athr, aste, ahb, adt) {
   let c = ac * 1, thr = athr * 1, ste = aste * 1, hb = ahb * 1, dt = adt * 1;
   let ty = VTY[c], yw = VYAW[c], cs = ICS[c], sn = ISN[c];
   let vf = VVX[c] * cs + VVZ[c] * sn, vl = VVZ[c] * cs - VVX[c] * sn;
   let acc = TYA[ty], vmax = TYV[ty], grip = TYG[ty] * gripK, hp = VHP[c];
-  let a = 0, k = 0, lk = 0, lock = 0, st = 0, yr = 0, ryh = 0, rxl = 0;
+  let a = 0, k = 0, lk = 0, lock = 0, st = 0, yr = 0;
+  VTH[c] = thr; VSR[c] = ste; VHB[c] = hb;
+  if (BON[c] == 0) {
   // a knocked-about engine pulls less, a wrecked one not at all
   if (hp <= 0) { if (thr > 0) thr = 0; if (thr < 0 && vf < 0.5) thr = 0; }
   else if (hp < 45) { acc = acc * (0.45 + hp / 82); vmax = vmax * (0.6 + hp / 112); }
@@ -160,10 +162,10 @@ function carStep(ac, athr, aste, ahb, adt) {
   IX[c] += VVX[c] * dt; IZ[c] += VVZ[c] * dt;
   VYAW[c] = yw; ICS[c] = cosd(yw); ISN[c] = sind(yw);
   VSP[c] = vf;
-  // up a bridge and down again (the car the player drives: driveStep)
-  if (c != plCar) {
-    M_ROADY(k, IX[c], IZ[c], VY[c]);
-    VY[c] = k; IY[c] = k;
+  // up a bridge and down again
+  k = roadY(IX[c], IZ[c], VY[c]);
+  if (k < -0.6) k = -0.6;
+  VY[c] = k; IY[c] = k;
   }
 }
 
@@ -178,109 +180,9 @@ function carHurt(ac, aimp) {
   }
 }
 
-// A car against what stands in the town: pushed out, turned by a push off its middle, and what
-// of its speed went into the wall is lost.
-function carWorld(ac) {
-  let c = ac * 1, ty = VTY[c], n = TYN[ty], r = TYR[ty], o = TYO[ty], cs = ICS[c], sn = ISN[c];
-  let k = 0, off = 0, px = 0, pz = 0, dx = 0, dz = 0, lat = 0, turn = 0, vn = 0, imp = 0, ry = 0, ryh = 0, rxl = 0;
-  while (k < n) {
-    off = o * (2 * k / (n - 1) - 1);
-    px = IX[c] + cs * off; pz = IZ[c] + sn * off;
-    // (as high as the road is under this end of it: a long car's nose is on the bridge before its middle is)
-    M_ROADY(ry, px, pz, VY[c]);
-    if (ry < VY[c]) ry = VY[c];
-    hwSl = 0.6;
-    hitWorld(px, pz, r, ry + 1.5, ry + 0.25);
-    hwSl = 0;
-    if (hwHit == 1) {
-      dx = hwX - px; dz = hwZ - pz;
-      IX[c] += dx; IZ[c] += dz;
-      lat = dz * cs - dx * sn;
-      turn += lat * off * 9;
-      vn = VVX[c] * hwNX + VVZ[c] * hwNZ;
-      if (vn < 0) {
-        VVX[c] -= 1.15 * vn * hwNX; VVZ[c] -= 1.15 * vn * hwNZ;
-        VVX[c] = VVX[c] * 0.96; VVZ[c] = VVZ[c] * 0.96;
-        if (0 - vn > imp) imp = 0 - vn;
-      }
-    }
-    k++;
-  }
-  if (turn != 0) {
-    if (turn > 10) turn = 10;
-    if (turn < -10) turn = -10;
-    VYAW[c] += turn; ICS[c] = cosd(VYAW[c]); ISN[c] = sind(VYAW[c]);
-  }
-  if (imp > 2.5) {
-    carHurt(c, imp);
-    if (VKD[c] == CK_PLAY) { if (imp > evCrash) evCrash = imp; }
-    else if (VKO[c] < 0.6) VKO[c] = 0.6;
-  }
-}
 
-// Two cars: do any of their circles overlap? Then they are pushed apart (the lighter one more),
-// trade what speed they had towards each other, and both are knocked.
-function carPair(aa, ab) {
-  let a = aa * 1, b = ab * 1, ta = VTY[a], tb = VTY[b];
-  let na = TYN[ta], nb = TYN[tb], ra = TYR[ta], rb = TYR[tb], oa = TYO[ta], ob = TYO[tb];
-  let ka = 0, kb = 0, fa = 0, fb = 0, ax = 0, az = 0, bx = 0, bz = 0, dx = 0, dz = 0, d2 = 0, d = 0, m = ra + rb, m2 = m * m;
-  let best = 0, nx = 0, nz = 0, ha = 0, hb = 0, wa = 0, wb = 0, rel = 0, j = 0, lat = 0, ma = TYW[ta], mb = TYW[tb];
-  while (ka < na) {
-    fa = oa * (2 * ka / (na - 1) - 1);
-    ax = IX[a] + ICS[a] * fa; az = IZ[a] + ISN[a] * fa;
-    kb = 0;
-    while (kb < nb) {
-      fb = ob * (2 * kb / (nb - 1) - 1);
-      bx = IX[b] + ICS[b] * fb; bz = IZ[b] + ISN[b] * fb;
-      dx = ax - bx; dz = az - bz; d2 = dx * dx + dz * dz;
-      if (d2 < m2 && d2 > 0.0001) {
-        d = Math.sqrt(d2);
-        if (m - d > best) { best = m - d; nx = dx / d; nz = dz / d; ha = fa; hb = fb; }
-      }
-      kb++;
-    }
-    ka++;
-  }
-  if (best > 0) {
-    // (a parked car with its brake on is harder to shove)
-    if (VAW[a] == 0) ma = ma * 1.6;
-    if (VAW[b] == 0) mb = mb * 1.6;
-    wa = mb / (ma + mb); wb = ma / (ma + mb);
-    IX[a] += nx * best * wa; IZ[a] += nz * best * wa;
-    IX[b] -= nx * best * wb; IZ[b] -= nz * best * wb;
-    rel = (VVX[a] - VVX[b]) * nx + (VVZ[a] - VVZ[b]) * nz;
-    if (rel < 0) {
-      j = 0 - 1.25 * rel / (1 / ma + 1 / mb);
-      VVX[a] += j / ma * nx; VVZ[a] += j / ma * nz;
-      VVX[b] -= j / mb * nx; VVZ[b] -= j / mb * nz;
-      rel = 0 - rel;
-      carHurt(a, rel * wa * 1.6); carHurt(b, rel * wb * 1.6);
-      if (rel > 2) {
-        if (VKD[a] == CK_PLAY || VKD[b] == CK_PLAY) {
-          if (rel > evCrash) evCrash = rel;
-          if (VKD[a] == CK_POL || VKD[b] == CK_POL) { if (rel > evPolHit) evPolHit = rel; }
-          else if (VKD[a] == CK_TRAF || VKD[b] == CK_TRAF) { if (rel > evCarHit) evCarHit = rel; }
-        }
-        if (VKD[a] != CK_PLAY) { if (VKO[a] < 0.5 + rel * 0.12) VKO[a] = 0.5 + rel * 0.12; }
-        if (VKD[b] != CK_PLAY) { if (VKO[b] < 0.5 + rel * 0.12) VKO[b] = 0.5 + rel * 0.12; }
-      }
-    }
-    // a push off the middle turns a car
-    lat = nz * ICS[a] - nx * ISN[a];
-    lat = lat * ha * best * 9 * wa;
-    if (lat > 8) lat = 8;
-    if (lat < -8) lat = -8;
-    VYAW[a] += lat; ICS[a] = cosd(VYAW[a]); ISN[a] = sind(VYAW[a]);
-    lat = nx * ISN[b] - nz * ICS[b];
-    lat = lat * hb * best * 9 * wb;
-    if (lat > 8) lat = 8;
-    if (lat < -8) lat = -8;
-    VYAW[b] += lat; ICS[b] = cosd(VYAW[b]); ISN[b] = sind(VYAW[b]);
-    VAW[a] = 1; VAW[b] = 1;
-  }
-}
 
-// the cars near (ax, az), and all pairs of them that are close enough to touch
+// the cars near (ax, az)
 function nearCars(ax, az) {
   let x = ax * 1, z = az * 1, c = 1, n = 0, dx = 0, dz = 0;
   while (c <= NCAR) {
@@ -293,22 +195,6 @@ function nearCars(ax, az) {
   }
   nNear = n;
 }
-function carPairs() {
-  let i = 1, j = 0, a = 0, b = 0, dx = 0, dz = 0;
-  while (i <= nNear) {
-    a = NRC[i];
-    j = i + 1;
-    while (j <= nNear) {
-      b = NRC[j];
-      if (VAW[a] == 1 || VAW[b] == 1) {
-        dx = IX[b] - IX[a]; dz = IZ[b] - IZ[a];
-        if (dx < 9.5 && dx > -9.5 && dz < 9.5 && dz > -9.5 && Math.abs(VY[a] - VY[b]) < 2.4) carPair(a, b);
-      }
-      j++;
-    }
-    i++;
-  }
-}
 
 // ---------------- who drives the others ----------------
 // the turn a car will take at the crossing it heads for
@@ -316,11 +202,11 @@ function aiPlan(ac) {
   let c = ac * 1, d = VDR[c], qi = VNI[c], qj = VNJ[c], turn = 0, r = rnd();
   let okS = 0, okR = 0, okL = 0, e = 0, a = 0, b = 0, best = 0, cost = 0, cl = 0, w = LANE;
   a = qi + DXV[d + 1]; b = qj + DZV[d + 1];
-  if (a >= 1 && a <= 9 && b >= 1 && b <= 9) okS = 1;
+  if (a >= 1 && a <= NIX && b >= 1 && b <= 9) okS = 1;
   e = mod(d + 1, 4); a = qi + DXV[e + 1]; b = qj + DZV[e + 1];
-  if (a >= 1 && a <= 9 && b >= 1 && b <= 9) okR = 1;
+  if (a >= 1 && a <= NIX && b >= 1 && b <= 9) okR = 1;
   e = mod(d + 3, 4); a = qi + DXV[e + 1]; b = qj + DZV[e + 1];
-  if (a >= 1 && a <= 9 && b >= 1 && b <= 9) okL = 1;
+  if (a >= 1 && a <= NIX && b >= 1 && b <= 9) okL = 1;
   // (where the road over the canal passes over a street nobody turns: there is no way from one to the other)
   if (qi == 7 && (qj == 3 || qj == 4)) { okR = 0; okL = 0; }
   if (VPU[c] == 1) {
@@ -370,7 +256,7 @@ function aiSnap(ac) {
     if (d == 1) qj = Math.floor(IZ[c] / PITCH) + 1; else qj = Math.floor((IZ[c] - 0.01) / PITCH);
   }
   if (qi < 1) qi = 1;
-  if (qi > 9) qi = 9;
+  if (qi > NIX) qi = NIX;
   if (qj < 1) qj = 1;
   if (qj > 9) qj = 9;
   VDR[c] = d; VNI[c] = qi; VNJ[c] = qj;
@@ -567,20 +453,27 @@ function aiDrive(ac, adt) {
     } else VSTK[c] = 0;
     carStep(c, thr, ste, hb, dt);
   }
-  if (VNR[c] == 1) carWorld(c);
 }
 
 // A car of the traffic (or a police car) put on a lane, between dmin and dmax metres from (ax, az)
 // and not where it is seen along a street -> spOk (0: no such place was found this time)
+function clearAt(ac, ax, az, ar) {
+  let c = ac * 1, x = ax * 1, z = az * 1, r = ar * 1, b = 1, ok = 1;
+  while (b <= NCAR) {
+    if (b != c && VKD[b] != CK_NONE) { if (Math.abs(IX[b] - x) < r && Math.abs(IZ[b] - z) < r) ok = 0; }
+    b++;
+  }
+  return ok;
+}
 function trafSpawn(ac, ax, az, admin, admax, atype, akind) {
   let c = ac * 1, x0 = ax * 1, z0 = az * 1, dmin = admin * 1, dmax = admax * 1, ty = atype * 1;
-  let tries = 0, ok = 0, d = 0, qi = 0, qj = 0, s = 0, ux = 0, uz = 0, x = 0, z = 0, dx = 0, dz = 0, dd = 0, b = 0;
+  let tries = 0, ok = 0, d = 0, qi = 0, qj = 0, s = 0, ux = 0, uz = 0, x = 0, z = 0, dx = 0, dz = 0, dd = 0;
   let bi = Math.round(x0 / PITCH), bj = Math.round(z0 / PITCH);
   while (ok == 0 && tries < 8) {
     tries++;
     d = Math.floor(rnd() * 4);
     qi = bi + Math.floor(rnd() * 7) - 3; qj = bj + Math.floor(rnd() * 7) - 3;
-    if (qi >= 1 && qi <= 9 && qj >= 1 && qj <= 9) {
+    if (qi >= 1 && qi <= NIX && qj >= 1 && qj <= 9) {
       ux = DXV[d + 1]; uz = DZV[d + 1];
       s = 22 + rnd() * 50;
       // (the beach has no streets)
@@ -591,14 +484,7 @@ function trafSpawn(ac, ax, az, admin, admax, atype, akind) {
         ok = 1;
         // not down the street the player is on (unless far off)
         if (dd < 190) { if ((dx < 13 && dx > -13) || (dz < 13 && dz > -13)) ok = 0; }
-        b = 1;
-        while (b <= NCAR) {
-          if (b != c && VKD[b] != CK_NONE) {
-            dx = IX[b] - x; dz = IZ[b] - z;
-            if (dx < 15 && dx > -15 && dz < 15 && dz > -15) ok = 0;
-          }
-          b++;
-        }
+        if (ok == 1) ok = clearAt(c, x, z, 15);
       }
     }
   }
@@ -649,36 +535,38 @@ function parkInit() {
   }
 }
 
-// All cars, one step. (The player's own car is stepped by the player: player.js.)
+// All cars: what each is to do in this step. (The player's own: people.js.)
 function carsStep(adt, aframe) {
-  let dt = adt * 1, fr = aframe * 1, c = 1, k = 0, v2 = 0, dx = 0, dz = 0;
+  let dt = adt * 1, fr = aframe * 1, c = 1, k = 0, v2 = 0, dx = 0, dz = 0, tn = 0, ok = 0;
   while (c <= NCAR) {
     k = VKD[c];
     if (k == CK_TRAF || k == CK_POL) {
       if (mod(c + fr, 2) == 0) aiScan(c);
-      aiDrive(c, dt);
-    } else if (k == CK_FREE && VAW[c] == 1) {
+      if (VDR[c] < 4) aiDrive(c, dt);
+      else if (VKO[c] > 0) { VKO[c] -= dt; carStep(c, 0, 0, 1, dt); }
+      else aiLand(c, dt);
+    } else if (k == CK_RACE) aiRace(c, dt);
+    else if (k == CK_FREE && VAW[c] == 1) {
       // left standing: it rolls to a stop
       carStep(c, 0, 0, 1, dt);
-      if (VNR[c] == 1) carWorld(c);
       v2 = VVX[c] * VVX[c] + VVZ[c] * VVZ[c];
-      if (v2 < 0.01) { VVX[c] = 0; VVZ[c] = 0; VSP[c] = 0; VAW[c] = 0; }
+      if (v2 < 0.01 && BON[c] == 0) { VVX[c] = 0; VVZ[c] = 0; VSP[c] = 0; VAW[c] = 0; }
     }
     c++;
   }
-  // the traffic that has fallen far behind comes back in near the player
+  // the traffic that has fallen far behind comes back in near the player (outside the town: 14 cars on the roads there)
   k = 0;
+  M_TOWN(tn, tgX, tgZ);
   while (k < 3) {
-    c = C_TRAF0 + 1 + mod(fr * 3 + k, NTRAF);
-    if (VKD[c] == CK_TRAF) {
+    c = C_TRAF0 + 1 + mod(fr * 3 + k, NTRAF); ok = 0;
+    if (VKD[c] == CK_NONE) ok = 1;
+    else if (VKD[c] == CK_TRAF) {
       dx = IX[c] - tgX; dz = IZ[c] - tgZ;
-      if (dx * dx + dz * dz > 96100 || VBLK[c] > 30) {
-        v2 = rndType();
-        trafSpawn(c, tgX, tgZ, 110, 270, v2, CK_TRAF);
-      }
-    } else if (VKD[c] == CK_NONE) {
+      if (dx * dx + dz * dz > 96100 || VBLK[c] > 30) ok = 1;
+    }
+    if (ok == 1) {
       v2 = rndType();
-      trafSpawn(c, tgX, tgZ, 110, 270, v2, CK_TRAF);
+      if (tn == 1) trafSpawn(c, tgX, tgZ, 110, 270, v2, CK_TRAF); else if (c <= C_TRAF0 + 14) landSpawn(c, v2);
     }
     k++;
   }

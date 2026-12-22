@@ -8,7 +8,7 @@ import { HERE, start, writePng } from './lib.mjs';
 const argv = process.argv.slice(2);
 const file = argv.find((a, i) => !a.startsWith('--') && (i === 0 || argv[i - 1] !== '--only')) || path.join(HERE, '..', 'out', 'city.ent');
 const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1].split(',') : null;
-const PITCH = 96, NCAR = 117, NPED = 24;
+const PITCH = 96, NCAR = 133, NPED = 24;
 let failed = 0;
 const check = (ok, what) => { if (!ok) { failed++; console.log('  FAIL', what); } };
 

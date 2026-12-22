@@ -17,6 +17,9 @@ let nGem = 0;
 // the targets of the range (primitives), and where the helicopters and the two-wheelers stand at first
 let TGP = [];
 let nTg = 0;
+// the other vehicles with a place of their own (gen/places.js): two aeroplanes, four boats, four jeeps, four racing cars;
+// the race track's middle line
+let SVT = [], SVX = [], SVZ = [], SVW = [], TKX = [], TKZ = [];
 let HPX = [], HPY = [], HPZ = [], BKX = [], BKZ = [], BKT = [], BKW = [];
 let fSeed = 7919;
 
@@ -379,7 +382,10 @@ function genShops(bx, bz) {
 // ---------------- along the streets ----------------
 // one thing on a pavement at (x, z): al 1 when the pavement runs along z; inw: the way to the houses (+1 or -1)
 function furn(akind, ax, az, aal, ainw) {
-  let kind = akind * 1, x = ax * 1, z = az * 1, al = aal * 1, inw = ainw * 1, a = 0.8, b = 0.22, c = 0;
+  let kind = akind * 1, x = ax * 1, z = az * 1, al = aal * 1, inw = ainw * 1, a = 0.8, b = 0.22, c = 0, p0 = np * 1, ty = 0, st = ST_WOOD, yw = 0;
+  // (which way it looks: its front away from the houses)
+  yw = 270; if (inw < 0) yw = 90;
+  if (al == 1) { yw = 180; if (inw < 0) yw = 0; }
   if (kind == 1) {
     // a bench, its back to the houses
     if (al == 0) {
@@ -424,6 +430,14 @@ function furn(akind, ax, az, aal, ainw) {
       addBox(x - 0.5, x + 0.5, 0.6, 2.2, z + 1.75, z + 1.85, ST_NEON + 7, 31);
     }
   }
+  // (v0.4: all but the bus stop give way when a car hits them)
+  if (kind == 1) ty = LK_BENCH;
+  else if (kind == 2) { ty = LK_BIN; st = ST_BIN; }
+  else if (kind == 3) { ty = LK_HYDR; st = ST_HYDR; }
+  else if (kind == 4) { ty = LK_TUB; st = ST_STONE; }
+  else if (kind == 5) { ty = LK_VEND; st = ST_PAINT + 4; }
+  else if (kind == 6) { ty = LK_EXCH; st = ST_HYDR; }
+  if (ty > 0) loosen(ty, x, 0, z, yw, st, p0);
 }
 
 function genStreet() {

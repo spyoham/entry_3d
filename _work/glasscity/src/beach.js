@@ -207,6 +207,6 @@ function genBeach() {
     s++;
   }
   // the wall along the sea, on either side of the beach
-  addBox(0.6, BCHX0, 0, 1.1, WORLD - 0.6, WORLD, ST_STONE, 0);
-  addBox(BCHX1, WORLD - 0.6, 0, 1.1, WORLD - 0.6, WORLD, ST_STONE, 0);
+  addBox(0.6, BCHX0, 0, 1.1, 959.4, 960, ST_STONE, 0);
+  addBox(BCHX1, TOC, 0, 1.1, 959.4, 960, ST_STONE, 0);
 }
