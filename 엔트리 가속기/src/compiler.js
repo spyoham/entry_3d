@@ -14,13 +14,16 @@
  *   - arithmetic is emitted for one of two modes:
  *       'entry'  bit-exact with Entry (bignumber): native when both operands are 32-bit integers,
  *                otherwise the kernels of exact.js;
- *       'js'     the JavaScript operators as they are.
+ *       'js'     the JavaScript operators as they are;
+ *   - in mode 'js' the functions and loops that only calculate with numbers become WebAssembly (wasm.js).
  *
  * Scheduling follows Entry in both modes: a loop gives up the frame once per iteration, an empty
  * branch costs a frame, `wait_until_true(not(continue_repeat))` continues without giving it up.
  */
 
 import { EXPANSION_BLOCKS, EXPANSION_NOW } from './expansion.js';
+import { WRITTEN } from './extras.js';
+import { Plan } from './wasm.js';
 
 export const TY = { I: 1, F: 2, S: 4, B: 8, U: 16, N: 3, ANY: 31 };
 const { I, F, S, B, U, N, ANY } = TY;
@@ -154,6 +157,10 @@ export class Compiler {
         this.exact = (opts.mode ?? 'entry') !== 'js';
         this.tess = opts.tessvm === true; // the few things tessvm does differently from Entry
         this.promote = opts.promote !== false; // global variables in locals for the time of a loop
+        // the code that only calculates with numbers as WebAssembly (wasm.js); its sums are JavaScript's
+        this.wasm = opts.wasm !== false && !this.exact && typeof WebAssembly === 'object';
+        this.wasmAll = opts.wasm === 'all'; // for the tests: also where it is not worth it
+        this.module = null; // what became of that: see Plan.make
         // For the tests: every sum, product and quotient through the kernels, none worked out in
         // the compiled code itself. With bignumber.js as the kernels (test/oracle.mjs) such a run is
         // what the shortcuts of the compiled code are checked against.
@@ -224,6 +231,7 @@ export class Compiler {
         this.initTypes();
     }
 
+    identOf(id) { return ident(id); }
     note(type) { this.unknown.set(type, (this.unknown.get(type) ?? 0) + 1); }
 
     /* ------------------------------------------------------------------ type bookkeeping --- */
@@ -323,17 +331,25 @@ export class Compiler {
     }
     initTypes() {
         // what something outside the work can write to: any type may arrive there
-        const external = (v) => v.isCloud || v.isRealTime || (typeof v.name === 'string' && /^(?:\$|\?\?|\?!|!!)/.test(v.name));
+        // (the names of extras.js: only what is written there)
+        const outside = (v, owned, list) => {
+            if (v.isCloud || v.isRealTime) return ANY;
+            if (typeof v.name !== 'string' || !/^(?:\$|\?\?|\?!|!!)/.test(v.name)) return 0;
+            const known = list ? WRITTEN.lists : WRITTEN.variables;
+            return !owned && Object.hasOwn(known, v.name) ? known[v.name] : ANY;
+        };
         for (const [id, s] of this.slot) {
             let t = 0;
             if (s.list) {
                 for (const item of s.v.array) t |= this.valueType(item);
-                if (external(s.v) || this.rawKeys.has(id)) t = ANY;
+                t |= outside(s.v, s.kind === 'o', true);
+                if (this.rawKeys.has(id)) t = ANY;
             } else {
                 t = this.valueType(s.v.value);
                 if (s.kind === 'o' && (t & ~N) !== 0) t |= N;
                 if (s.v.type === 'slide') t |= N;
-                if (external(s.v) || this.rawKeys.has(id)) t = ANY;
+                t |= outside(s.v, s.kind === 'o', false);
+                if (this.rawKeys.has(id)) t = ANY;
             }
             this.vt.set(id, t);
         }
@@ -393,6 +409,9 @@ export class Compiler {
             }
         });
         if (!this.final) return '';
+        this.module = this.wasm ? Plan.make(this, this.fns.map((fn, i) => ({ fn, text: fnCode[i] })), scriptCode) : null;
+        const inMemory = this.module?.globals ?? new Set();
+        const slot = (i) => (inMemory.has(i) ? `F[${i}]` : `g${i}`);
         // prelude
         parts.push('"use strict";');
         parts.push('const O = R.O, H = R.H, M = R.mains;');
@@ -404,22 +423,25 @@ export class Compiler {
         if (fromO.length) parts.push(`const { ${fromO.join(', ')} } = O;`);
         parts.push('let spin = 0;');
         // globals
-        const g = m.globals.map((v, i) => `g${i} = ${this.initCode(v.value, this.typeOf(v.id))}`);
+        const init = (v) => this.initCode(v.value, this.typeOf(v.id));
+        const g = m.globals.map((v, i) => (inMemory.has(i) ? '' : `g${i} = ${init(v)}`)).filter(Boolean);
         if (g.length) parts.push(`let ${g.join(', ')};`);
-        const l = m.lists.map((v, i) => `L${i} = R.lists[${i}]`);
+        const l = m.lists.map((v, i) => (this.module?.lists.has(i) ? '' : `L${i} = R.lists[${i}]`)).filter(Boolean);
         if (l.length) parts.push(`const ${l.join(', ')};`);
-        parts.push(`R.resetGlobals = function () { ${m.globals.map((v, i) => `g${i} = ${this.initCode(v.value, this.typeOf(v.id))};`).join(' ')} };`);
-        parts.push(`R.globalGet = [${m.globals.map((v, i) => `() => g${i}`).join(', ')}];`);
-        parts.push(`R.globalSet = [${m.globals.map((v, i) => `(v) => { g${i} = v; }`).join(', ')}];`);
-        parts.push(fnCode.join('\n'));
-        parts.push(scriptCode.join('\n'));
+        if (this.module) parts.push(this.module.head);
+        parts.push(`R.resetGlobals = function () { ${m.globals.map((v, i) => `${slot(i)} = ${init(v)};`).join(' ')} };`);
+        parts.push(`R.globalGet = [${m.globals.map((v, i) => `() => ${slot(i)}`).join(', ')}];`);
+        parts.push(`R.globalSet = [${m.globals.map((v, i) => `(v) => { ${slot(i)} = v; }`).join(', ')}];`);
+        parts.push((this.module?.fns ?? fnCode).join('\n'));
+        parts.push((this.module?.scripts ?? scriptCode).join('\n'));
         parts.push(`R.hats = [${hats.join(', ')}];`);
         const numeric = (t) => isNum(t);
         parts.push(`R.numericGlobals = ${lit(m.globals.map((v) => numeric(this.typeOf(v.id))))};`);
         parts.push(`R.numericLists = ${lit(m.lists.map((v) => numeric(this.typeOf(v.id))))};`);
         // what the code expects each variable and list to hold (TY bits), for whoever writes to them from outside
-        parts.push(`R.globalTypes = ${lit(m.globals.map((v) => this.typeOf(v.id)))};`);
-        parts.push(`R.listTypes = ${lit(m.lists.map((v) => this.typeOf(v.id)))};`);
+        const whole = this.module?.plan.wholes;
+        parts.push(`R.globalTypes = ${lit(m.globals.map((v, i) => (whole?.has('g' + i) ? I : this.typeOf(v.id))))};`);
+        parts.push(`R.listTypes = ${lit(m.lists.map((v, i) => (whole?.has('L' + i) ? I : this.typeOf(v.id))))};`);
         return parts.join('\n');
     }
 
@@ -1822,8 +1844,14 @@ function konstText(s) {
     return s === '0' ? { c: '"0"', t: S } : konst(s);
 }
 
+/** What the runner keeps of a module: not the plan, which holds on to the compiler and all it read. */
+function running(module) {
+    if (!module) return null;
+    const { plan, bytes, lists, counts } = module;
+    return { heads: plan.heads, tables: plan.tables, heap: plan.heap, bytes, lists, counts };
+}
 export function compileProject(model, opts) {
     const compiler = new Compiler(model, opts);
     const source = compiler.compile();
-    return { source, unknown: [...compiler.unknown.entries()], expansions: [...compiler.expansions], compiler };
+    return { source, unknown: [...compiler.unknown.entries()], expansions: [...compiler.expansions], compiler, module: running(compiler.module) };
 }

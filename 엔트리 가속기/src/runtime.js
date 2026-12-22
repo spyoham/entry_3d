@@ -16,12 +16,13 @@
  * from an animation frame, not from its frame loop. While a thread runs there, `raf` is true.
  */
 import * as X from './exact.js';
-import { makeHelpers, canonical } from './helpers.js';
+import { makeHelpers, canonical, TRIG_TABLES } from './helpers.js';
 import { compileProject } from './compiler.js';
 import { loadModel, parseFont } from './project.js';
 import { asksForTessvm, markRunner } from './extras.js';
 import { makeOps } from './ops.js';
 import { CloudVars } from './cloud.js';
+import { Memory } from './wasm.js';
 
 /** Thrown by a block that ends the running thread from inside a function. */
 export const STOP = { name: 'stop' };
@@ -299,7 +300,6 @@ export class Vm {
         this.scenes = model.scenes;
         this.targets = model.targets.map((t) => new Target(this, t));
         this.targetById = new Map(this.targets.map((t) => [t.id, t]));
-        this.lists = model.lists.map((l) => l.array.slice());
         this.mains = this.targets.map(() => null);
         this.errors = [];
         this.current = null;
@@ -331,13 +331,24 @@ export class Vm {
         this.cloud = new CloudVars(this);
         this.O = makeOps(this);
 
-        const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly });
-        this.source = compiled.source;
+        const load = (wasm) => {
+            const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly, wasm });
+            this.source = compiled.source;
+            this.unknown = compiled.unknown;
+            this.hats = [];
+            this.setModule(compiled.module);
+            // eslint-disable-next-line no-new-func
+            new Function('R', compiled.source)(this);
+            return compiled;
+        };
+        let compiled;
+        try { compiled = load(opts.wasm); } catch (err) {
+            // no WebAssembly for this work (a browser that refuses it, too little memory, ...): all of it as JavaScript
+            if (this.module === null) throw err;
+            this.wasmError = err;
+            compiled = load(false);
+        }
         this.expansion.start(compiled.expansions);
-        this.unknown = compiled.unknown;
-        this.hats = [];
-        // eslint-disable-next-line no-new-func
-        new Function('R', compiled.source)(this);
         this.keysRead = keysRead(model, this.hats);
         for (const [ti, event, key, fn] of this.hats) {
             const hats = this.targets[ti].hats;
@@ -354,6 +365,27 @@ export class Vm {
         return this.frameClock ? this.clockMs : performance.now();
     }
 
+    /** The part of the work that became WebAssembly (null: none): its memory, where some of the lists live then. */
+    setModule(module) {
+        this.module = module;
+        this.mem = module ? new Memory(module, module.lists, TRIG_TABLES) : null;
+        this.lists = this.model.lists.map((l, i) => (this.mem?.has(i) ? this.mem.list(i) : l.array.slice()));
+    }
+    /** The items of a list, only to be read, and only until the work goes on. */
+    listItems(i) { return this.mem?.has(i) ? this.mem.items(i) : this.lists[i]; }
+    /** The list holds these numbers from now on. */
+    fillList(i, values) {
+        if (this.mem?.has(i)) { this.mem.assign(i, values); return; }
+        const L = this.lists[i];
+        L.length = 0;
+        for (let k = 0; k < values.length; k++) L.push(values[k]);
+    }
+    /** Called by the compiled code: imports are the functions the module calls back; gives the module's functions. */
+    startModule(imports) {
+        const module = new WebAssembly.Module(this.module.bytes);
+        return new WebAssembly.Instance(module, { js: { memory: this.mem.memory, ...imports }, math: Math }).exports;
+    }
+
     /* ----------------------------------------------------------------------- state --- */
 
     /** Everything back to what the project file says. */
@@ -367,9 +399,7 @@ export class Vm {
         markRunner(this);
         this.model.lists.forEach((l, i) => {
             if (!fresh && (l.isCloud || l.isRealTime)) return;
-            const L = this.lists[i];
-            L.length = 0;
-            for (let k = 0; k < l.array.length; k++) L.push(l.array[k]);
+            this.fillList(i, l.array);
         });
         this.rafQueue = [];
         this.raf = false;

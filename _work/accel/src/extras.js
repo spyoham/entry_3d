@@ -92,6 +92,24 @@ const NAMES = {
 const SOCKET_IN_LIST = '$SOCKET_IN';
 const SOCKET_OUT_LIST = '$SOCKET_OUT';
 const CAPTURE_LIST = '$CAPTURE';
+/**
+ * What is written into them here, as the compiler's types (compiler.js, TY): W a whole number, R any
+ * number, T a text, 0 nothing (they are only read). With what the work itself writes it gives the kinds
+ * of values each of them can hold; a variable of such a name that is not listed can hold anything.
+ */
+const W = 1;
+const R = 3;
+const T = 4;
+export const WRITTEN = {
+    variables: {
+        $TESSVM: W, $ACCEL: W, $CLIPBOARD: T, $CURSOR: 0, $MOUSE_LOCK: W, $M_LOCK: W, $MOUSE_BUTTONS: W, $M_BUTTONS: W,
+        $DELTA_X: R, $DELTA_Y: R, $SCROLL_X: R, $SCROLL_Y: R, $SCREEN_W: 0, $SCREEN_H: 0, $SCREEN_FRAME: 0,
+        $FILE_NAME: T, $FILE_N: W, $FILE_OPEN: W,
+        $SOCKET_URL: 0, $SOCKET_STATE: W, $SOCKET_N: W, $SOCKET_TEXT: T, $SOCKET_TEXT_N: W, $SOCKET_SEND: W, $SOCKET_SAY: T, $SOCKET_BUSY: W,
+        $CAPTURE_ON: W, $CAPTURE_STATE: W, $CAPTURE_N: W, $CAPTURE_W: 0, $CAPTURE_Q: 0, $CAPTURE_FPS: 0, $CAPTURE_SEND: 0,
+    },
+    lists: { $SCREEN: 0, $FILE: W, $SOCKET_IN: W, $SOCKET_OUT: 0, $CAPTURE: W },
+};
 /** Where the viewer's answers about sockets are kept (localStorage): this + the address's host. */
 const SOCKET_ALLOWED = 'entry-accel-socket:';
 /**
@@ -333,9 +351,7 @@ export class Extras {
         file.arrayBuffer().then((buffer) => {
             if (ticket !== this.fileTicket || !vm.running) return;
             const bytes = new Uint8Array(buffer);
-            const L = vm.lists[this.slots.fileList];
-            L.length = 0;
-            for (let i = 0; i < bytes.length; i++) L.push(bytes[i]);
+            vm.fillList(this.slots.fileList, bytes);
             this.write('fileName', file.name);
             this.fileCount++;
             this.write('fileCount', this.fileCount);
@@ -527,7 +543,7 @@ export class Extras {
         const screen = this.screen;
         const w = Math.floor(Number(this.read('screenW')) || 0);
         const h = Math.floor(Number(this.read('screenH')) || 0);
-        const L = this.slots.screenList >= 0 ? this.vm.lists[this.slots.screenList] : null;
+        const L = this.slots.screenList >= 0 ? this.vm.listItems(this.slots.screenList) : null;
         screen.version++;
         if (!L || !(w > 0) || !(h > 0) || w * h > L.length) { screen.w = 0; screen.h = 0; return; }
         const n = w * h;
@@ -645,7 +661,7 @@ export class Extras {
             const open = ws && ws.readyState === 1;
             if (s.socketSend.length && truthy(this.read('socketSend'))) {
                 this.write('socketSend', 0);
-                if (open && s.socketOut >= 0) ws.send(Uint8Array.from(this.vm.lists[s.socketOut], (x) => Number(x) & 255));
+                if (open && s.socketOut >= 0) ws.send(Uint8Array.from(this.vm.listItems(s.socketOut), (x) => Number(x) & 255));
             }
             if (s.socketSay.length) {
                 const say = this.read('socketSay');
@@ -663,9 +679,7 @@ export class Extras {
             if (this.socketBytes && s.socketIn >= 0) {
                 const bytes = this.socketBytes;
                 this.socketBytes = null;
-                const L = this.vm.lists[s.socketIn];
-                L.length = 0;
-                for (let i = 0; i < bytes.length; i++) L.push(bytes[i]);
+                this.vm.fillList(s.socketIn, bytes);
                 this.write('socketCount', ++this.socketCount);
             }
         }
@@ -685,9 +699,7 @@ export class Extras {
             if (this.captureBytes && s.captureList >= 0) {
                 const bytes = this.captureBytes;
                 this.captureBytes = null;
-                const L = this.vm.lists[s.captureList];
-                L.length = 0;
-                for (let i = 0; i < bytes.length; i++) L.push(bytes[i]);
+                this.vm.fillList(s.captureList, bytes);
                 this.write('captureCount', ++this.captureCount);
             }
         }

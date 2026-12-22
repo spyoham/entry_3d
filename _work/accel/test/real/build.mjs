@@ -100,13 +100,13 @@ export class Project {
         return oid;
     }
     /**
-     * A function. params: names of string parameters. `make(args, locals)` returns { body, result? }
+     * A function. params: names of string parameters (one that begins with ? is a truth value). `make(args, locals)` returns { body, result? }
      * where args are parameter blocks makers and result (if given) makes it a value function.
      * Returns call(...argValues) -> block.
      */
     func(name, params, localNames, make) {
         const fid = id('f');
-        const paramTypes = params.map(() => `stringParam_${id('p')}`);
+        const paramTypes = params.map((name) => `${name[0] === '?' ? 'boolean' : 'string'}Param_${id('p')}`);
         const locals = localNames.map((ln) => ({ name: ln, value: 0, id: `${fid}_${id('x')}` }));
         const args = paramTypes.map((t) => () => B(t, []));
         const localApi = locals.map((l) => ({
@@ -116,7 +116,7 @@ export class Project {
         const call = (...values) => B(`func_${fid}`, [...values.map(lit), null]);
         const { body, result } = make(args, localApi, call);
         let chain = null;
-        for (let i = paramTypes.length - 1; i >= 0; i--) chain = B('function_field_string', [B(paramTypes[i], []), chain]);
+        for (let i = paramTypes.length - 1; i >= 0; i--) chain = B(params[i][0] === '?' ? 'function_field_boolean' : 'function_field_string', [B(paramTypes[i], []), chain]);
         const label = B('function_field_label', [name, chain]);
         const define = result !== undefined
             ? B('function_create_value', [label, null, null, lit(result)], [body])

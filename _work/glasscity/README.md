@@ -54,6 +54,7 @@ node test/play3.mjs               # 방 129곳의 문, 계산대마다 F, 로비
 node test/play4.mjs               # v0.3: 저격총과 드론, 층(승강기 차림·계단), 도로(다리·고가·3분 교통), 해변 (--only sniper,drones,floors,roads,beach)
 node test/rooms.mjs               # 방을 종류마다 하나씩 밖과 안에서 찍음(test/shots/room_*)
 node test/speed.mjs               # 실제 시계로: 장면마다 그림 크기, 화소당 광선, 가장 긴 프레임 (--set qual=1 … 3: 화질 단계)
+node test/bench.mjs --browser     # 정해진 그림을 정해진 크기로: 장면마다 한 프레임의 ms와 그림의 해시 (--src 옛가속기,../accel: 가속기 둘을 견줌, --rounds 2)
 node test/types.mjs out/city.ent  # 가속기가 수로 못 알아본 것 ($SCREEN과 글 변수·이름 리스트만 나와야 함)
 node test/sizes.mjs out/city.ent  # 시작할 때 5,000칸을 넘는 리스트가 없는지, 묶어 둔 리스트가 시작한 뒤 빌드의 수와 같은지
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie; node test/brute.mjs    # 격자와 모두 검사의 그림이 같은지
