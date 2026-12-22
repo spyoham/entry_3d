@@ -384,6 +384,8 @@ on('start', 'main', function () {
   } else {
     if (pA + pB == 0.3) exact = 1;
     timerStart();
+    // (the meshes and the tone table are kept as texts in the file: build.mjs packLists)
+    unpackLists();
     i = 0;
     while (i < 65536) {
       rs = mod(rs * 16807, 2147483647);

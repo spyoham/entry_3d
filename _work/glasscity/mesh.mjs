@@ -594,9 +594,10 @@ const fmt = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6)
 export function meshSource() {
     const { L, info } = meshData();
     for (const [k, v] of Object.entries(L)) if (v.length > 5000) throw new Error(`list ${k}: ${v.length} items (playentry keeps 5000)`);
-    const src = Object.entries(L).map(([k, v]) => `let ${k} = [${v.map(fmt).join(',')}];`).join('\n') + '\n'
-        + MESH_NAMES.map((n, i) => `const MESH_${n} = ${i + 1};`).join(' ') + '\n';
-    return { src, info };
+    // (the lists as numbers, each as it is written: build.mjs packs the long ones)
+    const lists = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.map((x) => Number(fmt(x)))]));
+    const consts = MESH_NAMES.map((n, i) => `const MESH_${n} = ${i + 1};`).join(' ') + '\n';
+    return { lists, consts, info };
 }
 
 if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) {

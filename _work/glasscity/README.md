@@ -13,6 +13,8 @@ node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie   
 
 `out/`, `test/shots/`, `.pack/`는 다시 만들 수 있어서 깃에 넣지 않는다. `pic/`은 설명서의 그림이다.
 
+빌드가 끝에 찍는 수 가운데 `json`은 파일 속 project.json의 크기, `full`은 편집기가 저장할 때 보내는 크기(블록마다 기본값을 다시 붙인 것)의 어림이다. **사이트는 약 16.1 MB를 넘는 작품을 받지 않는다**(불러오기는 500 → "앗! 업로드에 실패했어요", 저장은 "값이 너무 많아"). `json`이 `JSON_MAX`(15.5 MB)를 넘으면 빌드가 멈춘다. `full`도 15.5 MB 아래로 두어야 줄여 저장하는 확장 없이 저장된다 - 아래 "작품의 크기".
+
 ## 파일
 
 | 파일 | 내용 |
@@ -53,9 +55,10 @@ node test/play4.mjs               # v0.3: 저격총과 드론, 층(승강기 차
 node test/rooms.mjs               # 방을 종류마다 하나씩 밖과 안에서 찍음(test/shots/room_*)
 node test/speed.mjs               # 실제 시계로: 장면마다 그림 크기, 화소당 광선, 가장 긴 프레임 (--set qual=1 … 3: 화질 단계)
 node test/types.mjs out/city.ent  # 가속기가 수로 못 알아본 것 ($SCREEN과 글 변수·이름 리스트만 나와야 함)
-node test/sizes.mjs out/city.ent  # 시작할 때 5,000칸을 넘는 리스트가 없는지
+node test/sizes.mjs out/city.ent  # 시작할 때 5,000칸을 넘는 리스트가 없는지, 묶어 둔 리스트가 시작한 뒤 빌드의 수와 같은지
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie; node test/brute.mjs    # 격자와 모두 검사의 그림이 같은지
 node test/web.mjs                 # 실제 재생 화면(Chromium). --ext 확장 폴더의 재생기, --mode entry 엔트리 연산
+node test/site.mjs                # 실제 엔트리 사이트(로그인 없이, 저장 안 함): 불러오기 주소가 파일을 받는지, 편집기에 넣었다 꺼낸 블록이 같은지, 저장할 때 보낼 크기
 node test/pics3.mjs               # v0.3 설명서의 그림(게임 화면 960×540)을 pic/에 다시 만듦 (--only beach,pier --out test/shots)
 ```
 
@@ -64,6 +67,16 @@ node test/pics3.mjs               # v0.3 설명서의 그림(게임 화면 960×
 어디서 시간이 드는지: `node --cpu-prof --cpu-prof-dir=out/prof test/speed.mjs --secs 5` 뒤 `node test/prof.mjs out/prof`(함수별), `node test/proflines.mjs out/prof f18`(그 함수의 줄별). 손잡이를 바꿔 재기: `node test/speed.mjs --set userD=0,nearC=60`.
 
 시험이 쓰는 손잡이(작품 안의 변수): `lvFix`(그림 크기 고정, 16×9의 배수), `tFix`(시계 멈춤), `wxFix`(날씨 멈춤) + `cloud`·`rain`·`wet`, `todH`, `redo`·`stMax`(사진 모드), `gTMin`·`gFar`·`nearC`·`hTol`(그림의 문턱값).
+
+## 작품의 크기
+
+v0.3을 처음 냈을 때 project.json이 19.6 MB(블록 72,851개)여서 사이트의 불러오기가 실패했다(v0.2는 15.49 MB로 우연히 한도 바로 아래였다). 지금은 파일 4.2 MB, 편집기가 저장할 때 보내는 크기 15.15 MB(`test/site.mjs`가 실제 편집기에서 잰 값; 빌드의 `full`은 0.1 MB쯤 크게 어림한다). 셋으로 줄였다.
+
+- **블록의 기본값을 파일에 쓰지 않는다**(`pack.mjs` `slimScripts`; `SLIM=0`이면 다 씀). 엔트리는 빠진 값을 열 때 채운다. 블록의 id도 뺀다. 함수 지역 변수 블록(get/set_func_variable)만 id를 남기고 1 ~ 3자로 다시 붙인다(편집기가 그 id로 함수를 찾고, 편집기가 새로 주는 id는 늘 4자라 겹치지 않는다). 규칙은 `_work/vox/legacy.mjs`·`slim-ext`와 같다. 리스트 항목의 id도 뺀다(15자씩). 19.6 → 5.6 MB. 단 편집기는 저장할 때 기본값을 다시 붙이므로 **저장 크기는 이것으로 줄지 않는다**.
+- **여러 번 붙던 매크로를 함수로**: `M_NOISE`(46곳) → `noise`, `M_HASH`(35곳) → `hash`, `M_LINE`(27곳) → `lineDraw`, `M_SKY`(3곳) → `sky`(결과는 `skOR skOG skOB`), `M_ROADY`(4곳) → `roadY`. 매크로 이름은 함수를 부르는 한 줄로 남겼다. 블록 72,851 → 63,413개. 가속기는 기다림 없는 함수를 보통의 JavaScript 함수로 만들어서 느려지지 않았고, `surf`가 작아져(만든 JavaScript 176,000 → 121,000자) 그림이 0 ~ 12% 커졌다. **매개변수는 `x = ax * 1`로 받아 쓴다**: 매개변수에 바로 `+`를 하면 가속기가 수인지 알 수 없어 느린 길(`h_plusB`)로 가고, 그 값이 들어간 리스트까지 "수가 아님"이 된다(`test/types.mjs`로 본다).
+- **긴 숫자 리스트는 글자로 묶는다**(`build.mjs` `packLists`; `NOPACK=1`이면 안 묶음): 64칸 넘는 숫자 리스트(메시 22개와 밝기 표)는 비워 두고, 수를 (소수면 백만 배 한) 정수 − 최솟값의 64진 고정폭 글자로 `PKS`에 둔다. `main`이 맨 먼저 `unpackLists()`로 푼다. 빌드가 모든 칸이 원래 수로 돌아오는지 보고, `test/sizes.mjs`가 푼 리스트를 빌드의 수와 견준다.
+
+어디가 큰지는 함수별 블록 수로 본다(모두 64,112개. 가장 큰 것: `surf` 8,600, `radiance` 2,600, `genShops` 2,100, `trace`·`occl` 2,050씩). 아직 두 번 붙는 큰 매크로는 `M_WALK`(`trace`와 `occl`, 2,200마디씩)와 `M_ROAD`(`surf`에 두 번)다. `surf`의 무늬 매크로들은 `surf`의 지역 변수를 함께 쓰기 때문에 함수로 바꾸려면 값을 전역으로 넘겨야 한다.
 
 ## 구조에서 알아 둘 것
 

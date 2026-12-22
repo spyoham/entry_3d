@@ -316,17 +316,19 @@ function M_PROJ(X, Y, Z) {
   }
 }
 // a line on the picture from (x0, y0) to (x1, y1), its colour, n steps
-function M_LINE(X0, Y0, X1, Y1, COL) {
-  n = Math.abs(X1 - X0);
-  if (Math.abs(Y1 - Y0) > n) n = Math.abs(Y1 - Y0);
+// (v0.3: a function and not pasted text - 27 lines are drawn, and pasted they were 2,800 blocks)
+function lineDraw(ax0, ay0, ax1, ay1, acol) {
+  let x0 = ax0 * 1, y0 = ay0 * 1, x1 = ax1 * 1, y1 = ay1 * 1, col = acol * 1, n = 0, j = 0, lx = 0, ly = 0;
+  n = Math.abs(x1 - x0);
+  if (Math.abs(y1 - y0) > n) n = Math.abs(y1 - y0);
   if (n > 700) n = 700;
-  j = 0;
   while (j <= n) {
-    lx = Math.floor(X0 + (X1 - X0) * j / (n + 0.001) + 0.5); ly = Math.floor(Y0 + (Y1 - Y0) * j / (n + 0.001) + 0.5);
-    if (lx >= 0 && lx < w && ly >= 0 && ly < mmLim) { if (lx >= mmW || ly < mmY) $SCREEN[ly * w + lx + 1] = COL; }
+    lx = Math.floor(x0 + (x1 - x0) * j / (n + 0.001) + 0.5); ly = Math.floor(y0 + (y1 - y0) * j / (n + 0.001) + 0.5);
+    if (lx >= 0 && lx < mvW && ly >= 0 && ly < mvH) { if (lx >= mmW || ly < mmY) $SCREEN[ly * mvW + lx + 1] = col; }
     j++;
   }
 }
+function M_LINE(X0, Y0, X1, Y1, COL) { lineDraw(X0, Y0, X1, Y1, COL); }
 
 // the rifle's glass over the picture: all dark outside its round, the hairs, and a green mark
 // where a bullet fired now would come down

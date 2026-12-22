@@ -9,8 +9,8 @@ let PLZ = [274, 298, 336, 374, 398];
 // How high the road is at (x, z) for what is at the height y there - on a bridge's hump, on the
 // road over the canal (for what is as high as that road: under it one is on the ground) -> o
 // (working variables: ryh, rxl)
-function M_ROADY(o, x, z, y) {
-  o = 0;
+function roadY(ax, az, ay) {
+  let x = ax * 1, z = az * 1, y = ay * 1, o = 0, ryh = 0, rxl = 0;
   if (z > FLY0 && z < FLY3) {
     if (x > FLYX - 8.7 && x < FLYX + 8.7) {
       ryh = FLYH;
@@ -26,12 +26,10 @@ function M_ROADY(o, x, z, y) {
       }
     }
   }
-}
-function roadY(ax, az, ay) {
-  let x = ax * 1, z = az * 1, y = ay * 1, o = 0, ryh = 0, rxl = 0;
-  M_ROADY(o, x, z, y);
   return o;
 }
+// (v0.3: it was pasted where it is used; now the four places call the one function)
+function M_ROADY(o, x, z, y) { o = roadY(x, z, y); }
 
 // tubs of shrubs on a boulevard's median, every twelve metres between two crossings
 function medianRow(ax, az, aalong) {

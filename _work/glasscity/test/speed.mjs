@@ -99,7 +99,9 @@ run('the building site', secs);
     w.set('useT', 0); w.frames(2);
     w.tap(70); w.frames(3);
     for (let k = 0; k < 5; k++) { w.tap(87); w.frames(2); }
-    w.tap(70); w.frames(30);
+    // (the ride ends at a step of the world, and at the finest pictures there are four of those a second)
+    w.tap(70);
+    for (let k = 0; k < 300 && !(w.get('flB') > 0 && w.get('plY') > 8); k++) w.tick();
     if (!(w.get('flB') > 0 && w.get('plY') > 8)) throw new Error('not on a floor: ' + w.get('flB') + ' ' + w.get('plY'));
     w.set('yaw', w.get('yaw') + 150);
     run('a floor upstairs', secs);

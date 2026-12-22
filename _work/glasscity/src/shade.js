@@ -92,26 +92,37 @@ let CSN = [], SNN = [];
 const SUNR = 0.02;
 
 // a number from 0 to 1 that looks random, for two whole numbers and a seed
-function M_HASH(h, a, b, s) {
-  hn = a * 127 + b * 311 + s * 17 + 1013;
-  hn = mod(hn * hn, 65521);
-  h = mod(hn * 75 + 74, 65537) / 65537;
+// (v0.3: a function and not pasted text. It stands in 35 places, the noise below in 46: pasted, the two
+// were 6,500 of the work's blocks, and the site takes a work of a limited size only - build.mjs JSON_MAX.
+// The accelerator makes a plain JavaScript function of each; the speed is as it was, see the README.)
+function hash(a, b, s) {
+  let n = a * 127 + b * 311 + s * 17;
+  n = n + 1013;
+  n = mod(n * n, 65521);
+  return mod(n * 75 + 74, 65537) / 65537;
 }
+function M_HASH(h, a, b, s) { h = hash(a, b, s); }
 
 // smooth random numbers (0 to 1) over a plane: the tile of random numbers, blended
-function M_NOISE(o, x, y) {
-  nqx = x; nqy = y;
-  nqi = Math.floor(nqx); nqu = nqx - nqi; nqj = Math.floor(nqy); nqv = nqy - nqj;
-  nqu = nqu * nqu * (3 - 2 * nqu); nqv = nqv * nqv * (3 - 2 * nqv);
-  nqe = mod(nqi, 256); nqf = mod(nqi + 1, 256);
-  nqi = mod(nqj, 256) * 256 + 1; nqj = mod(nqj + 1, 256) * 256 + 1;
-  nqa = RBT[nqi + nqe]; nqb = RBT[nqi + nqf]; nqc = RBT[nqj + nqe]; nqd = RBT[nqj + nqf];
-  o = nqa + (nqb - nqa) * nqu + (nqc - nqa) * nqv + (nqa - nqb - nqc + nqd) * nqu * nqv;
+function noise(ax, ay) {
+  let x = ax * 1, y = ay * 1, i = 0, j = 0, u = 0, v = 0, e = 0, f = 0, a = 0, b = 0, c = 0, d = 0;
+  i = Math.floor(x); j = Math.floor(y);
+  u = x - i; v = y - j;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  e = mod(i, 256); f = mod(i + 1, 256);
+  i = mod(j, 256) * 256 + 1; j = mod(j + 1, 256) * 256 + 1;
+  a = RBT[i + e]; b = RBT[i + f]; c = RBT[j + e]; d = RBT[j + f];
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+function M_NOISE(o, x, y) { o = noise(x, y); }
 
 // the sky in a direction; FULL: 1 with the sun's disc, the clouds and the stars (0: for the light
 // the sky throws on things, where such detail does not show)
-function M_SKY(dx, dy, dz, r, g, b, FULL) {
+// (v0.3: a function and not pasted text - it stood in three places of radiance, a thousand blocks each. Its
+// three results are left in skOR skOG skOB.)
+let skOR = 0, skOG = 0, skOB = 0;
+function sky(adx, ady, adz, afull) {
+  let dx = adx * 1, dy = ady * 1, dz = adz * 1, full = afull * 1, r = 0, g = 0, b = 0;
   k = 1 - dy;
   if (k > 1) k = 1;
   k = k * k; k = k * k;
@@ -121,10 +132,10 @@ function M_SKY(dx, dy, dz, r, g, b, FULL) {
     k = sd * sd; k = k * k; k = k * k;
     k2 = k * k; k2 = k2 * k2; k2 = k2 * k2;
     k = 0.05 * k + 0.2 * k2;
-    if (FULL == 1) { if (sd > 0.99975) k += 30; }
+    if (full == 1) { if (sd > 0.99975) k += 30; }
     r += sunR * k; g += sunG * k; b += sunB * k;
   }
-  if (FULL == 1) {
+  if (full == 1) {
     if (dy > 0.015) {
       cd = 0;
       // clouds: a flat layer high up, thinning out towards the horizon
@@ -161,7 +172,9 @@ function M_SKY(dx, dy, dz, r, g, b, FULL) {
       }
     }
   }
+  skOR = r; skOG = g; skOB = b;
 }
+function M_SKY(dx, dy, dz, r, g, b, FULL) { sky(dx, dy, dz, FULL); r = skOR; g = skOG; b = skOB; }
 
 // The nearest street lamp's light on the place (px py pz, facing nx ny nz). The lamps stand in the
 // same eight places of every block. SHADOW: 1 looks whether something is in the way.
