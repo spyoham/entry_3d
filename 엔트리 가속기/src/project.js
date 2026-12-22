@@ -3,6 +3,7 @@
  */
 import { canonical, madeValue } from './helpers.js';
 import { parseScript } from './compiler.js';
+import { loadRows } from './table.js';
 
 export function parseFont(font) {
     const parts = String(font ?? '').trim().split(/\s+/).filter(Boolean);
@@ -129,8 +130,8 @@ export function loadModel(project, opts = {}) {
     const tables = (project.tables ?? []).map((t) => ({
         id: String(t.id),
         name: String(t.name ?? ''),
-        fields: (t.fields ?? []).map(String),
-        rows: (t.data ?? []).map((row) => (Array.isArray(row) ? row.slice() : (row?.value ?? []).slice())),
+        fields: (t.fields ?? []).slice(),
+        rows: loadRows(t.data, (t.fields ?? []).length),
         charts: Array.isArray(t.chart) ? t.chart : [], // what the "open chart" block shows
     }));
 

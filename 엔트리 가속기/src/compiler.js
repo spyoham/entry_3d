@@ -247,6 +247,7 @@ export class Compiler {
      * counts as true and the number 0 as false. Those slots only take boolean blocks in the editor,
      * but a hand-made project can put a variable there. So: every variable, list, function local,
      * parameter and return value that can carry a value as it is into such a slot is found here,
+     * and so is what a table is searched for (an empty cell equals the number 0, not the text "0"),
      * and for those the text "0" stays text (the start value and every literal written to them).
      */
     findRawKeys() {
@@ -280,6 +281,7 @@ export class Compiler {
             switch (node.type) {
                 case 'boolean_and_or': sink(p[0], fn); sink(p[2], fn); break;
                 case 'get_boolean_value': sink(p[0], fn); break;
+                case 'get_value_v_lookup': sink(p[2], fn); break;
                 case 'set_variable': edge(text(p[0]), p[1], fn); break;
                 case 'set_func_variable': if (fn) edge(fn.id + ':' + text(p[0]), p[1], fn); break;
                 case 'add_value_to_list': case 'insert_value_to_list': edge(text(p[1]), p[0], fn); break;
@@ -319,6 +321,11 @@ export class Compiler {
     valRaw(param, cx, key) {
         if (this.rawKeys.has(key) && isBlock(param) && (param.type === 'number' || param.type === 'text') && param.params?.[0] === '0') return { c: '"0"', t: S };
         return this.val(param, cx);
+    }
+    /** The value a table is searched for: the literal "0" stays text. */
+    soughtVal(param, cx) {
+        if (isBlock(param) && (param.type === 'number' || param.type === 'text') && param.params?.[0] === '0') return '"0"';
+        return this.raw(param, cx);
     }
     /** An operand of "and" / "or" / "boolean to text": Boolean(value) of what the block gives. */
     truthVal(param, cx) {
@@ -1086,8 +1093,14 @@ export class Compiler {
             case 'brush_erase_all': return line(`${this.op('eraseAll')}(e);`);
 
             /* ----- tables ----- */
-            case 'append_row_to_table': return line(`${this.op('tableAppend')}(${this.tableRef(p[0])}, ${this.str(p[1], cx)});`);
-            case 'insert_row_to_table': return line(`${this.op('tableInsert')}(${this.tableRef(p[0])}, ${this.num(p[1], cx)}, ${this.str(p[2], cx)});`);
+            case 'append_row_to_table': case 'insert_row_to_table': {
+                const code = type === 'append_row_to_table' ? `${this.op('tableAppend')}(${this.tableRef(p[0])}, ${this.str(p[1], cx)});`
+                    : `${this.op('tableInsert')}(${this.tableRef(p[0])}, ${this.num(p[1], cx)}, ${this.str(p[2], cx)});`;
+                if (this.tess) return line(code);
+                // a promise in Entry (one that is kept at once), like adding to a shared list
+                this.promise(cx);
+                return line(code) + line(cx.fn ? 'yield R.RAF;' : 'yield;');
+            }
             case 'delete_row_from_table': return line(`${this.op('tableDelete')}(${this.tableRef(p[0])}, ${this.num(p[1], cx)}, ${this.str(p[2], cx)});`);
             case 'set_value_from_table': return line(`${this.op('tableSet')}(${this.tableRef(p[0])}, ${this.num(p[1], cx)}, ${this.raw(p[2], cx)}, ${this.raw(p[3], cx)});`);
             case 'set_value_from_cell': return line(`${this.op('tableSetCell')}(${this.tableRef(p[0])}, ${this.raw(p[1], cx)}, ${this.raw(p[2], cx)});`);
@@ -1095,7 +1108,7 @@ export class Compiler {
             case 'open_table_wait': return line(`${this.op('showTable')}(${this.tableRef(p[0])}, ${this.num(p[1], cx)});`);
             case 'close_table_chart': return line(`${this.op('closeTable')}();`);
             case 'open_table_chart': return line(`${this.op('showChart')}(${this.tableRef(p[0])}, ${this.num(p[1], cx)});`);
-            case 'save_current_table': return '';
+            case 'save_current_table': return line(`${this.op('tableSave')}(${this.tableRef(p[0])});`);
 
             /* ----- speech, timer ----- */
             case 'read_text': return line(`${this.op('speak')}(e, ${this.str(p[0], cx)});`);
@@ -1614,8 +1627,8 @@ export class Compiler {
             case 'get_value_from_last_row': return o('tableLastValue', [this.tableRef(p[0]), this.raw(p[1], cx)], ANY);
             case 'get_value_from_cell': return o('tableCellValue', [this.tableRef(p[0]), this.raw(p[1], cx)], ANY);
             case 'calc_values_from_table': return o('tableCalc', [this.tableRef(p[0]), this.raw(p[1], cx), this.field(p[2], cx)], N);
-            case 'get_coefficient': return o('tableCoefficient', [this.tableRef(p[0]), this.raw(p[1], cx), this.raw(p[2], cx)], N);
-            case 'get_value_v_lookup': return o('tableLookup', [this.tableRef(p[0]), this.raw(p[1], cx), this.raw(p[2], cx), this.raw(p[3], cx)], ANY);
+            case 'get_coefficient': return o('tableCoefficient', [this.tableRef(p[0]), this.raw(p[1], cx), this.raw(p[2], cx)], N | S);
+            case 'get_value_v_lookup': return o('tableLookup', [this.tableRef(p[0]), this.raw(p[1], cx), this.soughtVal(p[2], cx), this.raw(p[3], cx)], ANY);
 
             default: {
                 if (type.startsWith('func_')) return this.call(block, cx, true);

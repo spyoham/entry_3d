@@ -58,6 +58,20 @@ export const cast = (m) => B('message_cast', [m, null]);
 export const castWait = (m) => B('message_cast_wait', [m, null]);
 export const createClone = (which = 'self') => B('create_clone', [which, null]);
 export const deleteClone = () => B('delete_clone', [null]);
+// data tables
+export const tget = (t, r, c) => B('get_value_from_table', [t, lit(r), lit(c)]);
+export const tlast = (t, c) => B('get_value_from_last_row', [t, lit(c)]);
+export const tcell = (t, cell) => B('get_value_from_cell', [t, lit(cell)]);
+export const tfind = (t, c, x, want) => B('get_value_v_lookup', [t, lit(c), lit(x), lit(want)]);
+export const tcount = (t, what) => B('get_table_count', [t, what]);
+export const tcalc = (t, c, how) => B('calc_values_from_table', [t, lit(c), how]);
+export const tcorr = (t, a, c) => B('get_coefficient', [t, lit(a), lit(c)]);
+export const tset = (t, r, c, x) => B('set_value_from_table', [t, lit(r), lit(c), lit(x), null]);
+export const tsetcell = (t, cell, x) => B('set_value_from_cell', [t, lit(cell), lit(x), null]);
+export const tappend = (t, what) => B('append_row_to_table', [t, what, null]);
+export const tinsert = (t, at, what) => B('insert_row_to_table', [t, lit(at), what, null]);
+export const tdelete = (t, at, what) => B('delete_row_from_table', [t, lit(at), what, null]);
+export const tsave = (t) => B('save_current_table', [t, null]);
 export const onStart = (...body) => [B('when_run_button_click', [null]), ...body];
 export const onMessage = (m, ...body) => [B('when_message_cast', [null, m]), ...body];
 export const onClone = (...body) => [B('when_clone_start', [null]), ...body];
@@ -70,6 +84,14 @@ export class Project {
         this.messages = [];
         this.objects = [];
         this.functions = [];
+        this.tables = [];
+    }
+    /** rows: arrays of cells, as Entry saves them ({ key, value }); `plain`: as arrays, the older form. */
+    table(name, fields, rows, { plain = false } = {}) {
+        const tid = id('t');
+        this.tables.push({ id: tid, name, fields: fields.slice(), object: null, chart: [],
+            data: rows.map((value, i) => (plain ? value.slice() : { key: `k${tid}x${i}`, value: value.slice() })) });
+        return tid;
     }
     variable(name, value = 0, object = null) {
         const vid = id('v');
@@ -128,7 +150,7 @@ export class Project {
     json() {
         return {
             name: this.name, objects: this.objects, scenes: [{ id: 'sc01', name: '장면 1' }], variables: this.variables,
-            messages: this.messages, functions: this.functions, tables: [], speed: 60,
+            messages: this.messages, functions: this.functions, tables: this.tables, speed: 60,
             interface: { canvasWidth: 480, menuWidth: 280, object: this.objects[0]?.id },
             expansionBlocks: [], aiUtilizeBlocks: [], hardwareLiteBlocks: [], externalModules: [], externalModulesLite: [],
             isPracticalCourse: false,

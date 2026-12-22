@@ -415,6 +415,178 @@ cases.push({ name: 'lists', ticks: 3, make() {
     return { project: p.json(), labels: { out: labels } };
 } });
 
+/* ------------------------------------------------------------------- data tables --- */
+const FIELDS = ['이름', 'n', 'mix', '4'];
+const ROWS = [
+    ['kim', 1, '10', 3], ['lee', 2.5, '010', 1], ['', '3', '1.50', -4], ['kim', 0, ' 5', 2.25], ['!0', '', 'abc', 7],
+    [0, -1, '1e3', 0.1], ['null', '0x10', '.5', 5], [null, 1e21, '5.', 6], ['last', 4, '-0', 2],
+];
+/** One work with a table; build(api): put(label, block) keeps a value (and, as a text, that value after "!"). */
+function tableCase(name, build, { ticks = 4, fields = FIELDS, rows = ROWS, plain = false } = {}) {
+    cases.push({ name: 'table-' + name, group: 'table', ticks, make() {
+        const p = new Project(name);
+        const out = p.list('out');
+        const t = p.table('표', fields, rows, { plain });
+        const labels = [];
+        const body = [];
+        const api = {
+            p, t, out, body,
+            put: (label, make) => {
+                labels.push(label, label + ' joined');
+                body.push(b.push(out, make()), b.push(out, b.join('!', make())));
+            },
+            run: (...blocks) => body.push(...blocks),
+            dump: (label, height = rows.length + 3, width = fields.length + 2) => {
+                api.put(label + ' rows', () => b.tcount(t, 'ROW'));
+                api.put(label + ' cols', () => b.tcount(t, 'COL'));
+                for (let r = 1; r <= height; r++) for (let c = 1; c <= width; c++) { labels.push(`${label} [${r},${c}]`); body.push(b.push(out, b.join('!', b.tget(t, r, c)))); }
+            },
+        };
+        build(api);
+        p.object('main', [b.onStart(...body)]);
+        return { project: p.json(), labels: { out: labels } };
+    } });
+}
+const COLS = [0, 1, 2, 3, 4, 5, -1, 1.5, '1', '2.0', 'A', 'b', 'C', 'AA', 'A1', '', 'n', ' A'];
+tableCase('read', ({ t, put }) => {
+    for (const r of [-1, 0, 1, 2, 4, 6, 8, 10, 11, 12, 2.5, '3', 'x', '']) for (const c of COLS) put(`[${JSON.stringify(r)},${JSON.stringify(c)}]`, () => b.tget(t, r, c));
+    for (const c of COLS) put(`last ${JSON.stringify(c)}`, () => b.tlast(t, c));
+    for (const cell of ['A1', 'B1', 'a2', 'C3', 'D10', 'D11', 'E1', 'A0', 'A', '1', '', 'AB1', 'A2B', 'A 2', '$A$1', 'B2.7', 'A-1', '가1']) put(`cell ${JSON.stringify(cell)}`, () => b.tcell(t, cell));
+});
+tableCase('read-plain', ({ dump, put, t }) => { dump('plain'); for (const how of ['SUM', 'MAX', 'AVG']) for (const c of [1, 2, 3, 4]) put(how + c, () => b.tcalc(t, c, how)); },
+    { plain: true, rows: [['a', 1], ['b', '2', '3', 4, 5], [], ['', '', '', '']] });
+tableCase('short-rows', ({ dump, put, t }) => { dump('short'); for (const how of ['SUM', 'MAX', 'AVG']) for (const c of [1, 2, 3, 4]) put(how + c, () => b.tcalc(t, c, how)); },
+    { rows: [['a', 1], ['b', '2', '3', 4, 5], [], ['', '', '', '']] });
+tableCase('no-rows', ({ dump, put, t }) => {
+    dump('none');
+    put('last', () => b.tlast(t, 2));
+    put('find', () => b.tfind(t, 1, 'kim', 2));
+    put('find head', () => b.tfind(t, 1, '이름', 2));
+    for (const how of ['SUM', 'MAX', 'MIN', 'AVG', 'STDEV', 'MEDIAN']) put(how, () => b.tcalc(t, 2, how));
+    put('corr', () => b.tcorr(t, 1, 2));
+}, { rows: [] });
+tableCase('find', ({ t, put }) => {
+    const WANTED = ['kim', 'lee', '', '!0', 0, '0', 'null', 'last', 'nobody', 1, '1', '01', 2.5, 3, '3', 10, '10', '010', 5, 1000, '1e3', 0.5, '.5', '0x10', 16, 'n', '이름', 'NULL', 1.5, -0, 4];
+    for (const c of [1, 2, 3, 4, 'A', 'C', 0, 9]) for (const x of WANTED) put(`find ${JSON.stringify(x)} in ${c}`, () => b.tfind(t, c, x, 2));
+    for (const r of COLS) for (const x of ['lee', '', 'nobody', '이름']) put(`find ${JSON.stringify(x)}, column ${JSON.stringify(r)}`, () => b.tfind(t, 1, x, r));
+    put('find nothing', () => b.tfind(t, 1, b.tget(t, 99, 1), 2));
+    put('find nothing in a column that is not there', () => b.tfind(t, 9, b.tget(t, 99, 1), 2));
+    put('find truth', () => b.tfind(t, 2, b.cmp(1, 'EQUAL', 1), 1));
+});
+tableCase('calc', ({ t, put }) => {
+    for (const how of ['SUM', 'MAX', 'MIN', 'AVG', 'STDEV', 'MEDIAN']) for (const c of [...COLS]) put(`${how} ${JSON.stringify(c)}`, () => b.tcalc(t, c, how));
+    for (const x of [0, 1, 2, 3, 4, 5, 'D', 'n']) for (const y of [1, 2, 4, 'D']) put(`corr ${x} ${y}`, () => b.tcorr(t, x, y));
+});
+const NUMBERS = [[1, 2, 9.5, '4'], [2, 4.5, 8, '1'], [3, 5, 7.25, '7'], [4, 9, 1, '2'], [5, 10, 0.1, '3'], [6, 12.75, 3, '3']];
+tableCase('calc-numbers', ({ t, put }) => {
+    for (const how of ['SUM', 'MAX', 'MIN', 'AVG', 'STDEV', 'MEDIAN']) for (const c of [1, 2, 3, 4]) { put(`${how} ${c}`, () => b.tcalc(t, c, how)); put(`${how} ${c} + 1`, () => b.add(b.tcalc(t, c, how), 1)); }
+    for (const x of [1, 2, 3, 4]) for (const y of [1, 2, 3, 4]) { put(`corr ${x} ${y}`, () => b.tcorr(t, x, y)); put(`corr ${x} ${y} * 2`, () => b.mul(b.tcorr(t, x, y), 2)); }
+}, { rows: NUMBERS });
+tableCase('calc-one-row', ({ t, put }) => {
+    for (const how of ['SUM', 'MAX', 'MIN', 'AVG', 'STDEV', 'MEDIAN']) for (const c of [1, 2, 3, 4]) { put(`${how} ${c}`, () => b.tcalc(t, c, how)); put(`${how} ${c} + 1`, () => b.add(b.tcalc(t, c, how), 1)); }
+    for (const x of [1, 2, 3, 4]) for (const y of [1, 4]) put(`corr ${x} ${y}`, () => b.tcorr(t, x, y));
+}, { rows: [[3, '4', 'abc', 0]] });
+tableCase('set', ({ t, run, dump, put }) => {
+    let k = 0;
+    for (const x of [5, '6', '007', 'text', '', '1e2', ' 8', '.5', '0x1F', '-', 'Infinity', '9.', b.cmp(1, 'EQUAL', 1), b.cmp(1, 'EQUAL', 2), b.div(1, 3), b.tget(t, 99, 1)]) {
+        const r = 2 + (k % 9);
+        const c = 1 + (k >> 3);
+        run(b.tset(t, r, c, x)); put(`set #${k} [${r},${c}]`, () => b.tget(t, r, c)); run(b.tset(t, r, c, 'again')); put(`again #${k}`, () => b.tget(t, r, c)); k++;
+    }
+    dump('after');
+    for (const [r, c] of [[1, 1], [1, 'B'], [1, 5], [0, 1], [11, 1], [10, 4], [10, 5], [2.5, 1], ['3', '2'], [-1, 1], [2, 0], [2, 'A1']]) run(b.tset(t, r, c, `${r}/${c}`));
+    dump('places');
+    for (const cell of ['A1', 'b3', 'D10', 'E3', 'A0', '', 'A', 'C2x', '4']) run(b.tsetcell(t, cell, `@${cell}`));
+    dump('cells');
+});
+for (const what of ['ROW', 'COL']) {
+    tableCase('append-' + what, ({ t, run, dump }) => { run(b.tappend(t, what)); dump('one'); run(b.tappend(t, what), b.tset(t, 11, 1, 'new'), b.tset(t, 1, 5, 'head')); dump('two', 13, 7); }, { ticks: 8 });
+    for (const at of [1, 2, 3, 4, 5, 10, 11, 12, 40, 0, -1, -3, 2.5, '3', 'x']) {
+        // (a column Entry has no place for stops the work there: see 'table-errors')
+        if (what === 'ROW' || (at >= 1 && at <= 5)) tableCase(`insert-${what}-${at}`, ({ t, run, dump }) => { run(b.tinsert(t, at, what)); dump('after', 12, 6); }, { ticks: 5, rows: ROWS.slice(0, 5) });
+        tableCase(`delete-${what}-${at}`, ({ t, run, dump }) => { run(b.tdelete(t, at, what)); dump('after', 8, 6); run(b.tdelete(t, at, what)); dump('twice', 8, 6); }, { ticks: 5, rows: ROWS.slice(0, 5) });
+    }
+}
+tableCase('delete-head-only', ({ t, run, dump }) => { run(b.tdelete(t, 1, 'ROW')); dump('one'); run(b.tdelete(t, 1, 'ROW')); dump('none', 3, 5); run(b.tdelete(t, 1, 'ROW')); dump('still', 3, 5); }, { rows: ROWS.slice(0, 2) });
+tableCase('save', ({ t, run, dump }) => { run(b.tset(t, 2, 1, 'kept'), b.tsave(t)); dump('saved'); run(b.tset(t, 3, 1, 'later')); dump('later'); }, { rows: [['a', 1], ['b', '2', '3', 4, 5], ['c', '', '010']] });
+/* What comes back when there is nothing: null, which the blocks around it see as such. */
+for (const kind of ['find', 'cell', 'variable', 'item']) tableCase('nothing-' + kind, ({ p, t, put, run }) => {
+    const v = p.variable('v', 5);
+    const w = p.variable('w', 5);
+    const L = p.list('L', [1]);
+    const plain = p.list('plain', [1, 'null']);
+    const nothing = { find: () => b.tfind(t, 1, 'nobody', 2), cell: () => b.tget(t, 99, 1), variable: () => b.getv(v), item: () => b.item(L, 2) };
+    run(b.setv(v, nothing.find()), b.push(L, nothing.find()));
+    for (const [name, x] of [[kind, nothing[kind]]]) {
+        for (const op of ['PLUS', 'MINUS', 'MULTI', 'DIVIDE']) { put(`${name} ${op} 2`, () => b.calc(x(), op, 2)); put(`3 ${op} ${name}`, () => b.calc(3, op, x())); put(`${name} ${op} abc`, () => b.calc(x(), op, 'abc')); }
+        for (const op of ['EQUAL', 'NOT_EQUAL', 'GREATER', 'LESS', 'GREATER_OR_EQUAL', 'LESS_OR_EQUAL']) for (const y of [0, 1, -1, '0', '', 'null', 'abc', nothing.find, nothing.variable]) {
+            const other = () => (typeof y === 'function' ? y() : y);
+            put(`${name} ${op} ${typeof y === 'function' ? 'nothing' : JSON.stringify(y)}`, () => b.cmp(x(), op, other()));
+            put(`${typeof y === 'function' ? 'nothing' : JSON.stringify(y)} ${op} ${name}`, () => b.cmp(other(), op, x()));
+        }
+        for (const op of ['square', 'root', 'floor', 'round', 'abs', 'sin']) put(`${op} ${name}`, () => b.math(x(), op));
+        put(`${name} quotient`, () => b.qm(x(), 2, 'QUOTIENT'));
+        put(`${name} length`, () => b.strlen(x()));
+        put(`${name} charAt`, () => b.charAt(x(), 2));
+        put(`${name} substr`, () => b.substr(x(), 1, 3));
+        put(`${name} indexOf`, () => b.indexOf(x(), 'l'));
+        put(`${name} replace`, () => b.replace(x(), 'l', 'x'));
+        put(`${name} reverse`, () => b.reverse(x()));
+        put(`${name} upper`, () => b.changeCase(x(), 'toUpperCase'));
+        for (const type of ['number', 'en', 'ko']) put(`${name} is ${type}`, () => b.isType(x(), type));
+        put(`not ${name}`, () => b.not(x()));
+        put(`${name} and`, () => b.and(x(), b.T()));
+        put(`${name} or`, () => b.or(x(), b.F()));
+        put(`${name} in list`, () => b.has(plain, x())); // (a list that holds null itself makes Entry's block fail)
+        put(name, x);
+        run(b.setv(w, 5), b.chgv(w, x())); put(`change by ${name}`, () => b.getv(w));
+        run(b.setv(w, x()), b.chgv(w, 3)); put(`change ${name}`, () => b.getv(w));
+        run(b.setv(w, x())); put(`set ${name}`, () => b.getv(w));
+        run(b.setv(w, 1), b.iff(x(), [b.setv(w, 2)])); put(`if ${name}`, () => b.getv(w));
+    }
+}, { ticks: 6 });
+// "0" and 0 are the same to every other block, but not to an empty cell
+tableCase('find-zero', ({ p, t, put, run }) => {
+    const start = p.variable('start', '0');
+    const set = p.variable('set', 5);
+    const num = p.variable('num', 0);
+    const sum = p.variable('sum', 5);
+    const L = p.list('L', ['0', 0]);
+    const f = p.func('f', ['x'], ['y'], ([x], [y]) => ({ body: [y.set(x())], result: b.tfind(t, 1, y.get(), 2) }));
+    run(b.setv(set, '0'), b.push(L, '0'), b.push(L, b.sub(2, 2)), b.setv(sum, b.sub(1, 1)));
+    for (const [name, v] of Object.entries({ start, set, num, sum })) put(name, () => b.tfind(t, 1, b.getv(v), 2));
+    for (const i of [1, 2, 3, 4]) put('item ' + i, () => b.tfind(t, 1, b.item(L, i), 2));
+    put('text', () => b.tfind(t, 1, '0', 2));
+    put('number', () => b.tfind(t, 1, 0, 2));
+    put('number block', () => b.tfind(t, 1, b.n('0'), 2));
+    put('joined', () => b.tfind(t, 1, b.join('', '0'), 2));
+    put('function text', () => f('0'));
+    put('function number', () => f(b.sub(3, 3)));
+});
+/* Rows and columns come and go at random, cells are written, and all of it is read every time. */
+for (let seed = 1; seed <= 12; seed++) tableCase('random-' + seed, ({ t, run, dump, put }) => {
+    let state = seed * 7919;
+    const rnd = (m) => { state = (Math.imul(state, 1103515245) + 12345) >>> 0; return Math.floor((state / 4294967296) * m); };
+    const pick = (list) => list[rnd(list.length)];
+    const VALUES = [0, 1, -2.5, 'kim', 'lee', '', '12', '012', 'x!', 0.1, '3.50'];
+    for (let k = 0; k < 14; k++) {
+        const r = rnd(9);
+        const c = 1 + rnd(4);
+        const what = pick(['ROW', 'ROW', 'COL']);
+        const op = pick(['set', 'set', 'set', 'cell', 'append', 'insert', 'delete', 'delete']);
+        const label = `${k} ${op} ${r} ${c} ${what}`;
+        if (op === 'set') run(b.tset(t, r, c, pick(VALUES)));
+        else if (op === 'cell') run(b.tsetcell(t, 'ABCDE'[c] + r, pick(VALUES)));
+        else if (op === 'append') run(b.tappend(t, what));
+        else if (op === 'insert') run(b.tinsert(t, what === 'COL' ? 1 : r, what));
+        else run(b.tdelete(t, what === 'COL' ? c : r, what));
+        dump(label, 9, 6);
+        const x = pick(VALUES);
+        put(label + ' find', () => b.tfind(t, c, x, 1 + (c % 3)));
+        put(label + ' sum', () => b.tcalc(t, c, pick(['SUM', 'MAX', 'MIN', 'MEDIAN'])));
+    }
+}, { ticks: 18, rows: ROWS.slice(0, 4) });
+
 /* scheduler: object "clock" counts frames; the tests record the frame number at their milestones */
 function timing(name, ticks, build) {
     cases.push({ name, ticks, make() {
@@ -436,6 +608,25 @@ function timing(name, ticks, build) {
     } });
 }
 const trick = () => b.waitUntil(b.not(b.continueRepeat()));
+
+// adding and inserting are promises in Entry (kept at once): the script goes on in the next frame
+timing('table-timing', 30, ({ p, list, mark, script }) => {
+    const t = p.table('표', ['a', 'b'], [[1, 2], [3, 4]]);
+    for (const [name, block] of [['append row', () => b.tappend(t, 'ROW')], ['append col', () => b.tappend(t, 'COL')], ['insert row', () => b.tinsert(t, 2, 'ROW')],
+        ['insert col', () => b.tinsert(t, 1, 'COL')], ['delete row', () => b.tdelete(t, 2, 'ROW')], ['delete col', () => b.tdelete(t, 1, 'COL')], ['set', () => b.tset(t, 2, 1, 5)]]) {
+        const m = list(name);
+        script(mark(m), block(), mark(m), block(), mark(m), b.repeat(3, [block(), mark(m)]), mark(m), b.iff(b.T(), [block()]), mark(m));
+    }
+});
+timing('table-timing-functions', 40, ({ p, list, mark, script }) => {
+    const t = p.table('표', ['a', 'b'], [[1, 2], [3, 4]]);
+    const m1 = list('in function');
+    const m2 = list('in value function');
+    const f = p.func('f', ['n'], [], ([a]) => ({ body: [mark(m1), b.tappend(t, 'ROW'), mark(m1), b.tset(t, 2, 1, a()), mark(m1)] }));
+    const g = p.func('g', ['n'], [], ([a]) => ({ body: [mark(m2), b.tinsert(t, 2, 'ROW'), mark(m2)], result: b.add(a(), b.tcount(t, 'ROW')) }));
+    script(mark(m1), f(1), mark(m1), b.repeat(2, [f(2), mark(m1)]), mark(m1));
+    script(mark(m2), b.push(m2, g(100)), mark(m2), b.push(m2, g(200)), mark(m2));
+});
 
 timing('loops', 40, ({ list, mark, script, p }) => {
     let r = list('repeat3');

@@ -12,6 +12,7 @@ export async function loadProject(file) {
 
 /** The project of an .ent file with its pictures put in as data URLs (for an engine that fetches them). */
 export async function loadProjectWithPictures(file) {
+    if (file.endsWith('.json')) return loadProject(file); // (a work of the site: its pictures have addresses)
     const bytes = new Uint8Array(fs.readFileSync(file));
     const { project, files } = await readEnt(bytes, (b) => new Uint8Array(zlib.gunzipSync(b)));
     const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', bmp: 'image/bmp', webp: 'image/webp' };

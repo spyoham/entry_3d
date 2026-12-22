@@ -24,6 +24,7 @@ import { makeOps } from './ops.js';
 import { CloudVars } from './cloud.js';
 import { Memory } from './wasm.js';
 import { savedSlots } from './save.js';
+import { resetTable } from './table.js';
 
 /** Thrown by a block that ends the running thread from inside a function. */
 export const STOP = { name: 'stop' };
@@ -441,10 +442,7 @@ export class Vm {
         this.volume = 1;
         this.speed = 1;
         this.timer = { init: false, paused: false, start: 0, pausedTime: 0, pauseStart: 0, value: 0 };
-        this.model.tables.forEach((t, i) => {
-            this.tables[i].fields = t.fields.slice();
-            this.tables[i].rows = t.rows.map((r) => r.slice());
-        });
+        this.model.tables.forEach((t, i) => resetTable(this.tables[i], t, fresh));
         for (const m of this.monitors) m.visible = m.initialVisible;
         this.monitorVersion++;
         this.frame = 0;
