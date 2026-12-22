@@ -36,6 +36,8 @@
 import { Player } from './src/player.js';
 import { readEnt, findAsset } from './src/ent.js';
 import { ownAssetPath } from './src/site.js';
+import { localSaves } from './src/savedb.js';
+import { linkedSaves } from './src/savelink.js';
 
 const params = new URLSearchParams(location.search);
 const drop = document.getElementById('drop');
@@ -49,9 +51,8 @@ let player = null;
 /**
  * Entry's own default pictures and sound (the Entry-bot, its bark). A work file made by the offline
  * Entry names them but does not carry them. This page is sandboxed and may not read anything from
- * the site, so the extension's file.html fetches them and hands them over in the window's name
- * (ea-own=name:type:base64;…), which also outlives a reload. (This page must not change its own
- * address, not even the part after #: Chrome then refuses to load it again.)
+ * the site, so the extension's file.html, in which it is a frame, fetches them and hands them over
+ * in the frame's name (ea-own=name:type:base64;…).
  */
 function ownFiles() {
     const text = String(window.name).startsWith('ea-own=') ? window.name.slice(7) : '';
@@ -66,6 +67,23 @@ function ownFiles() {
 const own = ownFiles();
 const ownAsset = (asset) => own.get((ownAssetPath(asset) ?? '').replace(/^images\/media\//, '')) ?? null;
 
+/**
+ * Where a work of this page keeps its values (src/save.js), under its id or, as a work file has none,
+ * its name (as tessvm does it for work files). Sandboxed, the page has no storage of its own and
+ * asks the page around it (file.html).
+ */
+function savesOf(project) {
+    const work = String(project.id ?? project.name ?? 'project').slice(0, 120);
+    const title = String(project.name || work);
+    if (window.origin !== 'null') return localSaves(work, title);
+    if (window.parent === window) return null;
+    return linkedSaves((port) => window.parent.postMessage({ entryAccel: 'saves' }, '*', [port]), work, title);
+}
+const nameTab = (text) => {
+    document.title = text;
+    if (window.parent !== window) window.parent.postMessage({ entryAccel: 'title', text }, '*');
+};
+
 async function open(file) {
     title.textContent = `${file.name} 여는 중…`;
     try {
@@ -78,7 +96,7 @@ async function open(file) {
         };
         await openProject(project, resolve);
         title.textContent = project.name || file.name;
-        document.title = `${project.name || file.name} · 엔트리 가속기`;
+        nameTab(`${project.name || file.name} · 엔트리 가속기`);
     } catch (err) {
         title.textContent = `열지 못했습니다: ${err.message}`;
         console.error(err);
@@ -89,7 +107,7 @@ async function open(file) {
 async function openProject(project, resolve = async () => null) {
     holder.hidden = false;
     drop.hidden = true;
-    player ??= new Player(holder, { mode: params.get('mode') === 'js' ? 'js' : 'entry', turbo: params.has('turbo'), tessvm: params.get('tessvm') ?? 'auto' });
+    player ??= new Player(holder, { mode: params.get('mode') === 'js' ? 'js' : 'entry', turbo: params.has('turbo'), tessvm: params.get('tessvm') ?? 'auto', saves: savesOf });
     window.player = player;
     await player.load(project, resolve);
     return player;

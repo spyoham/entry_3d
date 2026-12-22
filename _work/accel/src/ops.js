@@ -104,6 +104,13 @@ export function makeOps(vm) {
             throw new Error('한 프레임이 끝나지 않습니다 (기다리지 않는 반복이 너무 오래 돕니다)');
         }
     };
+    /** The functions that keep the work's values (save.js): the call that waits until they are written, and the one that does not. */
+    O.saveWait = function* () {
+        let done = false;
+        vm.saves.write(vm).then(() => { done = true; });
+        do yield; while (!done);
+    };
+    O.save = () => { vm.saves.write(vm); };
     O.wait = function* (sec) {
         const end = vm.now() + (60 / vm.fps) * sec * 1000;
         yield;

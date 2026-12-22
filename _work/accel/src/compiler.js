@@ -23,6 +23,7 @@
 
 import { EXPANSION_BLOCKS, EXPANSION_NOW } from './expansion.js';
 import { WRITTEN } from './extras.js';
+import { isSaveFlag, saveCall } from './save.js';
 import { Plan } from './wasm.js';
 
 export const TY = { I: 1, F: 2, S: 4, B: 8, U: 16, N: 3, ANY: 31 };
@@ -165,6 +166,8 @@ export class Compiler {
         // the compiled code itself. With bignumber.js as the kernels (test/oracle.mjs) such a run is
         // what the shortcuts of the compiled code are checked against.
         this.kernelsOnly = this.exact && opts.kernelsOnly === true;
+        // The work's values are kept between runs (save.js): calling the functions named for it does it.
+        this.saves = opts.saves === true;
         // variables somebody outside the work reads or writes stay where they are
         this.keptOut = new Set();
         model.globals.forEach((v, i) => {
@@ -206,7 +209,9 @@ export class Compiler {
                 else break;
             }
             const nested = define?.statements?.[0];
+            const label = define?.params?.[0];
             const fn = {
+                save: this.saves && isBlock(label) && label.type === 'function_field_label' ? saveCall(label.params?.[0]) : null,
                 id: raw.id, index: this.fns.length, define, params,
                 paramIndex: new Map(params.map((p, i) => [p, i])),
                 body: define ? (nested?.length ? nested : stack.slice(1)) : [],
@@ -334,6 +339,7 @@ export class Compiler {
         // (the names of extras.js: only what is written there)
         const outside = (v, owned, list) => {
             if (v.isCloud || v.isRealTime) return ANY;
+            if (this.saves && !owned && !list && isSaveFlag(v.name)) return I; // set to 1
             if (typeof v.name !== 'string' || !/^(?:\$|\?\?|\?!|!!)/.test(v.name)) return 0;
             const known = list ? WRITTEN.lists : WRITTEN.variables;
             return !owned && Object.hasOwn(known, v.name) ? known[v.name] : ANY;
@@ -482,11 +488,13 @@ export class Compiler {
         if (!fn.define) {
             return this.final ? `function ${fn.name}() {}` : '';
         }
+        if (fn.save === 'wait') cx.yielded = true;
+        const save = fn.save === 'wait' ? `    yield* ${this.op('saveWait')}();\n` : fn.save === 'async' ? `    ${this.op('save')}();\n` : '';
         if (fn.body.length === 0) {
-            // Calling a function with nothing in it costs a frame in Entry.
-            cx.yielded = true;
-            body = '    yield;\n';
+            // Calling a function with nothing in it costs a frame in Entry. (Waiting for a save has cost one already.)
+            if (fn.save !== 'wait') { cx.yielded = true; body = '    yield;\n'; }
         } else body = this.stmts(fn.body, cx, '    ');
+        body = save + body;
         let ret = '';
         if (fn.isValue) {
             const r = this.valRaw(fn.ret, cx, fn.id + '@');

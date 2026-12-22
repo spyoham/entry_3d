@@ -22,6 +22,7 @@ import { Bridge } from './bridge.js';
 import { measureTextBox } from './text.js';
 import { pick } from './collide.js';
 import { CloudLink } from './cloud.js';
+import { Saves, usesSaves } from './save.js';
 
 export const MODES = {
     entry: { label: '엔트리 연산', hint: '엔트리와 똑같은 계산 결과 (0.1 + 0.2 = 0.3)' },
@@ -255,7 +256,9 @@ async function askEntry(path, query) {
 export class Player {
     /**
      * @param root  an element to fill
-     * @param opts  { mode, turbo, tessvm, user: { id, nickname }, onChange(player), vmOptions }
+     * @param opts  { mode, turbo, tessvm, user: { id, nickname }, onChange(player), vmOptions, saves(project) }
+     *
+     * saves: gives the host (see Saves in save.js) for what a work keeps between runs, or null.
      */
     constructor(root, opts = {}) {
         this.root = root;
@@ -275,6 +278,9 @@ export class Player {
         this.link = null; // real-time variables: the connection to Entry's server (outlives a change of mode)
         this.cloudReady = null;
         this.kept = null; // shared and real-time values carried over to a runtime made anew
+        this.saves = null; // what the work keeps between runs (save.js), once it is read
+        this.savesReady = null;
+        this.savesNote = ''; // why it does not keep anything this time
         this.saveTimer = 0;
         this.nextTick = 0;
         this.stat = { ticks: 0, tickTime: 0, since: 0, tps: 0, ms: 0 };
@@ -350,7 +356,35 @@ export class Player {
         if (this.vm?.running) this.vm.stop();
         this.vm = null;
         this.connectCloud();
+        this.openSaves();
         await this.build();
+    }
+
+    /**
+     * What the work kept in earlier runs (the variables and lists whose names begin with @). It is read
+     * before the work is compiled. If it cannot be read the work runs without: it is not told that it
+     * can save then, so that it does not write over what is there.
+     */
+    openSaves() {
+        this.saves = null;
+        this.savesReady = null;
+        this.savesNote = '';
+        const { project } = this;
+        const host = usesSaves(project) ? this.opts.saves?.(project) : null;
+        if (!host) return;
+        this.savesReady = Saves.open(host).then((saves) => {
+            if (this.project !== project) return;
+            this.saves = saves;
+            saves.onWrite = ({ error }) => {
+                if (!error || this.saves !== saves) return;
+                console.warn('[엔트리 가속기] 저장하지 못했습니다:', error?.message ?? error);
+                this.setMessage(`저장하지 못했습니다: ${error?.message ?? error}`, true);
+            };
+        }, (err) => {
+            if (this.project !== project) return;
+            console.warn('[엔트리 가속기] 저장된 데이터를 읽지 못했습니다:', err?.message ?? err);
+            this.savesNote = '저장된 데이터를 읽지 못해 이번에는 저장하지 않습니다 (새로 고침해 보세요)';
+        });
     }
 
     /**
@@ -428,11 +462,15 @@ export class Player {
         this.showCover('작품을 준비하는 중…', 0);
         await new Promise((r) => setTimeout(r, 0)); // let the cover show before the compiler takes the thread
         if (ticket !== this.building) return;
+        if (this.savesReady) {
+            await this.savesReady;
+            if (ticket !== this.building) return;
+        }
 
         let vm;
         const began = performance.now();
         try {
-            vm = new Vm(this.project, { mode: this.mode, tessvm: this.tessvm, host: this.host(), ...(this.opts.vmOptions ?? {}) });
+            vm = new Vm(this.project, { mode: this.mode, tessvm: this.tessvm, host: this.host(), saves: this.saves, ...(this.opts.vmOptions ?? {}) });
         } catch (err) {
             this.showCover(`작품을 읽지 못했습니다: ${err.message}`, null);
             this.setMessage(`오류: ${err.message}`, true);
@@ -469,7 +507,7 @@ export class Player {
         this.tableWindow = new TableWindow(this.stage, this.cover, () => vm.now());
         this.layout();
         this.draw();
-        const notes = [];
+        const notes = this.savesNote ? [this.savesNote] : [];
         if (vm.unknown.length) notes.push(`지원하지 않는 블록 ${vm.unknown.length}종: ${vm.unknown.slice(0, 4).map(([type]) => type).join(', ')}${vm.unknown.length > 4 ? ' …' : ''}`);
         let detail = '';
         if (missing.length) {
@@ -541,7 +579,7 @@ export class Player {
         const vm = this.vm;
         if (!vm || vm.running) return;
         this.audio.resume();
-        this.setMessage('');
+        this.setMessage(this.savesNote, this.savesNote !== '');
         this.nextTick = performance.now();
         vm.start();
         this.stage.focus({ preventScroll: true });

@@ -209,36 +209,47 @@ try {
     const fileProblems = [];
     filePage.on('pageerror', (e) => fileProblems.push(e.message));
     filePage.on('console', (m) => { if (m.type() === 'error') fileProblems.push(m.text().slice(0, 300)); });
-    await filePage.waitForURL(/\/player\.html/, { timeout: 20000 }); // file.html goes on to it with Entry's default files
-    await filePage.waitForFunction(() => window.openProject, null, { timeout: 20000 });
-    ok(filePage.url().includes('/player.html?') && filePage.url().includes('mode=' + other.mode), 'the popup opens the page for .ent files with the chosen settings', filePage.url().replace(extId, '<id>'));
-    await filePage.setInputFiles('#file', path.resolve(here, '../../../3D v5.ent'));
-    await filePage.waitForFunction(() => window.player && window.player.vm && !document.querySelector('.ea-cover button').hidden, null, { timeout: 60000 });
-    await filePage.click('.ea-cover button');
+    // the player is a frame in it (sandboxed), which gets Entry's default files from the page around it
+    const playerFrame = async () => {
+        const frame = await (await filePage.waitForSelector('iframe', { timeout: 20000 })).contentFrame();
+        await frame.waitForFunction(() => window.openProject, null, { timeout: 20000 });
+        return frame;
+    };
+    let inner = await playerFrame();
+    ok(inner.url().includes('/player.html?') && inner.url().includes('mode=' + other.mode), 'the popup opens the page for .ent files with the chosen settings', inner.url().replace(extId, '<id>'));
+    await inner.setInputFiles('#file', path.resolve(here, '../../../3D v5.ent'));
+    await inner.waitForFunction(() => window.player && window.player.vm && !document.querySelector('.ea-cover button').hidden, null, { timeout: 60000 });
+    await inner.click('.ea-cover button');
     await filePage.waitForTimeout(2000);
-    const local = await filePage.evaluate(() => ({ frames: window.player.vm.frame, ticker: window.player.ticker, errors: window.player.vm.errors.length,
+    const local = await inner.evaluate(() => ({ frames: window.player.vm.frame, ticker: window.player.ticker, errors: window.player.vm.errors.length,
         mode: document.querySelector('.ea-bar select').value, name: document.querySelector('#name').textContent }));
     ok(local.frames > 60 && local.errors === 0 && local.ticker === 'worker' && local.mode === other.mode, 'a work file runs in it', local);
+    ok(/^3D .+ · 엔트리 가속기$/.test(await filePage.title()), 'the tab has the name of the work', await filePage.title());
+    await inner.click('.ea-bar button:last-child');
+    await inner.waitForFunction(() => document.fullscreenElement !== null, null, { timeout: 5000 }).catch(() => {});
+    ok(await inner.evaluate(() => document.fullscreenElement?.classList.contains('ea-player') === true), 'full screen');
+    await inner.evaluate(() => document.exitFullscreen().catch(() => {}));
+    ok(await inner.evaluate(async () => { const s = document.querySelector('.ea-stage'); try { await s.requestPointerLock(); } catch (e) { return e.name; } const held = document.pointerLockElement === s; document.exitPointerLock(); return held; }) === true, 'the pointer can be locked');
     ok(fileProblems.length === 0, 'no errors on that page', fileProblems.slice(0, 3));
     await filePage.screenshot({ path: path.join(shots, 'ext-file-page.png') });
     // a work file that names Entry's default pictures and sound without carrying them (as the offline Entry writes it):
     // file.html has fetched the three from the site (these three reads of public files are all the test asks of it)
-    const loaded = () => filePage.evaluate(() => {
+    const loaded = () => inner.evaluate(() => {
         const all = window.player.vm.model.targets.flatMap((t) => [...t.pictures.map((p) => [p.name, !!p.source]), ...t.sounds.map((s) => [s.name, !!s.buffer])]);
         return { message: document.querySelector('.ea-bar [title]')?.textContent ?? '', notice: [...document.querySelectorAll('.ea-bad')].map((e) => e.textContent).join(' '),
             total: all.length, missing: all.filter(([, has]) => !has).map(([name]) => name) };
     });
     const openDefaults = async () => {
-        const before = await filePage.evaluate(() => document.querySelector('#name').textContent);
-        await filePage.setInputFiles('#file', path.resolve(here, '../../../3D 포탈 퍼즐 v2.ent'));
+        const before = await inner.evaluate(() => document.querySelector('#name').textContent);
+        await inner.setInputFiles('#file', path.resolve(here, '../../../3D 포탈 퍼즐 v2.ent'));
         // the name of the work stands there once it is loaded ("… 여는 중…" until then)
-        await filePage.waitForFunction((before) => { const t = document.querySelector('#name').textContent; return t !== before && !/여는 중/.test(t) && !!window.player?.vm; }, before, { timeout: 60000 });
+        await inner.waitForFunction((before) => { const t = document.querySelector('#name').textContent; return t !== before && !/여는 중/.test(t) && !!window.player?.vm; }, before, { timeout: 60000 });
         return loaded();
     };
     const withDefaults = await openDefaults();
     ok(withDefaults.total >= 4 && withDefaults.missing.length === 0 && !/못 불러온/.test(withDefaults.notice), "Entry's default pictures and sound that a work file does not carry are there", withDefaults);
     await filePage.reload();
-    await filePage.waitForFunction(() => window.openProject, null, { timeout: 20000 });
+    inner = await playerFrame();
     const afterReload = await openDefaults();
     ok(afterReload.missing.length === 0 && !/못 불러온/.test(afterReload.notice), 'and after the page is loaded again', afterReload);
     ok(fileProblems.length === 0, 'still no errors on that page', fileProblems.slice(0, 3));

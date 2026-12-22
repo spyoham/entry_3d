@@ -8,6 +8,7 @@
  * when the viewer changes them in the bar under the stage.
  */
 import { Player } from './player.js';
+import { linkedSaves } from './savelink.js';
 import { cloudServerInfo, fetchWork, saveSharedVariables, signedInUser, siteResolver, workIdOf } from './site.js';
 
 const settings = { enabled: true, mode: 'entry', turbo: false, tessvm: 'auto' };
@@ -48,6 +49,8 @@ async function takeOver(frame) {
             tessvm: settings.tessvm,
             // the work's real-time variables live on Entry's server, and its shared ones are stored when it stops
             cloud: { serverInfo: () => cloudServerInfo(id), save: (variables) => saveSharedVariables(id, variables) },
+            // what the work keeps for this viewer alone is in the extension's own storage: content.js passes it on
+            saves: (project) => linkedSaves((port) => window.postMessage({ entryAccel: 'saves' }, location.origin, [port]), id, project.name || id),
             onChange: (p) => {
                 if (p.mode === settings.mode && p.turbo === settings.turbo) return;
                 settings.mode = p.mode;

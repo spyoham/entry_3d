@@ -28,6 +28,9 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 | `audio.js`, `assets.js`, `ent.js` | 소리, 그림·소리 불러오기, `.ent`(tar) 읽기 |
 | `player.js` | 실행 화면: 막대, 입력, 프레임 박자, 터보 |
 | `extras.js` | `$M_LOCK` 같은 특별한 변수, 화소 화면(`$SCREEN`), 파일 받기(`$FILE`), 소켓(`$SOCKET_…`), 화면을 JPEG으로(`$CAPTURE_…`) |
+| `save.js` | 저장(v1.9): `@` 이름의 규칙, 저장된 값을 모델의 시작 값으로 넣기, 바뀐 것만 모아 쓰기 |
+| `savedb.js` | 저장된 값이 있는 IndexedDB(확장의 것), tessvm 형식의 파일로 내보내고 가져오기 |
+| `savelink.js` | 그 저장소에 바로 갈 수 없는 페이지와의 연결(`MessageChannel`, 긴 값은 조각으로) |
 | `sio.js` | 작품의 소켓이 socket.io 서버에 붙을 때의 클라이언트(Engine.IO 4를 WebSocket 하나로) |
 | `bridge.js` | `window.tessvm` 모양으로 내놓기(Entry Sync용) |
 | `cloud.js` | 실시간 변수·리스트: 엔트리 실시간 서버의 클라이언트(socket.io 2를 WebSocket 하나로), 서버 상태의 사본, 쓰기의 박자 |
@@ -155,6 +158,23 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
   항목을 가리키는 쓰기는 그때까지 보내지 않습니다(`pump`).
 - 멈춰도 공유·실시간 값은 남습니다(`Vm.reset`), 실행기를 다시 만들 때는 `Player`가 옮깁니다.
 
+## 저장 (v1.9)
+
+약속은 tessvm의 `runtime/save.js`(엔트리 저장 관리자의 것) 그대로이고, 쓰는 법은 `엔트리 가속기/README.md`의 "저장"에 있습니다.
+
+- **저장된 값은 컴파일 전에 모델의 시작 값이 된다**(`Saves.into`). 그래야 형 추론과 모듈이 그 값을 보고 코드를 만든다: 빈 리스트로
+  시작하는 `@맵`에 숫자가 저장돼 있으면 숫자 리스트로, 글자가 섞여 있으면 그렇게. 그래서 `Player`는 저장된 것을 다 읽은 뒤 `Vm`을 만든다.
+- 컴파일된 코드의 `resetGlobals`에는 만들 때의 시작 값이 박혀 있으므로, 저장한 뒤의 다시 시작은 `Vm.reset`이 `model.globals[i].value`를 따로 넣는다.
+- `@저장`은 함수의 첫머리에 `yield* o_saveWait()`, `@비동기저장`은 `o_save()`(`Compiler.emitFunction`). 저장소가 없으면(`saves` 없이 만든
+  `Vm`) 아무것도 끼우지 않아서 코드가 전과 같다. 실제 엔트리와 견주는 시험들이 그래서 그대로다.
+- 이름은 앞뒤 빈칸을 뗀 것으로 저장한다. tessvm은 작품을 Tess 글로 바꾸면서 빈칸을 떼므로 그래야 파일이 양쪽에서 맞는다.
+- **길**: 사이트는 `embed.js` → (`window.postMessage`로 포트 하나) → `content.js` → (`runtime.connect`) → `background.js`.
+  `.ent` 화면은 `player.html` → `file.js`. 양 끝은 `linkedSaves`와 `saveKeeper`이고 가운데는 넘겨 주기만 한다. 크롬이 30초 쉰
+  서비스 워커를 재우면 연결이 끊기는데(`lost`), 다음 저장이 새로 잇는다. 쓰는 도중에 끊기면 한 번 더 통째로 쓴다.
+- 두 탭: 바뀐 것만 보낼 때는 어느 상태(`stamp`) 위에 쓰는지 함께 보내고, 그새 다른 탭이 썼으면 저장소가 통째로 다시 달라고 한다.
+- 내보내는 파일의 `formatName`은 `"./dexie.mjs"`다. tessvm 0.4.39에 든 라이브러리가 묶이면서 이름이 그렇게 바뀌었고 읽을 때 그것을 확인한다.
+  tessvm이 새 판에서 이 이름을 바꾸면 우리 파일을 거절할 수 있다(`test/savedb.mjs --ref <새 판>`으로 확인). 가져올 때 우리는 이 이름을 보지 않는다.
+
 ## 시험 (`test/`)
 
 실제 엔트리 엔진과 견주는 시험은 `_work/entperf`의 페이지와 `entry-vibe-coding`의 playwright를 쓰고, 엔진
@@ -178,6 +198,9 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 | `node test/diff.mjs 작품.ent … --tol 1e-9 [--src 폴더] [--ref 폴더] [--ref-kernel] [--browser]` | tessvm 0.4.19(`--ref`로 다른 판: 0.4.39는 `../tessvm/rel/0.4.39`)와 프레임마다 비교, 양쪽 스크립트 시간. `--browser`: Node 대신 화면 없는 Chromium의 한 페이지에서(시간을 잴 때는 이쪽). `--ref-kernel`: tessvm에 확장이 주는 커널 설정을 줌. `--tol` 없이는 끝자리 한 칸도 다르다고 함(블록 월드 v3.5가 그럼). `--src`: 다른 `src/` 사본(옛 판)을 같은 방법으로 잼 | 12개 중 10개 같음, 둘은 tessvm 자체 계산의 끝자리 |
 | `node test/wasm.mjs [--random 600] [--seed 1] [--all] [작품.ent …]` | **모듈을 켠 것과 끈 것**을 프레임마다 정확히 비교(NaN과 −0, 형까지). 무작위 작품은 세 가지로(보통, 모두 옮기기, 모두 옮기기 + tessvm) 돌리고, 절반은 `window.tessvm`으로 바깥에서 읽고 씀. 씨앗을 나눠 여러 개를 한꺼번에 돌릴 것 | 마지막 판에서 무작위 800개 2,400회 같음(그 앞 판들에서 3,000개 남짓), 저장소 작품 31개와 공개 인기 작품 20개 같음 |
 | `node test/public.mjs [--count 16] [--save 폴더]` | 사이트의 인기 작품을 확장으로 열어 JS 연산으로: 오류, 못 불러온 것, 모듈이 페이지 안에서 뜨는지. `--save`는 `wasm.mjs`에 줄 작품 JSON(남의 작품이니 저장소에 넣지 말 것) | 20개 통과(모듈이 생긴 것 1개) |
+| `node test/save.mjs [--rounds 40] [--seed 1]` | 저장: 이름 규칙을 tessvm의 함수와, 저장하며 도는 무작위 작품을 tessvm 0.4.39의 엔진과(따로, 그리고 한 저장소를 번갈아, 네 번 열고 두 번씩 시작) 틱마다 비교. 겹친 저장, 두 탭, 거절하는 저장소, 못 읽는 저장소, 모듈의 리스트 | 씨앗 넷에서 1,600개 작품, 38만 번 견줌: 같음 |
+| `node test/savedb.mjs` | 저장소(크롬의 IndexedDB), tessvm의 `store-db.js`와 파일을 양쪽으로 주고받기, 조각으로 나르기, 끊긴 연결 | 통과 (숫자 200만 개 쓰기 45 ms) |
+| `node test/saveext.mjs [--part file\|site] [-v]` | 확장 그대로: `.ent` 화면, 창의 목록·삭제·내보내기·가져오기, 실제 사이트(시험용 작품을 실행기에 넣음), 워커를 재운 뒤, 두 탭, 숫자 150만 개 | 통과 |
 | `node test/bridge.mjs` | `window.tessvm`을 Entry Sync가 쓰는 순서대로 써 보기 | 통과 |
 | `node test/entrysync.mjs` | Entry Sync의 실제 페이지 스크립트를 넣고 방 서버를 흉내 | 통과 |
 | `node test/input.mjs [--mode js]` | 키보드·마우스·대답 상자(실제 브라우저 입력). 엔트리 목록 밖의 키(F1, Home, Delete, 숫자판; tessvm의 번호), 작품이 읽지 않는 키는 페이지에 남는지, 마우스 버튼 동시 누름, tessvm 방식의 숫자판 | 통과 |
@@ -197,10 +220,12 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
   프레임이 끼어드는 때가 있어서, 엔트리 쪽 값이 한 프레임 앞서 나오곤 했습니다(전체를 돌릴 때만 보였음).
 - **`player.html`은 격리된(sandbox) 확장 페이지다**(번역한 코드를 `new Function`으로 돌리려면 그래야 함). 그래서 (1) 호스트 권한이 있어도
   사이트에서 아무것도 읽지 못하고(출처가 없는 페이지라 CORS에 걸림), 확장의 다른 페이지를 프레임으로 넣어도 격리가 물려 내려가 소용없다.
-  `엔트리 가속기/file.html`(격리 안 됨)이 엔트리의 기본 그림·소리 셋을 받아 `window.name`에 담고 `player.html`로 넘어간다(v1.7).
-  (2) **이 페이지는 제 주소를 바꾸면 안 된다**: `history.replaceState`나 `location.hash`를 한 번이라도 쓰면 그 뒤의 새로 고침을 크롬이
-  `ERR_BLOCKED_BY_CLIENT`로 막는다. 주소(`#…`)로 넘기고 지우는 방식을 먼저 만들었다가 `ext.mjs`의 새로 고침 단계에서 드러났다.
-  `file.html`·`file.js`·`popup.*`·`content.js`·`manifest.json`은 `엔트리 가속기/`에만 있다(`build.mjs`가 만들지 않음).
+  저장소(IndexedDB)도 없다. 그래서 `엔트리 가속기/file.html`(격리 안 됨)이 `player.html`을 틀로 품고(v1.9) 엔트리의 기본 그림·소리 셋을
+  틀의 이름(`window.name`)으로 넘기고 저장을 맡는다. 틀의 `allow`에는 `fullscreen *`처럼 `*`가 있어야 한다: 격리된 페이지는 출처가 없어서
+  그냥 `fullscreen`으로는 허락되지 않는다.
+  (2) **격리된 페이지는 제 주소를 바꾸면 안 된다**: `history.replaceState`나 `location.hash`를 한 번이라도 쓰면 그 뒤의 새로 고침을 크롬이
+  `ERR_BLOCKED_BY_CLIENT`로 막는다(`player.html`이 맨 위 페이지이던 v1.7에서 겪음).
+  `file.html`·`file.js`·`popup.*`·`saves.js`·`background.js`·`content.js`·`manifest.json`은 `엔트리 가속기/`에만 있다(`build.mjs`가 만들지 않음).
 - **키 번호**(v1.7): `src/player.js`의 `keyCodeOf(event, tessvm)`. tessvm 방식이면 tessvm 0.4.39의 표(`vendor/tessvm/web/boot.js`의
   `KEY_CODES`, 없는 키는 `event.keyCode`), 아니면 엔트리의 표를 먼저 보고 없는 키만 tessvm의 번호. 둘이 다른 것은 숫자판 0~9뿐이다.
   엔트리 목록 밖의 키는 작품이 읽을 때만(`vm.keysRead`) 페이지에서 가로챈다: 안 그러면 작품이 도는 동안 F5·F12가 죽는다.

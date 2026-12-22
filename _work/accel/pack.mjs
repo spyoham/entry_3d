@@ -30,7 +30,7 @@ const names = filesOf(root).sort((a, b) => (a === 'manifest.json' ? -1 : b === '
 
 // what the manifest names must be there
 const named = [manifest.action?.default_popup, ...Object.values(manifest.icons ?? {}), ...Object.values(manifest.action?.default_icon ?? {}),
-    ...(manifest.content_scripts ?? []).flatMap((c) => c.js ?? []), ...(manifest.sandbox?.pages ?? [])].filter(Boolean);
+    ...(manifest.content_scripts ?? []).flatMap((c) => c.js ?? []), ...(manifest.sandbox?.pages ?? []), manifest.background?.service_worker].filter(Boolean);
 for (const file of named) if (!names.includes(file)) throw new Error(`the manifest names ${file}, which is not in the folder`);
 if (!manifest.icons?.['128']) throw new Error('the store asks for a 128 pixel icon');
 // the copy of src/ must be the one of _work/accel/src (build.mjs)

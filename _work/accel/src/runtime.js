@@ -23,6 +23,7 @@ import { asksForTessvm, markRunner } from './extras.js';
 import { makeOps } from './ops.js';
 import { CloudVars } from './cloud.js';
 import { Memory } from './wasm.js';
+import { savedSlots } from './save.js';
 
 /** Thrown by a block that ends the running thread from inside a function. */
 export const STOP = { name: 'stop' };
@@ -268,7 +269,7 @@ const ENDED = Object.freeze({ done: true, value: undefined });
 export class Vm {
     /**
      * @param project  Entry project JSON
-     * @param opts     { mode: 'entry' | 'js', clock: 'real' | 'frame', tessvm: 'auto' | true | false, random, host }
+     * @param opts     { mode: 'entry' | 'js', clock: 'real' | 'frame', tessvm: 'auto' | true | false, random, host, saves }
      *
      * tessvm: behave as the tessvm runner does where it differs from Entry, for works written for
      * it. 'auto' (the default) turns it on for a work that carries the variable $TESSVM. Then:
@@ -276,6 +277,9 @@ export class Vm {
      * time), $TESSVM is 1, start values that look like numbers are numbers, a function's own
      * variables start at 0, a negative repeat count runs no round, the old arithmetic blocks
      * calculate as the new one, and the id block answers as tessvm does.
+     *
+     * saves: what is kept of the work between runs (Saves of save.js, read already). Its values take
+     * the place of the start values. Without it the functions that save are functions like any other.
      */
     constructor(project, opts = {}) {
         this.opts = opts;
@@ -288,6 +292,9 @@ export class Vm {
         this.frameClock = opts.clock === 'frame' || this.tessvm;
         this.spinLimit = opts.spinLimit ?? 30000;
         const model = (this.model = loadModel(project, { tessvm: this.tessvm }));
+        this.saves = opts.saves ?? null;
+        this.saved = savedSlots(model);
+        this.saves?.into(model);
         this.fps = model.speed;
         this.frameMs = 1000 / this.fps;
         this.X = opts.X ?? X; // a test can put bignumber itself here
@@ -332,7 +339,7 @@ export class Vm {
         this.O = makeOps(this);
 
         const load = (wasm) => {
-            const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly, wasm });
+            const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly, wasm, saves: this.saves !== null });
             this.source = compiled.source;
             this.unknown = compiled.unknown;
             this.hats = [];
@@ -397,6 +404,11 @@ export class Vm {
         this.resetGlobals();
         if (kept) this.keptGlobals.forEach((i, k) => this.globalSet[i](kept[k]));
         markRunner(this);
+        if (this.saves) {
+            // what the last save left, which the code (made before it) does not know
+            for (const i of this.saved.globals) this.globalSet[i](this.model.globals[i].value);
+            for (const i of this.saved.flags) this.globalSet[i](1);
+        }
         this.model.lists.forEach((l, i) => {
             if (!fresh && (l.isCloud || l.isRealTime)) return;
             this.fillList(i, l.array);
