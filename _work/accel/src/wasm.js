@@ -41,9 +41,9 @@ const CALL_WORTH = 200;
 /** What the names of the runtime give back, as far as it is a number or a truth value. */
 const GIVES = {
     f: new Set(['timerValue', 'mouseX', 'mouseY', 'distanceTo', 'volume', 'speed', 'soundDuration', 'getSize',
-        'num', 'randB', 'factorial', 'sin', 'cos', 'tan', 'fracB', 'tableCount', 'tableCalc', 'tableCoefficient']),
-    i: new Set(['randInt', 'date', 'hexToRgb']),
-    b: new Set(['isClicked', 'isKeyPressed', 'isObjectClicked', 'isBoost', 'isDevice', 'isTouch', 'touching', 'lhas', 'isType', 'bool']),
+        'num', 'randB', 'factorial', 'sin', 'cos', 'tan', 'fracB', 'tableCount', 'tableCalc', 'tableCoefficient', 'gpuBack', 'gpuLast']),
+    i: new Set(['randInt', 'date', 'hexToRgb', 'gpuBackI', 'gpuLastI']),
+    b: new Set(['isClicked', 'isKeyPressed', 'isObjectClicked', 'isBoost', 'isDevice', 'isTouch', 'touching', 'lhas', 'isType', 'bool', 'gpu']),
 };
 /** Functions of Math that a module may take in directly (V8 calls them without going through JavaScript). */
 const MATH = new Set(['log', 'exp', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan']);

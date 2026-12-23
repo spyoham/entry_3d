@@ -13,6 +13,7 @@
  */
 import { Vm } from './runtime.js';
 import { Pool, goodCount } from './threads.js';
+import { Card } from './gpu.js';
 import { Renderer, STAGE_W, STAGE_H } from './render.js';
 import { Overlay, OVERLAY_CSS } from './ui.js';
 import { TableWindow, TABLE_CSS } from './tablewin.js';
@@ -257,7 +258,7 @@ async function askEntry(path, query) {
 export class Player {
     /**
      * @param root  an element to fill
-     * @param opts  { mode, turbo, tessvm, threads, user: { id, nickname }, onChange(player), vmOptions, saves(project) }
+     * @param opts  { mode, turbo, tessvm, threads, webgl, user: { id, nickname }, onChange(player), vmOptions, saves(project) }
      *
      * saves: gives the host (see Saves in save.js) for what a work keeps between runs, or null.
      */
@@ -269,6 +270,8 @@ export class Player {
         this.tessvm = opts.tessvm ?? 'auto';
         this.threads = opts.threads !== false; // whether heavy loops may be shared out among threads
         this.pool = null; // which are these
+        this.webgl = opts.webgl !== false; // whether the graphics card may run the loops a work has named for it
+        this.card = null; // which is this
         this.vm = null;
         this.project = null;
         this.resolve = null;
@@ -340,6 +343,13 @@ export class Player {
         this.lastDraw = 0;
         this.drawMs = 0;
         this.pumpFree = 0;
+        // A frame that takes longer than the timer's period leaves the timer's calls waiting in a row, and as
+        // each of them would run another such frame nothing else on the page would have its turn any more.
+        // So after a long one the frames wait until all that has come up meanwhile is done: until a message
+        // sent now has gone through the same queue.
+        this.crowded = false;
+        this.queue = new MessageChannel();
+        this.queue.port1.onmessage = () => { this.crowded = false; this.pump(); };
         /** What drives the frames: 'worker' (goes on in a hidden tab) or 'timer' (the page did not allow a worker). */
         this.ticker = '';
         this.stopTicker = makeTicker(() => this.pump(), 4, (kind) => { this.ticker = kind; });
@@ -452,6 +462,7 @@ export class Player {
             this.kept = keptValues(this.vm);
             this.vm.cloud.detach();
             this.vm.threads?.retire();
+            this.vm.gpu?.dispose();
         }
         this.overlay?.dispose();
         this.extras?.dispose();
@@ -474,7 +485,7 @@ export class Player {
         let vm;
         const began = performance.now();
         try {
-            vm = new Vm(this.project, { mode: this.mode, tessvm: this.tessvm, host: this.host(), saves: this.saves, threads: this.workers(), ...(this.opts.vmOptions ?? {}) });
+            vm = new Vm(this.project, { mode: this.mode, tessvm: this.tessvm, host: this.host(), saves: this.saves, threads: this.workers(), gpu: this.graphics(), ...(this.opts.vmOptions ?? {}) });
         } catch (err) {
             this.showCover(`작품을 읽지 못했습니다: ${err.message}`, null);
             this.setMessage(`오류: ${err.message}`, true);
@@ -543,6 +554,9 @@ export class Player {
         if (!this.threads || this.mode !== 'js' || win.crossOriginIsolated !== true || cores < 2) return null;
         return this.pool ??= new Pool(goodCount(cores) - 1);
     }
+
+    /** The graphics card for the loops of the functions named $GPU ... (gpu.js), in the JS mode. (Nothing is asked of it for a work without such.) */
+    graphics() { return this.webgl && this.mode === 'js' ? (this.card ??= new Card(this.opts.card)) : null; }
 
     host() {
         const user = this.opts.user ?? {};
@@ -656,6 +670,12 @@ export class Player {
         if (on === this.threads) return;
         this.threads = on;
         if (this.mode === 'js') await this.rebuild();
+    }
+
+    async setWebgl(on) {
+        if (on === this.webgl) return;
+        this.webgl = on;
+        if (this.mode === 'js' && this.vm?.namesGpu !== false) await this.rebuild();
     }
 
     setTurbo(on) {
@@ -839,16 +859,25 @@ export class Player {
     pump() {
         if (!this.vm?.running) return;
         const now = performance.now();
-        if (!this.turbo) { this.advance(now, this.root.ownerDocument.hidden ? 100 : 24); return; }
+        if (!this.turbo) { this.catchUp(now, this.root.ownerDocument.hidden ? 100 : 24); return; }
         if (now < this.pumpFree) return;
         this.advance(now, this.root.ownerDocument.hidden ? 60 : 12);
         this.pumpFree = performance.now() + 4;
     }
 
+    /** Runs the frames that are due, unless the page has something waiting since the last long one. */
+    catchUp(now, budget) {
+        if (this.crowded) return;
+        this.advance(now, budget);
+        if (performance.now() - now < 12) return;
+        this.crowded = true;
+        this.queue.port2.postMessage(0);
+    }
+
     frame(now) {
         this.raf = requestAnimationFrame(this.frame);
         if (!this.vm) return;
-        if (!this.turbo) this.advance(performance.now(), 24);
+        if (!this.turbo) this.catchUp(performance.now(), 24);
         // With turbo the time goes to the frames: the picture is drawn 30 times a second at most,
         // and less often when drawing is slow, so that it takes no more than a fifth of the time.
         if (this.dirty && (!this.turbo || now - this.lastDraw >= Math.max(30, 5 * this.drawMs))) {
@@ -866,7 +895,9 @@ export class Player {
             s.tickTime = 0;
             s.since = now;
             const threads = this.vm?.threads?.active ?? 1;
-            this.info.textContent = this.running ? `${s.tps.toFixed(0)} 프레임/초 · ${s.ms < 10 ? s.ms.toFixed(2) : s.ms.toFixed(0)} ms${threads > 1 ? ` · 스레드 ${threads}` : ''}` : '';
+            const card = this.running ? this.vm.gpu?.report() : null;
+            this.info.textContent = this.running ? `${s.tps.toFixed(0)} 프레임/초 · ${s.ms < 10 ? s.ms.toFixed(2) : s.ms.toFixed(0)} ms${threads > 1 ? ` · 스레드 ${threads}` : ''}${card ? ` · ${card.text}` : ''}` : '';
+            this.info.title = card?.detail ?? '';
         }
     }
 
@@ -881,6 +912,7 @@ export class Player {
     dispose() {
         cancelAnimationFrame(this.raf);
         this.stopTicker();
+        this.queue.port1.close();
         if (this.vm?.running) this.vm.stop();
         clearTimeout(this.saveTimer);
         this.link?.close();
@@ -892,6 +924,7 @@ export class Player {
         this.tableWindow?.hide();
         this.audio.reset();
         this.pool?.close();
+        this.vm?.gpu?.dispose();
         for (const fn of this.disposers) fn();
         this.disposers = [];
         this.root.textContent = '';

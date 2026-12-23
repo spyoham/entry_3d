@@ -24,6 +24,7 @@ import { makeOps } from './ops.js';
 import { CloudVars } from './cloud.js';
 import { Memory } from './wasm.js';
 import { Threads } from './threads.js';
+import { Gpu } from './gpu.js';
 import { savedSlots } from './save.js';
 import { resetTable } from './table.js';
 
@@ -280,6 +281,8 @@ export class Vm {
      * variables start at 0, a negative repeat count runs no round, the old arithmetic blocks
      * calculate as the new one, and the id block answers as tessvm does.
      *
+     * gpu: the graphics card (a Card of gpu.js) that may run the loops of the functions named $GPU ..., in mode 'js'.
+     *
      * saves: what is kept of the work between runs (Saves of save.js, read already). Its values take
      * the place of the start values. Without it the functions that save are functions like any other.
      */
@@ -340,14 +343,16 @@ export class Vm {
         this.cloud = new CloudVars(this);
         this.O = makeOps(this);
 
+        this.gpu = null; // the loops the graphics card may run, when the work names some
         this.threads = null; // several threads for heavy loops, when there is a pool of them and the memory can be shared
         const load = (wasm, threads = false) => {
-            const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly, wasm, saves: this.saves !== null, threads });
+            const compiled = compileProject(model, { mode: this.mode, tessvm: this.tessvm, promote: opts.promote, kernelsOnly: opts.kernelsOnly, wasm, saves: this.saves !== null, threads, gpu: Boolean(opts.gpu) });
             this.source = compiled.source;
             this.unknown = compiled.unknown;
             this.hats = [];
             this.setModule(compiled.module);
             this.threads = this.mem && compiled.module.hooks?.size ? new Threads(this, opts.threads) : null;
+            this.namesGpu = compiled.namesGpu;
             // eslint-disable-next-line no-new-func
             new Function('R', compiled.source)(this);
             return compiled;
@@ -362,6 +367,7 @@ export class Vm {
             this.wasmError = err;
             compiled = load(false);
         }
+        if (compiled.gpu) this.gpu = new Gpu(this, opts.gpu, compiled.gpu);
         this.expansion.start(compiled.expansions);
         this.keysRead = keysRead(model, this.hats);
         for (const [ti, event, key, fn] of this.hats) {

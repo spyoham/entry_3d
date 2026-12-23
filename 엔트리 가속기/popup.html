@@ -39,6 +39,7 @@
     <legend>그 밖에</legend>
     <label><input type="checkbox" id="turbo"><span>터보<small>프레임 제한 없이 가능한 만큼 빨리 돌립니다. 오래 걸리는 계산 작품에 좋고, 게임은 빨라집니다.</small></span></label>
     <label><input type="checkbox" id="threads"><span>여러 스레드로 계산<small>JS 연산에서, 계산이 아주 많은 작품을 CPU 코어 여러 개에 나눠 돌립니다. 켜거나 끈 뒤에는 엔트리 페이지를 새로 고쳐 주세요.</small></span></label>
+    <label><input type="checkbox" id="webgl"><span>WebGL로 계산<small>JS 연산에서, 이름이 $GPU로 시작하는 함수의 반복을 그래픽 카드로 돌립니다. 그런 함수가 없는 작품은 달라지지 않습니다.</small></span></label>
     <label><span>tessvm용 작품 호환 <select id="tessvm">
       <option value="auto">자동 ($TESSVM 변수가 있으면)</option>
       <option value="on">항상 켜기</option>

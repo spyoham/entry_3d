@@ -15,7 +15,8 @@
  *       'entry'  bit-exact with Entry (bignumber): native when both operands are 32-bit integers,
  *                otherwise the kernels of exact.js;
  *       'js'     the JavaScript operators as they are;
- *   - in mode 'js' the functions and loops that only calculate with numbers become WebAssembly (wasm.js).
+ *   - in mode 'js' the functions and loops that only calculate with numbers become WebAssembly (wasm.js);
+ *   - and the loops of the functions a work names for it ($GPU ...) can go to the graphics card (glsl.js, gpu.js).
  *
  * Scheduling follows Entry in both modes: a loop gives up the frame once per iteration, an empty
  * branch costs a frame, `wait_until_true(not(continue_repeat))` continues without giving it up.
@@ -23,6 +24,7 @@
 
 import { EXPANSION_BLOCKS, EXPANSION_NOW } from './expansion.js';
 import { WRITTEN } from './extras.js';
+import { findLoops, hookLoops, isGpuName } from './glsl.js';
 import { isSaveFlag, saveCall } from './save.js';
 import { Plan } from './wasm.js';
 
@@ -163,6 +165,10 @@ export class Compiler {
         this.wasmAll = opts.wasm === 'all'; // for the tests: also where it is not worth it
         this.threads = opts.threads ?? false; // loops several threads may take over (threads.js)
         this.module = null; // what became of that: see Plan.make
+        this.gpu = opts.gpu === true && !this.exact; // the loops of the functions named $GPU ... for the graphics card (glsl.js)
+        this.namesGpu = false; // whether the work has such functions
+        this.gpuFound = null; // what became of that: see findLoops
+        this.marked = new Map(); // f12 -> its JavaScript before global variables are taken into locals, while there are such functions
         // For the tests: every sum, product and quotient through the kernels, none worked out in
         // the compiled code itself. With bignumber.js as the kernels (test/oracle.mjs) such a run is
         // what the shortcuts of the compiled code are checked against.
@@ -222,11 +228,15 @@ export class Compiler {
                 // Here the variable is made so when it is written, and read as it is: see set_func_variable.
                 locals: (raw.localVariables ?? []).map((l) => ({ id: l.id, value: (l.value ?? 0) || 0, textZero: l.textZero === true })),
                 name: `f${this.fns.length}`,
+                gpu: isBlock(label) && label.type === 'function_field_label' && isGpuName(label.params?.[0]),
             };
+            if (fn.gpu) this.namesGpu = true;
+            fn.gpu &&= this.gpu;
             fn.localSet = new Map(fn.locals.map((l) => [l.id, l]));
             this.fns.push(fn);
             this.fnById.set(raw.id, fn);
         }
+        this.anyGpu = this.fns.some((fn) => fn.gpu);
         // analysis state
         this.vt = new Map(); // slot key -> type
         this.pt = new Map(); // fn id -> [types]
@@ -423,6 +433,7 @@ export class Compiler {
             }
         });
         if (!this.final) return '';
+        this.moveToGpu(fnCode, scriptCode);
         this.module = this.wasm ? Plan.make(this, this.fns.map((fn, i) => ({ fn, text: fnCode[i] })), scriptCode) : null;
         const inMemory = this.module?.globals ?? new Set();
         const slot = (i) => (inMemory.has(i) ? `F[${i}]` : `g${i}`);
@@ -457,6 +468,18 @@ export class Compiler {
         parts.push(`R.globalTypes = ${lit(m.globals.map((v, i) => (whole?.has('g' + i) ? I : this.typeOf(v.id))))};`);
         parts.push(`R.listTypes = ${lit(m.lists.map((v, i) => (whole?.has('L' + i) ? I : this.typeOf(v.id))))};`);
         return parts.join('\n');
+    }
+
+    /** Looks for the loops a graphics card can take over, and writes the functions they stand in anew, with the way there before each. */
+    moveToGpu(fnCode, scriptCode) {
+        if (!this.marked.size) return;
+        const texts = new Map([...this.marked].map(([name, { body, whole }]) => [name, whole(body.replace(/[\x01\x02]/g, ''))]));
+        this.gpuFound = findLoops(this, texts, scriptCode);
+        for (const [name, loops] of this.gpuFound.edits) {
+            const { body, whole } = this.marked.get(name);
+            fnCode[Number(name.slice(1))] = whole(this.promoteGlobals(hookLoops(body, texts.get(name), loops, (op) => this.op(op))));
+        }
+        this.marked.clear();
     }
 
     legacyArith(type, p, cx) {
@@ -518,10 +541,12 @@ export class Compiler {
         const gen = this.fy.get(fn.id);
         const params = ['e', ...fn.params.map((p, i) => `p${i}`)];
         const locals = fn.locals.map((l) => `v_${ident(l.id)} = ${this.initCode(l.value, this.typeOf(fn.id + ':' + l.id))}`);
-        return `function${gen ? '*' : ''} ${fn.name}(${params.join(', ')}) {\n` +
+        const whole = (code) => `function${gen ? '*' : ''} ${fn.name}(${params.join(', ')}) {\n` +
             (locals.length ? `  let ${locals.join(', ')};\n` : '') +
             this.temps(cx) +
-            `  fn: {\n${this.promoteGlobals(body)}  }\n${ret}}`;
+            `  fn: {\n${code}  }\n${ret}}`;
+        if (this.anyGpu) this.marked.set(fn.name, { body, whole });
+        return whole(this.promoteGlobals(body));
     }
 
     /* --------------------------------------------------------------------- statements --- */
@@ -1683,13 +1708,17 @@ export class Compiler {
 
     arith(op, a, b, cx) {
         const imp = a.imp || b.imp;
+        // (In a work with loops for the graphics card: a value nothing is known of yet says nothing of the sum either.
+        // Taken for a possible text, as ever elsewhere, it would keep a function called further down off the card.)
+        const unseen = this.anyGpu && (a.t === 0 || b.t === 0) && ((a.t | b.t) & ~N) === 0;
+        if (op === 'PLUS' && unseen && !this.final) return { c: '0', t: 0, imp };
         if (op === 'PLUS') {
             const an = isNum(a.t);
             const bn = isNum(b.t);
             if (!an || !bn) {
                 // A side that is certainly not a number makes it a concatenation.
                 const textSide = (v) => v.k !== undefined && typeof v.k === 'string' && !NUMERIC_RE.test(v.k);
-                const t = textSide(a) || textSide(b) ? S : N | S;
+                const t = textSide(a) || textSide(b) ? S : unseen ? 0 : N | S;
                 if (a.k !== undefined && b.k !== undefined && typeof a.k !== 'object' && typeof b.k !== 'object') {
                     // both known: let the helper of this mode decide at compile time (see fold)
                     const folded = this.fold('PLUS', a.k, b.k);
@@ -1875,5 +1904,5 @@ function running(module) {
 export function compileProject(model, opts) {
     const compiler = new Compiler(model, opts);
     const source = compiler.compile();
-    return { source, unknown: [...compiler.unknown.entries()], expansions: [...compiler.expansions], compiler, module: running(compiler.module) };
+    return { source, unknown: [...compiler.unknown.entries()], expansions: [...compiler.expansions], compiler, module: running(compiler.module), gpu: compiler.gpuFound, namesGpu: compiler.namesGpu };
 }

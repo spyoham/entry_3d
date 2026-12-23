@@ -104,6 +104,12 @@ export function makeOps(vm) {
             throw new Error('한 프레임이 끝나지 않습니다 (기다리지 않는 반복이 너무 오래 돕니다)');
         }
     };
+    /** Around the loops of the functions named for the graphics card (gpu.js): whether it has done them, what it has
+        added up, what it has given a variable last (or else what that held), and the loop's end. The I is for the types of wasm.js: whole numbers. */
+    O.gpu = (id, ...args) => vm.gpu.enter(id, args);
+    O.gpuBack = O.gpuBackI = (k) => vm.gpu.sums[k];
+    O.gpuLast = O.gpuLastI = (k, old) => vm.gpu.lasts[k] ?? old;
+    O.gpuEnd = (id) => vm.gpu.end(id);
     /** The functions that keep the work's values (save.js): the call that waits until they are written, and the one that does not. */
     O.saveWait = function* () {
         let done = false;

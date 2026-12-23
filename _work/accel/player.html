@@ -107,7 +107,7 @@ async function open(file) {
 async function openProject(project, resolve = async () => null) {
     holder.hidden = false;
     drop.hidden = true;
-    player ??= new Player(holder, { mode: params.get('mode') === 'js' ? 'js' : 'entry', turbo: params.has('turbo'), threads: params.get('threads') !== '0', tessvm: params.get('tessvm') ?? 'auto', saves: savesOf });
+    player ??= new Player(holder, { mode: params.get('mode') === 'js' ? 'js' : 'entry', turbo: params.has('turbo'), threads: params.get('threads') !== '0', webgl: params.get('webgl') !== '0', tessvm: params.get('tessvm') ?? 'auto', saves: savesOf });
     window.player = player;
     await player.load(project, resolve);
     return player;

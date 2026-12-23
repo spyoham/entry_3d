@@ -5,6 +5,8 @@
  *
  *   $ACCEL               read   1 on this runner
  *   $TESSVM              read   1 when the runner behaves as tessvm does (see Vm's tessvm option)
+ *   $GPU_STATE           read   2 while the graphics card runs a loop of a function named $GPU ..., 1 while that is being
+ *                               got ready, 0 when the processor runs them all (see gpu.js)
  *   $M_BUTTONS           read   pressed mouse buttons as a bitmask   (also $MOUSE_BUTTONS)
  *   $M_LOCK              both   1 holds the pointer, 0 gives it back (also $MOUSE_LOCK)
  *   $DELTA_X, $DELTA_Y   read   pointer movement of the frame while held, stage units
@@ -59,6 +61,7 @@ import { SocketIo } from './sio.js';
 const NAMES = {
     tessvm: ['$TESSVM'],
     accel: ['$ACCEL'],
+    gpu: ['$GPU_STATE'],
     clipboard: ['$CLIPBOARD'],
     cursor: ['$CURSOR'],
     lock: ['$MOUSE_LOCK', '$M_LOCK'],
@@ -102,7 +105,7 @@ const R = 3;
 const T = 4;
 export const WRITTEN = {
     variables: {
-        $TESSVM: W, $ACCEL: W, $CLIPBOARD: T, $CURSOR: 0, $MOUSE_LOCK: W, $M_LOCK: W, $MOUSE_BUTTONS: W, $M_BUTTONS: W,
+        $TESSVM: W, $ACCEL: W, $GPU_STATE: W, $CLIPBOARD: T, $CURSOR: 0, $MOUSE_LOCK: W, $M_LOCK: W, $MOUSE_BUTTONS: W, $M_BUTTONS: W,
         $DELTA_X: R, $DELTA_Y: R, $SCROLL_X: R, $SCROLL_Y: R, $SCREEN_W: 0, $SCREEN_H: 0, $SCREEN_FRAME: 0,
         $FILE_NAME: T, $FILE_N: W, $FILE_OPEN: W,
         $SOCKET_URL: 0, $SOCKET_STATE: W, $SOCKET_N: W, $SOCKET_TEXT: T, $SOCKET_TEXT_N: W, $SOCKET_SEND: W, $SOCKET_SAY: T, $SOCKET_BUSY: W,
@@ -197,6 +200,7 @@ export function findExtras(model) {
 export function markRunner(vm) {
     const slots = (vm.extraSlots ??= findExtras(vm.model));
     for (const i of slots.accel) vm.globalSet[i](1);
+    for (const i of slots.gpu) vm.globalSet[i](vm.gpu?.state ?? 0);
     if (vm.tessvm) for (const i of slots.tessvm) vm.globalSet[i](1);
     for (const i of slots.buttons) vm.globalSet[i](0);
     return slots;
