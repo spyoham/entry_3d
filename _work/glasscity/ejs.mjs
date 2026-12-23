@@ -22,7 +22,7 @@ import { expandPagedSource, rewritePaged } from './paged.mjs';
 
 const ALPHA = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-export function compileProgram(sources, { consts: extConsts = {}, funcWeights = {}, fastPlus = false, constPool = true, plainNumbers = false, skipZeroInit = false } = {}) {
+export function compileProgram(sources, { consts: extConsts = {}, funcWeights = {}, fastPlus = false, constPool = true, plainNumbers = false, skipZeroInit = false, changeGlobals = false } = {}) {
     const { src, paged } = expandPagedSource(sources.join('\n'));
     const ast = rewritePaged(acorn.parse(src, { ecmaVersion: 2022, sourceType: 'script', locations: true }), paged);
     const err = (node, msg) => { throw new Error(`${msg} (line ${node.loc ? node.loc.start.line : '?'})`); };
@@ -468,7 +468,7 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
             const r = localRef(scope, target.name);
             if (!r) err(e, 'unknown variable ' + target.name);
             if (op === '=') return [...pre, setRef(r, rhs, e, scope)];
-            if (false && r.kind === 'global' && (op === '+=' || op === '-=')) {
+            if (changeGlobals && r.kind === 'global' && (op === '+=' || (op === '-=' && isNumLit(rhs)))) {
                 if (op === '-=') rhs = (rhs.type === 'number') ? num(-Number(rhs.params[0])) : calc(num(0), 'MINUS', rhs);
                 return [...pre, B('change_variable', [r.id, rhs, null])];
             }

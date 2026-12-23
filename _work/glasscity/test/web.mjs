@@ -149,9 +149,27 @@ try {
 
     // ---- the map, the help, the photo mode
     await page.keyboard.press('m');
-    await until(`${state('gMode')} === 2 && ${state('$SCREEN_W')} === 480`, 5000);
-    await page.waitForTimeout(400);
+    await until(`${state('gMode')} === 2 && ${state('$SCREEN_W')} === 960`, 5000);
+    await until(`${state('mpR')} === 540`, 20000);
     await shot('map');
+    // (the wheel towards the screen: nearer, and what is under the mouse stays there; a press: the target)
+    const at = { x: box.x + box.width * 0.62, y: box.y + box.height * 0.3 };
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(150);
+    const a0 = await vars(['mpS', 'mpX', 'mpZ', '$M_LOCK']);
+    const under = (m) => [m.mpX + 0.12 * 960 * m.mpS, m.mpZ - 0.2 * 540 * m.mpS];
+    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(60); }
+    await page.waitForTimeout(300);
+    const a1 = await vars(['mpS', 'mpX', 'mpZ']), u0 = under(a0), u1 = under(a1);
+    check(a0.mpS / a1.mpS > 2 && Math.hypot(u0[0] - u1[0], u0[1] - u1[1]) < 12, `the wheel enlarges the map ${(a0.mpS / a1.mpS).toFixed(2)} times about the mouse (off by ${Math.hypot(u0[0] - u1[0], u0[1] - u1[1]).toFixed(1)} m)`);
+    await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(400);
+    const tg = await vars(['tgO', 'tgtX', 'tgtZ', 'nvLen', 'nNv']);
+    check(tg.tgO === 1 && Math.hypot(tg.tgtX - u1[0], tg.tgtZ - u1[1]) < 12 && tg.nNv > 5, `a press sets the target, ${Math.round(tg.nvLen)} m along the road`);
+    await page.mouse.down(); for (let i = 1; i <= 8; i++) { await page.mouse.move(at.x - i * 12, at.y + i * 4); await page.waitForTimeout(20); } await page.mouse.up(); await page.waitForTimeout(150);
+    const m2 = await vars(['mpX', 'mpZ', 'tgO']);
+    check(m2.mpX > a1.mpX + 20 && m2.mpZ < a1.mpZ - 5 && m2.tgO === 1, 'dragged with the mouse, the map moves');
+    await until(`${state('mpR')} === 540`, 20000);
+    await shot('map_near');
     await page.keyboard.press('m');
     await until(`${state('gMode')} === 1`, 5000);
     await page.keyboard.press('h');
@@ -404,6 +422,26 @@ try {
     await setVars({ plX: 404, plY: 0, plZ: 490.5, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, yaw: 0, pitch: -8 });
     await page.waitForTimeout(800);
 
+    // ---- the god: up, over the town, down a column of light
+    await page.keyboard.press('o');
+    await page.waitForTimeout(300);
+    await shot('god');
+    await page.keyboard.press(' '); await page.waitForTimeout(150);
+    await page.keyboard.down(' '); await page.waitForTimeout(1500); await page.keyboard.up(' ');
+    await page.keyboard.down('w'); await page.waitForTimeout(1500);
+    v = await vars([...NAMES, 'god', 'gFly', 'plVX', 'plVZ']);
+    check(v.god === 1 && v.gFly === 1 && v.plY > 20 && Math.hypot(v.plVX, v.plVZ) > 30, `the god flies: ${Math.round(v.plY)} m up, ${Math.round(Math.hypot(v.plVX, v.plVZ))} m/s; pictures of ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.rateNow.toFixed(0)} a second`);
+    await shot('god_fly');
+    await page.keyboard.up('w');
+    const booms = (await vars(['stBoom'])).stBoom;
+    await setVars({ pitch: -40, wpn: 0 }); await page.keyboard.down('e'); await page.waitForTimeout(700); await page.keyboard.up('e');
+    v = await vars(['stBoom', 'plHP', 'heat']);
+    check(v.stBoom > booms && v.plHP === 100 && v.heat === 0, `E: ${v.stBoom - booms} strikes, nobody comes`);
+    await page.keyboard.press('o'); await page.waitForTimeout(200);
+    await setVars({ plX: 404, plY: 0, plZ: 490.5, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, plHP: 100, yaw: 0, pitch: -8 });
+    await page.waitForTimeout(800);
+    v = await vars(NAMES);
+
     // ---- finer pictures: L twice (a picture in four frames), K back
     const w0 = v.$SCREEN_W;
     await page.keyboard.press('l');
@@ -411,7 +449,7 @@ try {
     await page.keyboard.press('l');
     await page.waitForTimeout(3500);
     v = await vars(NAMES);
-    check(v.qual === 2 && v.$SCREEN_W > w0 * 1.6 && v.rateNow < 12 && v.rateNow > 5, `L L: pictures of ${v.$SCREEN_W}x${v.$SCREEN_H} (were ${w0} wide), ${v.rateNow.toFixed(1)} a second, ${v.tps.toFixed(0)} frames/s, ${v.ms.toFixed(1)} ms a frame`);
+    check(v.qual === 2 && v.$SCREEN_W > w0 * 1.6 && v.rateNow < 22 && v.rateNow > 10, `L L: pictures of ${v.$SCREEN_W}x${v.$SCREEN_H} (were ${w0} wide), ${v.rateNow.toFixed(1)} a second, ${v.tps.toFixed(0)} frames/s, ${v.ms.toFixed(1)} ms a frame`);
     await shot('fine');
     // (the world keeps its pace: he walks as far in two seconds as he would)
     const px0 = v.plX, pz0 = v.plZ;
@@ -430,7 +468,7 @@ try {
     for (let i = 0; i < 3; i++) { await page.keyboard.press('k'); await page.waitForTimeout(250); }
     await page.waitForTimeout(1500);
     v = await vars(NAMES);
-    check(v.qual === 0 && v.$SCREEN_W < 520 && v.rateNow > 20, `K K K: back to ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.rateNow.toFixed(0)} pictures a second`);
+    check(v.qual === 0 && v.$SCREEN_W < 720 && v.rateNow > 45, `K K K: back to ${v.$SCREEN_W}x${v.$SCREEN_H}, ${v.rateNow.toFixed(0)} pictures a second`);
     check(v.errors.length === 0 && problems.length === 0, `no errors${v.errors.length ? ': ' + v.errors.join('; ') : ''}${problems.length ? ' | ' + problems.slice(0, 3).join(' | ') : ''}`);
 } finally {
     await browser.close();

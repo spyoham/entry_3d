@@ -39,7 +39,7 @@ function say2(atext, amore, asecs) {
 }
 
 function crime(apts) {
-  offence += apts * 1;
+  if (god == 0) offence += apts * 1;
 }
 
 function markers() {
@@ -420,6 +420,7 @@ function garageStep(adt) {
 // caught, or knocked out: what it costs and where the player wakes up
 function fateStep(adt) {
   let dt = adt * 1, fine = 0;
+  if (god == 1) { evHurt = 0; evFall = 0; plHP = 100; bustT = 0; }
   if (evHurt > 0) { plHP -= evHurt * 2.6; say('차에 치였습니다!', 1.5); }
   else if (evFall > 12) { plHP -= (evFall - 12) * 5.5; plHurt = 0; shake = 0.4; say('높은 데서 떨어져 다쳤습니다', 1.5); }
   else if (plHurt > 6 && plHP < 100) { plHP += 2 * dt; if (plHP > 100) plHP = 100; }

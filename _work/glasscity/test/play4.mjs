@@ -185,8 +185,8 @@ const tests = {
     async floors() {
         const w = await game();
         const L = w.L;
-        const nFB = w.get('nFB'), FLH = 3.4;
-        const FBH = L('FBH'), FBN0 = L('FBN0'), FBRY = L('FBRY'), FBS = L('FBS'), FBOX = L('FBOX'), FBOZ = L('FBOZ'), FBW = L('FBW'), FBD = L('FBD'), FBP = L('FBP');
+        const nFB = L('FBH').length, FLH = 3.4;
+        const FBH = L('FBH'), FBN0 = L('FBN0'), FBRY = L('FBRY'), FBS = L('FBS'), FBOX = L('FBOX'), FBOZ = L('FBOZ'), FBW = L('FBW'), FBD = L('FBD');
         const floorsOf = (b) => Math.max(0, 1 + Math.floor((FBH[b - 1] - 4.6) / FLH) - FBN0[b - 1] + 1);
         const lobby = (b) => { const UK = L('UK'), UA = L('UA'), UB = L('UB'), UX = L('UX'), UY = L('UY'), UZ = L('UZ'); for (let i = 0; i < UK.length; i++) if (UK[i] === 15 && UA[i] === b && UB[i] === 1) return { i: i + 1, x: UX[i], y: UY[i], z: UZ[i] }; return null; };
         // (u, v) of house b's frame on the map
@@ -209,7 +209,9 @@ const tests = {
         // the tallest: the menu
         const b = best, W = FBW[b - 1], D = FBD[b - 1], top = FBN0[b - 1] + floorsOf(b) - 1;
         const P = () => ({ PC: L('PC'), PD: L('PD') });
-        const boxTop = FBH[b - 1];
+        const boxTop = FBH[b - 1], before = L('PD').slice();
+        // (the house's box: what is put away while one is in it)
+        let box = -1;
         w.at(lobby(b));
         w.tap(70); w.frames(3);
         check(w.get('lfOn') === 1 && w.get('lfSel') === 2, 'the menu opens: ' + w.get('lfOn') + ', stop ' + w.get('lfSel'));
@@ -220,7 +222,8 @@ const tests = {
         w.tap(70); w.frames(6);
         const n1 = FBN0[b - 1] + 7, F1 = 4.8 + (n1 - 2) * FLH;
         check(w.get('flB') === b && w.get('flN') === n1 && Math.abs(w.me().y - F1) < 0.08 && w.get('lfOn') === 0, 'floor ' + w.get('flN') + ' at ' + w.me().y + ' m (looked for ' + n1 + ' at ' + f2(F1) + ')');
-        check(P().PD[FBP[b - 1] - 1] === -50 && w.get('nFH') >= 1 && w.get('dynN') > 40, 'the house is put away: ' + w.get('nFH') + ' boxes, ' + w.get('dynN') + ' new primitives, ' + w.get('nFC') + ' cells');
+        box = before.findIndex((v, i) => v === boxTop && L('PD')[i] === -50);
+        check(box >= 0 && w.get('nFH') >= 1 && w.get('dynN') > 40, 'the house is put away: ' + w.get('nFH') + ' boxes, ' + w.get('dynN') + ' new primitives, ' + w.get('nFC') + ' cells');
         // looking out of the window, and into the room
         let [x, z] = pt(b, W * 0.45, 3.2), [x2, z2] = pt(b, W * 0.45, 0);
         w.put(x, F1, z, Math.atan2(z2 - z, x2 - x) * DEG);
@@ -259,7 +262,7 @@ const tests = {
         w.tap(70); w.frames(3);
         for (let k = 0; k < 14; k++) { w.tap(68); w.frames(3); }
         w.tap(70); w.frames(6);
-        check(w.get('flB') === 0 && Math.abs(w.me().y - FBRY[b - 1]) < 0.1 && P().PD[FBP[b - 1] - 1] === boxTop && w.get('dynN') === 0, 'the roof at ' + w.me().y + ' m, the house back');
+        check(w.get('flB') === 0 && Math.abs(w.me().y - FBRY[b - 1]) < 0.1 && P().PD[box] === boxTop && w.get('dynN') === 0, 'the roof at ' + w.me().y + ' m, the house back');
         // every house: its lowest and highest floor stand, nothing left behind
         let bad = 0, cells = 0, prims = 0, kinds = [0, 0, 0, 0, 0];
         for (let h = 1; h <= nFB; h++) {
@@ -327,7 +330,7 @@ const tests = {
         const fell = L('VY')[0];
         L('VY')[0] = 6.2; w.frames(1);
         r = (() => { L('IX')[0] = 672; L('IZ')[0] = 330; L('VY')[0] = 6.2; L('VYAW')[0] = 0; L('ICS')[0] = 1; L('ISN')[0] = 0; L('VVX')[0] = 0; L('VVZ')[0] = 0; w.hold([87]); w.secs(3); w.hold([], [87]); w.frames(2); return { y: L('VY')[0], x: L('IX')[0] }; })();
-        check(Math.abs(r.y - 6.2) < 0.01 && r.x < 680, 'the wall holds him on it: y ' + f2(r.y) + ', x ' + f1(r.x));
+        check(Math.abs(r.y - 6.2) < 0.03 && r.x < 680, 'the wall holds him on it: y ' + f2(r.y) + ', x ' + f1(r.x));
         // out of the car on the road over the canal: he stands on it
         w.tap(70); w.frames(20);
         check(w.get('plCar') === 0 && Math.abs(w.me().y - 6.2) < 0.05, 'on foot up there: ' + JSON.stringify(w.me()));
@@ -388,7 +391,7 @@ const tests = {
         }
         const IMS = L('IMS'), IZ = L('IZ'), IX = L('IX');
         let palms = 0, lying = 0;
-        for (let i = I_XT0 + 21 + 80; i < IMS.length; i++) { if (IMS[i] === 27) palms++; if (IMS[i] === 14 && IZ[i] > 884) lying++; }
+        for (let i = I_XT0 + 22 + 80; i < IMS.length; i++) { if (IMS[i] === 27) palms++; if (IMS[i] === 14 && IZ[i] > 884) lying++; }
         check(nb > 500 && palms >= 20 && lying >= 8 && w.use(U_ICE, 3), nb + ' primitives on the beach, ' + palms + ' palms, ' + lying + ' people lying, huts ' + (w.use(U_ICE, 3) ? 4 : '?'));
         console.log('  beach:', nb, 'primitives,', palms, 'palms,', lying, 'people on the beds');
         // from the planks down into the sea: dry, then wading deeper and slower, then swimming

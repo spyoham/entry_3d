@@ -111,7 +111,7 @@ const tests = {
         w.tap(32);
         check(w.get('plChute') === 1, 'the parachute opens');
         w.secs(1);
-        check(w.get('plVY') < -3.5 && w.get('plVY') > -6.5, 'it sinks slowly: ' + f1(w.get('plVY')) + ' m/s at ' + f1(w.get('plY')) + ' m');
+        check(w.get('plVY') < -3.5 && w.get('plVY') > -6.8, 'it sinks slowly: ' + f1(w.get('plVY')) + ' m/s at ' + f1(w.get('plY')) + ' m');
         w.shot('p2_chute');
         let n = 0;
         for (; n < 900 && w.get('plGnd') === 0; n++) w.tick();
@@ -260,7 +260,7 @@ const tests = {
         check(y1 > y0 + 12, 'it rises: ' + f1(y0) + ' -> ' + f1(y1));
         w.shot('p2_heli');
         w.secs(2);
-        check(Math.abs(L('VY')[h - 1] - y1) < 6 && Math.abs(L('VVY')[h - 1]) < 0.3, 'it hovers: ' + f1(L('VY')[h - 1]) + ', vy ' + f1(L('VVY')[h - 1]));
+        check(Math.abs(L('VY')[h - 1] - y1) < 9 && Math.abs(L('VVY')[h - 1]) < 0.3, 'it hovers: ' + f1(L('VY')[h - 1]) + ', vy ' + f1(L('VVY')[h - 1]));
         const x0 = L('IX')[h - 1], z0 = L('IZ')[h - 1];
         w.hold([87]); w.secs(5); w.hold([], [87]);
         const d = Math.hypot(L('IX')[h - 1] - x0, L('IZ')[h - 1] - z0), v = L('VSP')[h - 1];

@@ -576,15 +576,15 @@ function heliFly(ac, ah) {
     if (up <= 0 && IY[c] < flY + 0.12) spinTo(c, 0, 0 - ste * 0.4, 0, 3 * h);
     else {
       if (thr == 0) k = 0.7;
-      VVX[c] += (cs * thr * 11 - VVX[c] * k) * h; VVZ[c] += (sn * thr * 11 - VVZ[c] * k) * h;
-      // up and down: towards 6.5 m/s either way, or to a hover
+      VVX[c] += (cs * thr * 24 - VVX[c] * k) * h; VVZ[c] += (sn * thr * 24 - VVZ[c] * k) * h;
+      // up and down: towards 16 m/s either way, or to a hover
       // (near the ground it comes down slowly)
-      k = up * 6.5;
-      if (up < 0 && IY[c] - flY < 7) k = -1.2 - (IY[c] - flY) * 0.75;
+      k = up * 16;
+      if (up < 0 && IY[c] - flY < 20) k = -1.2 - (IY[c] - flY) * 0.74;
       VVY[c] += (GRAV + (k - VVY[c]) * 2.2) * h;
-      if (IY[c] > 420 && VVY[c] > 0) VVY[c] = 0;
+      if (IY[c] > 800 && VVY[c] > 0) VVY[c] = 0;
       // nose down to go forward, over to the side in a bend
-      spinTo(c, (ste * (0.06 + Math.abs(vF) * 0.011) + IRY[c]) * 5, 0 - ste * 1.48, (0 - thr * 0.2 - vF * 0.004 - IFY[c]) * 5, 6 * h);
+      spinTo(c, (ste * (0.06 + Math.abs(vF) * 0.006) + IRY[c]) * 5, 0 - ste * 1.48, (0 - thr * 0.2 - vF * 0.0022 - IFY[c]) * 5, 6 * h);
     }
   }
 }
@@ -592,7 +592,7 @@ function heliFly(ac, ah) {
 function planeFly(ac, ah) {
   let c = ac * 1, h = ah * 1, thr = VTH[c], ste = VSR[c], up = VHB[c], al = 0, l = 0, k = 0, q = vF / 26, bank = 0 - IRY[c], a = 0, air = 0;
   if (VWN[c] == 0) air = 1;
-  if (VHP[c] > 0 && c == plCar && thr >= 0) { a = thr; if (thr == 0 && air == 1) a = 0.42; a = a * 8 * (1 - vF / 78); }
+  if (VHP[c] > 0 && c == plCar && thr >= 0) { a = thr; if (thr == 0 && air == 1) a = 0.42; a = a * 22 * (1 - vF / 170); }
   if (thr < 0 && air == 1) a -= vF * 0.12;
   if (vF > 1) al = (0 - vU) / vF;
   // the wings' lift grows with the angle they meet the air at - until it is too steep, and they stall

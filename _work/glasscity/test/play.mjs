@@ -265,7 +265,7 @@ const tests = {
         const w = await game();
         // the map, the help, the views, the hours of a day, rain
         w.tap(77); w.frames(2);
-        check(w.get('gMode') === 2 && w.get('$SCREEN_W') === 480, 'the map shows');
+        check(w.get('gMode') === 2 && w.get('$SCREEN_W') === 960, 'the map shows');
         writePng(path.join(HERE, 'shots', 'map.png'), w.screen());
         w.tap(77); w.frames(3);
         check(w.get('gMode') === 1, 'back from the map');
@@ -284,7 +284,13 @@ const tests = {
             for (let i = 0; i < n; i++) if (!(S[i] >= 0 && S[i] <= 0xffffff && Number.isInteger(S[i]))) bad++;
             check(bad === 0, 'hour ' + h + ': ' + bad + ' pixels that are no colours');
         }
-        // the weather: clouds and rain at a key, a wet road, and fine again
+        console.log('  modes: ok');
+    },
+
+    async weather() {
+        const w = await game();
+        w.board(1);
+        // clouds and rain at a key, a wet road, and fine again
         w.set('cloud', 0); w.set('rain', 0); w.set('wet', 0.2); w.set('wxFix', 0); w.set('wxS', 0); w.set('wxT', 500);
         w.tap(71); w.secs(45);
         check(w.get('rain') > 0.9 && w.get('cloud') > 0.9 && w.get('wet') > 0.5, 'it rains: ' + [w.get('rain'), w.get('cloud'), w.get('wet').toFixed(2)]);
@@ -303,7 +309,7 @@ const tests = {
         check(w.get('stPhase') === 4 && w.get('$SCREEN_W') === 960, 'the photo is made: phase ' + w.get('stPhase') + ', ' + w.get('$SCREEN_W'));
         w.tap(80); w.secs(0.3);
         check(w.get('gMode') === 1 && w.get('$SCREEN_W') === 96, 'back in the game: ' + w.get('$SCREEN_W'));
-        console.log('  modes: ok');
+        console.log('  weather, photo: ok');
     },
 };
 

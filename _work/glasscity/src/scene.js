@@ -16,7 +16,7 @@
 // The first instances are the game's own and are moved about by it (game.js): NCAR cars, NPED people,
 // the player and NBK beacons. An instance whose mesh is 0 is not there.
 // ============================================================
-const NCAR = 133, NPED = 24, NBK = 12, NXT = 21, NPR = 40;
+const NCAR = 133, NPED = 24, NBK = 12, NXT = 22, NPR = 40;
 const I_PLAYER = NCAR + NPED + 1, I_BK0 = NCAR + NPED + 1, I_XT0 = NCAR + NPED + 1 + NBK;
 // (v0.4) then NPR loose things that something has run into (phys.js), and the limbs of 4 people who fall (things.js)
 const I_PR0 = I_XT0 + NXT, I_LB0 = I_PR0 + NPR, NOWN = I_LB0 + 40;

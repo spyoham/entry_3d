@@ -148,7 +148,7 @@ const tests = {
             const c = w.drive(2, RX, RZ, 90), n0 = w.get('stProp');
             w.place(c, x - 7, z, 0, y + 0.1); w.set('tgX', x); w.set('tgZ', z); w.frames(2); w.speed(c, 16);
             let low = 1e9, moved = 0, s = 0; w.secs(3, () => { s = w.L('LOB')[i]; if (s > 0) { const b = 190 + s; const p = [w.L('IX')[b], w.L('IY')[b], w.L('IZ')[b]]; low = Math.min(low, p[1]); moved = Math.max(moved, Math.hypot(p[0] - x, p[2] - z)); } });
-            const n = w.get('stProp') - n0, on = w.L('BON').slice(191, 231).filter((b) => b === 1).length;
+            const n = w.get('stProp') - n0, on = w.L('BON').slice(192, 232).filter((b) => b === 1).length;
             console.log(`  kind ${k} (${list.length}): ${n} came loose, this one ${s > 0 ? 'moved ' + f(moved) + ' m, lowest ' + f(low - y, 2) : 'did not'}; awake after 3 s: ${on}; the car now ${f(w.car(c).v)} m/s, hp ${f(w.car(c).hp, 0)}`);
         }
     },

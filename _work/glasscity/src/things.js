@@ -234,7 +234,7 @@ function pedDown(ak, avx, avy, avz) {
 }
 // the player is thrown to the ground for t seconds
 function plFall(avx, avy, avz, at) {
-  if (plRag == 0 && gMode == 1) {
+  if (plRag == 0 && gMode == 1 && god == 0) {
     ragNew(NPED, plX, plY, plZ, plYaw, avx, avy, avz, IST[I_PLAYER]);
     plRag = QRG[NPED]; plRgT = at * 1; IMS[I_PLAYER] = 0; hdDrop(0);
   }
@@ -252,20 +252,22 @@ function plLies(adt) {
 }
 
 // ---- a blast at (x, y, z): all that is loose flies, cars are hurt, people fall ----
+// (blR: how many times as wide as a barrel's: god.js)
+let blR = 1;
 function blast(ax, ay, az, ano) {
-  let x = ax * 1, y = ay * 1, z = az * 1, no = ano * 1, k = 1, i = 0, dx = 0, dy = 0, dz = 0, d = 0, q = 0;
+  let x = ax * 1, y = ay * 1, z = az * 1, no = ano * 1, k = 1, i = 0, dx = 0, dy = 0, dz = 0, d = 0, q = 0, R = 6 * blR;
   stBoom++; evBoom = 1; boomT = 0.4; boomX = x; boomY = y; boomZ = z;
   while (k <= nLo) {
-    if (LOB[k] == 0 && Math.abs(LOX[k] - x) < 6 && Math.abs(LOZ[k] - z) < 6 && Math.abs(LOY[k] - y) < 6) free(k);
+    if (LOB[k] == 0 && Math.abs(LOX[k] - x) < R && Math.abs(LOZ[k] - z) < R && Math.abs(LOY[k] - y) < R) free(k);
     k++;
   }
-  i = 1;
+  i = 1; R = 11 * blR;
   while (i <= I_PR0 + NPR) {
     if (i != no && (BON[i] == 1 || BON[i] == 2)) {
       dx = IX[i] - x; dy = IY[i] + 1 - y; dz = IZ[i] - z; d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.3;
-      if (d < 11) {
+      if (d < R) {
         wake(i);
-        q = (1 - d / 11) * 13;
+        q = (1 - d / R) * 13;
         if (i <= NCAR) { q = q * 0.65 / (0.4 + 0.6 * PKM[BKI[i]]); if (d < 9) carHurt(i, 13 * (1 - d / 9.5) + 1.5); VAW[i] = 1; }
         VVX[i] += dx / d * q; VVY[i] += (dy / d * 0.5 + 0.5) * q; VVZ[i] += dz / d * q;
         WX[i] += (rnd() - 0.5) * q * 0.7; WY[i] += (rnd() - 0.5) * q * 0.5; WZ[i] += (rnd() - 0.5) * q * 0.7;
@@ -277,7 +279,7 @@ function blast(ax, ay, az, ano) {
   k = 1;
   while (k < NPED) {
     i = NCAR + k; dx = IX[i] - x; dz = IZ[i] - z; d = Math.sqrt(dx * dx + dz * dz) + 0.3;
-    if (d < 9 && Math.abs(IY[i] - y) < 5) { q = 11 * (1 - d / 11); pedDown(k, dx / d * q, q * 0.7, dz / d * q); }
+    if (d < R * 0.82 && Math.abs(IY[i] - y) < 5) { q = 11 * (1 - d / R); pedDown(k, dx / d * q, q * 0.7, dz / d * q); }
     k++;
   }
   dx = tgX - x; dz = tgZ - z; d = Math.sqrt(dx * dx + dz * dz) + 0.1;
@@ -436,7 +438,7 @@ function callNext() {
 function callVeh() {
   let ty = CLT[clI], c = C_CL0 + 1 + mod(clN, 2), a = yaw, n = 0, x = 0, z = 0, y = 0, ok = 0, r = 6, y1 = 0;
   if (plCar > 0) say('탈것에서 내린 뒤에 부르세요', 1.6);
-  else if (money < CLP[clI]) say('돈이 모자랍니다', 1.6);
+  else if (money < CLP[clI] && god == 0) say('돈이 모자랍니다', 1.6);
   else {
     if (ty == T_HELI || ty == T_PLANE || ty == T_BUS) r = 9;
     // a level place near by with nothing on it (a boat: water)
@@ -457,7 +459,7 @@ function callVeh() {
     }
     if (ok == 0) { if (ty == T_BOAT) say('물가에서 부르세요', 1.8); else say('여기에는 세울 자리가 없습니다', 1.8); }
     else {
-      clN++; money -= CLP[clI];
+      clN++; if (god == 0) money -= CLP[clI];
       carPlace(c, x, z, yaw + 90, ty, CK_FREE, ST_PAINT + mod(clN * 3, N_PAINT));
       VY[c] = y + 0.3; IY[c] = VY[c]; VAW[c] = 1;
       nearCars(tgX, tgZ);

@@ -29,14 +29,14 @@ function M_HSUN(A) {
     }
   }
 }
-function M_HMIR(A) {
-  if (A > 0) {
+function M_HMIR(A, W) {
+  if (A > 0 && W > 0) {
     if (MVI[A] == hitId && MRW[A] == 1) {
       // (u1, u2: the darkest and the brightest of these pictures)
       k2 = MRR[A] + MRG[A] + MRB[A];
       if (k == 0) { u1 = k2; u2 = k2; }
       else { if (k2 < u1) u1 = k2; if (k2 > u2) u2 = k2; }
-      l2r += MRR[A]; l2g += MRG[A]; l2b += MRB[A]; k++;
+      l2r += MRR[A] * W; l2g += MRG[A] * W; l2b += MRB[A] * W; k += W;
     }
   }
 }
@@ -68,7 +68,9 @@ let sgT = 0, barOn = 0, lightsI = 0, hlOn = 0, hlX = 0, hlY = 0, hlZ = 0, hlDX =
 // from them whether the sun reaches the place, and what its mirror shows, instead of asking with
 // rays of its own. MSV: 0 in the sun's shadow, 1 in the sun, 2 not known; MRW: 1 when the pixel
 // has a mirror's picture, MRR MRG MRB: the light that came back along the mirrored ray.
-let hA = 0, hB = 0, hC = 0, hD = 0, hTol = 0.1;
+let hA = 0, hB = 0, hC = 0, hD = 0, hP = 0, hQ = 0, hR = 0, hS = 0, hTol = 0.1;
+// of the place the last picture's ray met first: how far it is, and for how many pictures it may be kept as it was seen
+let hitT = 0, lifeT = 0;
 let MSV = [], MRW = [], MRR = [], MRG = [], MRB = [];
 // thinSh 0: posts and trunks throw no shadow (shadows thinner than the pixels are apart only flicker)
 let thinSh = 1;
@@ -226,6 +228,7 @@ function M_HEAD() {
       if (ndl > 0) {
         k2 = 1500 * k2 * k2 * ndl / (d2 + 6);
         if (k2 > 3) k2 = 3;
+        if (depth == 0 && lifeT > 6 && k2 > 0.05) lifeT = 6;
         lr += k2; lg += k2 * 0.95; lb += k2 * 0.8;
       }
     }
@@ -530,6 +533,12 @@ function M_LAND() {
   }
 }
 
+// A painted line: D from its middle, H half as wide as it is, FA what a pixel covers across it: how much of
+// that is line (a line finer than a pixel gets fainter, it does not break up into dots)
+function M_PLINE(D, H, FA, MK) {
+  k2 = (H - Math.abs(D)) / FA + 0.5;
+  if (k2 > 0) { if (k2 > 1) k2 = 1; if (k2 * FA > 2 * H) k2 = 2 * H / FA; lc = k2; mk = MK; }
+}
 // A street: asphalt in older and newer stretches with the grain of its stones, worn dark where the
 // tyres run; what is painted on it (worn too); manhole lids; and rain water, in the hollows first.
 function M_ROAD() {
@@ -544,22 +553,23 @@ function M_ROAD() {
   gl = 0.22;
   // across the street from its middle line, along it, how far from the street that crosses it
   // (far: from the kerb of that street; hw: half the width of this one)
-  acr = -1; zs = 0; mk = 0; hw = 8;
-  if (az >= hz) { acr = ax; alg = lz; far = az - hz; zs = 1; hw = hx; }
+  acr = -1; zs = 0; mk = 0; hw = 8; lc = 1;
+  k3 = fp / (0.05 + Math.abs(dy)); fa = fp + Math.abs(dz) * k3; fb = fp + Math.abs(dx) * k3; k3 = 1;
+  if (az >= hz) { acr = ax; alg = lz; far = az - hz; zs = 1; hw = hx; k2 = fa; fa = fb; fb = k2; }
   else if (ax >= hx) { acr = az; alg = lx; far = ax - hx; hw = hz; }
   if (acr >= 0) {
     if (far < 4.4) { if (far > 1.2 && acr < hw - 0.55) mk = 3; }
-    else if (far < 5.15 && far > 4.7) {
+    else if (Math.abs(far - 4.925) < 0.225 + fb * 0.5) {
       // the line to stop at, on the side of those who come towards the crossing
       same = 0;
       if ((lx > 48 && lz > 48) || (lx < 48 && lz < 48)) same = 1;
-      if (same == zs && acr > 0.6 && acr < hw - 0.5) mk = 1;
+      if (same == zs && acr > 0.6 && acr < hw - 0.5) M_PLINE(far - 4.925, 0.225, fb, 1);
     }
     else if (hw == 8) {
       // a street: two yellow lines in the middle, a line of dashes beside the parked cars, a line along the kerb
-      if (acr < 0.42) { if (acr > 0.14) mk = 2; }
-      else if (Math.abs(acr - 4) < 0.075) { if (mod(alg, 8) < 3) mk = 1; }
-      else if (Math.abs(acr - 7.6) < 0.075) mk = 1;
+      if (acr < 0.42 + fa * 0.5) M_PLINE(acr - 0.28, 0.14, fa, 2);
+      else if (Math.abs(acr - 4) < 0.075 + fa * 0.5) { if (mod(alg, 8) < 3) M_PLINE(acr - 4, 0.075, fa, 1); }
+      else if (Math.abs(acr - 7.6) < 0.075 + fa * 0.5) M_PLINE(acr - 7.6, 0.075, fa, 1);
       else if (acr < 4) {
         k2 = Math.abs(acr - 2.2);
         if (k2 < 0.22) k -= 0.1 * n2;
@@ -568,8 +578,8 @@ function M_ROAD() {
     } else if (hw > 8) {
       // a boulevard: a median hatched in yellow, two lanes with dashes between them, a line, the lane to park in
       if (acr < 0.55) { if (acr > 0.42 || mod(alg + acr * 1.6, 2.4) < 0.3) mk = 2; }
-      else if (Math.abs(acr - 3.85) < 0.075) { if (mod(alg, 8) < 3) mk = 1; }
-      else if (Math.abs(acr - 7.15) < 0.075) mk = 1;
+      else if (Math.abs(acr - 3.85) < 0.075 + fa * 0.5) { if (mod(alg, 8) < 3) M_PLINE(acr - 3.85, 0.075, fa, 1); }
+      else if (Math.abs(acr - 7.15) < 0.075 + fa * 0.5) M_PLINE(acr - 7.15, 0.075, fa, 1);
       else if (acr < 7.15) {
         k2 = Math.abs(acr - 2.2);
         if (acr > 3.85) k2 = Math.abs(acr - 5.5);
@@ -579,7 +589,7 @@ function M_ROAD() {
     } else {
       // a lane: dashes in the middle, and half way along the block a hump painted in yellow arrow heads
       if (Math.abs(alg - 48) < 1.7) { if (mod(acr + Math.abs(alg - 48), 1.3) < 0.62) mk = 2; }
-      else if (acr < 0.07) { if (mod(alg, 6) < 2.4) mk = 1; }
+      else if (acr < 0.07 + fa * 0.5) { if (mod(alg, 6) < 2.4) M_PLINE(acr, 0.07, fa, 1); }
       else if (acr < 4) {
         k2 = Math.abs(acr - 2.2);
         if (k2 < 0.22) k -= 0.1 * n2;
@@ -590,15 +600,11 @@ function M_ROAD() {
   ar = 0.118 * k; ag = 0.118 * k; ab = 0.126 * k; f0 = 0;
   if (mk > 0) {
     if (mk == 3) {
-      // a zebra crossing; far away, where its stripes are finer than a pixel, their mean
-      M_NEAR(w2, 0.5);
-      pk = 0;
-      if (mod(acr + 0.3, 1.1) < 0.57) pk = 1;
-      pk = 0.52 + (pk - 0.52) * w2;
-    } else {
-      pk = 1 - fq * 1.6;
+      // a zebra crossing
+      pk = (0.285 - Math.abs(mod(acr + 0.565, 1.1) - 0.55)) / fa + 0.5;
       if (pk < 0) pk = 0;
-    }
+      if (pk > 1) pk = 1;
+    } else pk = lc;
     // (paint wears thin, and chips)
     pk = pk * (0.7 + 0.3 * n2);
     if (w1 > 0) {
@@ -830,7 +836,7 @@ function M_PAINT() {
   else if (gk == 9) { M_SEA(); }
   if (gk == 2) { M_SLABS(gS, gR, gG, gB, gQ); }
   else if (gk == 1) {
-    M_WATER(wa);
+    M_WATER(wa); life = 4;
     if (sea == 1) { M_SHOAL(); }
     else if (sea == 2) { M_SURGE(); }
   }
@@ -995,7 +1001,7 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
   // gl: how strongly the sun glints on it; tu, tw: how far a pane of glass is out of line (along the wall, and up)
   // gk: what covers the ground (M_PAINT), gS .. gQ, wa, sea: its numbers; dk 1: on a bridge
   let gk = 0, gS = 1, gR = 0, gG = 0, gB = 0, gQ = 0, wa = 0, sea = 0, dk = 0, rk = 0, k3 = 1, bt = 0;
-  let gl = 0, tu = 0, tw = 0, fq = fp, thru = 0, hx = 8, hz = 8, hw = 8, gnx = 0, gny = 0, gnz = 0;
+  let gl = 0, tu = 0, tw = 0, fq = fp, thru = 0, life = 31, hx = 8, hz = 8, hw = 8, fa = 0, fb = 0, lc = 1, gnx = 0, gny = 0, gnz = 0;
   if (p > 0) {
     ty = PT[p]; st = PM[p]; kind = SK[st]; sd = PSD[p];
     ar = SAR[st]; ag = SAG[st]; ab = SAB[st];
@@ -1185,6 +1191,7 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
   } else if (p < 0) {
     // a triangle of a mesh: its normal, turned as the instance is
     i = 0 - p; f = hitK;
+    if (IMO[i] == 1 || IMS[i] == MESH_FLAME) life = 0;
     nx = ICS[i] * TNX[f] - ISN[i] * TNZ[f]; ny = TNY[f]; nz = ISN[i] * TNX[f] + ICS[i] * TNZ[f];
     if (ITL[i] == 1) {
       nx = IFX[i] * TNX[f] + IUX[i] * TNY[f] + IRX[i] * TNZ[f]; ny = IFY[i] * TNX[f] + IUY[i] * TNY[f] + IRY[i] * TNZ[f]; nz = IFZ[i] * TNX[f] + IUZ[i] * TNY[f] + IRZ[i] * TNZ[f];
@@ -1211,8 +1218,7 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
         }
         else if (cl == 8) { er = lightsI * 6; eg = lightsI * 5.6; eb = lightsI * 4.6; }
         else if (cl == 9) { k = 0.2 + lightsI * 1.6; er = k; eg = k * 0.05; eb = k * 0.04; }
-        else if (cl == 10) { if (barOn == 1) { if (mod(Math.floor(wt * 5), 2) == 0) { er = 9; eg = 0.3; eb = 0.2; } } }
-        else if (cl == 11) { if (barOn == 1) { if (mod(Math.floor(wt * 5), 2) == 1) { er = 0.2; eg = 0.6; eb = 10; } } }
+        else if (cl == 10 || cl == 11) { life = 0; if (barOn == 1) { k = mod(Math.floor(wt * 5), 2); if (cl == 10 && k == 0) { er = 9; eg = 0.3; eb = 0.2; } if (cl == 11 && k == 1) { er = 0.2; eg = 0.6; eb = 10; } } }
         else if (cl == 12) { k = 0.4 + lightsI * 2.2; er = k; eg = k * 0.8; eb = k * 0.15; }
       }
     }
@@ -1224,7 +1230,7 @@ function surf(aox, aoy, aoz, adx, ady, adz, at, afp) {
   if (nx * dx + ny * dy + nz * dz > 0 && ty != 8) { nx = 0 - nx; ny = 0 - ny; nz = 0 - nz; }
   SF[1] = px; SF[2] = py; SF[3] = pz; SF[4] = nx; SF[5] = ny; SF[6] = nz;
   SF[7] = ar; SF[8] = ag; SF[9] = ab; SF[10] = er; SF[11] = eg; SF[12] = eb;
-  SF[13] = f0; SF[14] = sr; SF[15] = sg; SF[16] = sb; SF[17] = gl; SF[18] = thru;
+  SF[13] = f0; SF[14] = sr; SF[15] = sg; SF[16] = sb; SF[17] = gl; SF[18] = thru; SF[19] = life;
 }
 
 // numbers from 0 to 1 for a sample: spread evenly over the samples of a pixel (rb: the pixel's
@@ -1247,7 +1253,7 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
   let kr = 0, kg = 0, kb = 0, u1 = 0, u2 = 0, a = 0, j = 0, lx = 0, ly = 0, lz = 0;
   let gl = 0, sv = 0, nthru = 0, svc = 2, rfw = 0, c1r = 0, c1g = 0, c1b = 0, w1r = 0, w1g = 0, w1b = 0;
   let hx = 0, hy = 0, hz = 0, ux = 0, uy = 0, uz = 0, bx = 0, by = 0, bz = 0, gx = 0, gy = 0, gz = 0, l2r = 0, l2g = 0, l2b = 0;
-  let rs = mod(Math.floor(rb * 2147480000) + sn * 7919, 2147483646) + 1;
+  let rs = mod(Math.floor(rb * 2147480000) + sn * 7919, 2147483646) + 1, glow = 0;
   while (run == 1) {
     tG = BIG;
     if (dy < -0.000001) tG = (0 - oy) / dy;
@@ -1261,6 +1267,7 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
       M_SKY(dx, dy, dz, kr, kg, kb, 1);
       cr += tr * kr; cg += tg * kg; cb += tb * kb;
       run = 0;
+      if (depth == 0) { hitT = 100000; lifeT = 31; }
     } else {
       gnd = 0;
       if (hitP == 0) gnd = 1;
@@ -1274,8 +1281,9 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
         // (a pane of glass, 6 cm thick: the ray goes on from behind it)
         k = 0.02;
         if (SF[18] == 2) { k = 0.064 / (Math.abs(dx * nx + dy * ny + dz * nz) + 0.02); if (k > 0.5) k = 0.5; }
-        ox = px + dx * k; oy = py + dy * k; oz = pz + dz * k; dist += t; nthru++;
+        ox = px + dx * k; oy = py + dy * k; oz = pz + dz * k; dist += t + k; nthru++; if (SF[18] == 1) glow = 1;
       } else {
+      if (depth == 0) { hitT = dist + t; lifeT = SF[19]; }
       dn = dx * nx + dy * ny + dz * nz;
       // how much is mirrored: more the flatter the ray comes in
       fr = 0;
@@ -1374,6 +1382,8 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
       if (mx < tMin) run = 0;
       else {
         // on along the mirrored ray
+        // (what a mirror shows does not stay with it when the eye moves: the farther, the sooner it is asked for anew)
+        if (depth == 0) { k = Math.floor(1 / (0.032 + mirL * evM * mx / (hitT * pixA))); if (k < lifeT) lifeT = k; }
         dx = dx - 2 * dn * nx; dy = dy - 2 * dn * ny; dz = dz - 2 * dn * nz;
         if (gnd == 1 && dy < 0.02) dy = 0.02;
         // (a pane out of line, a wet road: their normals are not quite of length 1, and a ray
@@ -1391,7 +1401,7 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
           k = 0;
           if (depth == 0) {
             l2r = 0; l2g = 0; l2b = 0;
-            M_HMIR(hA); M_HMIR(hB); M_HMIR(hC); M_HMIR(hD);
+            M_HMIR(hA, hP); M_HMIR(hB, hQ); M_HMIR(hC, hR); M_HMIR(hD, hS);
             // (where the neighbours' mirrors show different things, this one looks for itself)
             if (k > 0 && (u2 - u1) * mx * expo > hTol) k = 0;
           }
@@ -1417,6 +1427,7 @@ function radiance(aox, aoy, aoz, adx, ady, adz, amode, arb, asn) {
     if (w1g > 0.0001) l2g = (cg - c1g) / w1g;
     if (w1b > 0.0001) l2b = (cb - c1b) / w1b;
   }
+  if (glow == 1) lifeT = 0;
   OUT[ob + 1] = cr; OUT[ob + 2] = cg; OUT[ob + 3] = cb;
   OUT[ob + 4] = svc; OUT[ob + 5] = rfw; OUT[ob + 6] = l2r; OUT[ob + 7] = l2g; OUT[ob + 8] = l2b;
 }

@@ -7,27 +7,31 @@ const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf('--' + name); return i >= 0 ? argv[i + 1] : def; };
 const file = argv.find((a, i) => !a.startsWith('--') && (i === 0 || !argv[i - 1].startsWith('--'))) || path.join(HERE, '..', 'out', 'city.ent');
 const mode = opt('mode', 'js'), secs = Number(opt('secs', 6));
+// (--threads n: on n threads, as the site runs it; --rate: pictures a second that the work asks for)
+const nth = Number(opt('threads', 1)), more = {};
+if (nth > 1) more.threads = (await import('../../accel/test/harness.mjs')).pool(nth - 1);
 
-const w = await start(file, { mode });
+const w = await start(file, { mode, ...more });
+const RATE = Number(opt('rate', w.vm.fps || 30));
 w.begin();
 const L = (n) => w.list(n);
 const only = opt('only', '').split(',').filter(Boolean);
 function run(name, seconds) {
     if (only.length && !only.some((o) => name.includes(o))) return;
     const t0 = performance.now(), f0 = w.get('$SCREEN_FRAME');
-    let frames = 0, worst = 0, over = 0, lv = 0, step = 0, n = 0, next = t0, share = 0;
+    let frames = 0, worst = 0, over = 0, lv = 0, step = 0, n = 0, next = t0, share = 0, work = 0;
     while (performance.now() - t0 < seconds * 1000) {
         // (a frame every thirtieth of a second, as the accelerator's timer calls for them)
         while (performance.now() < next) { /* wait */ }
-        next += 1000 / 30;
+        next += 1000 / RATE;
         if (performance.now() > next + 100) next = performance.now();
-        const ms = w.tick();
-        frames++; worst = Math.max(worst, ms); if (ms > 33) over++;
-        if (frames > 30) { lv += w.get('lvNow'); step += w.get('stepMs'); share += w.get('rayShare'); n++; }
+        const ms = w.one();
+        frames++; worst = Math.max(worst, ms); if (ms > 1000 / RATE) over++;
+        if (frames > 30) { work += ms; lv += w.get('lvNow'); step += w.get('stepMs'); share += w.get('rayShare'); n++; }
     }
     const pics = w.get('$SCREEN_FRAME') - f0, el = (performance.now() - t0) / 1000;
     const m = lv / n;
-    console.log(name.padEnd(18), 'picture', (Math.round(m) * 16) + 'x' + (Math.round(m) * 9), '(' + Math.round(m * m * 144).toLocaleString() + ' px)', ' rays/px', (share / n).toFixed(2), ' pictures/s', (pics / el).toFixed(1), ' world step', (step / n).toFixed(2), 'ms', ' worst frame', worst.toFixed(0), 'ms', ' frames over 33 ms:', over + '/' + frames);
+    console.log(name.padEnd(18), 'picture', (Math.round(m) * 16) + 'x' + (Math.round(m) * 9), '(' + Math.round(m * m * 144).toLocaleString() + ' px)', ' rays/px', (share / n).toFixed(2), ' pictures/s', (pics / el).toFixed(1), ' a frame', (work / n).toFixed(1), 'ms', ' world step', (step / n).toFixed(2), 'ms', ' worst frame', worst.toFixed(0), 'ms', ' frames over ' + Math.round(1000 / RATE) + ' ms:', over + '/' + frames);
     writePng(path.join(HERE, 'shots', 'speed_' + name.replace(/\W+/g, '_') + '.png'), w.screen());
 }
 function board() {
@@ -103,7 +107,7 @@ run('the building site', secs);
     for (let k = 0; k < 5; k++) { w.tap(87); w.frames(2); }
     // (the ride ends at a step of the world, and at the finest pictures there are four of those a second)
     w.tap(70);
-    for (let k = 0; k < 300 && !(w.get('flB') > 0 && w.get('plY') > 8); k++) w.tick();
+    for (let k = 0; k < 300 && !(w.get('flB') > 0 && w.get('plY') > 8); k++) w.one();
     if (!(w.get('flB') > 0 && w.get('plY') > 8)) throw new Error('not on a floor: ' + w.get('flB') + ' ' + w.get('plY'));
     w.set('yaw', w.get('yaw') + 150);
     run('a floor upstairs', secs);
@@ -156,3 +160,4 @@ if (w.vm.lists && w.vm.model.lists.some((l) => l.name === 'LOK')) {
     run('the race', secs);
     w.hold([], [87]);
 }
+if (nth > 1) { if (w.vm.threads?.error) console.log('threads:', w.vm.threads.error); if (argv.includes('--loops')) for (const l of w.vm.threads.loops) if (l.code || l.said) console.log(JSON.stringify([l.hook.key, l.phase, l.gain, l.ratio, l.bad, l.said])); process.exit(0); }

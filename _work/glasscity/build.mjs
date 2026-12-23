@@ -5,6 +5,7 @@
 //        lower number is taken, whatever the order they are tried in (for that check: test/brute.mjs)
 // --lint:  lists, for every function, the globals it writes (a macro's working variable that
 //          happens to bear a global's name writes that global: this is where to look for it)
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
@@ -14,84 +15,123 @@ import { expandMacros, declareImplicit } from './inline.mjs';
 import { packEnt } from './pack.mjs';
 import { meshSource } from './mesh.mjs';
 import { bake, putBaked } from './bake.mjs';
+import { squeeze, expand, ALPHA, RADIX, TOP, LOWEST, AT, MODELS } from './squeeze.mjs';
 
 const require = createRequire(new URL('../../entry-vibe-coding/package.json', import.meta.url));
 const acorn = require('acorn');
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '0.4';
+export const VERSION = '0.5';
 export const NAME = '유리 도시';
-// Frames a second. A frame of this work is 25 ms of work (FRAME in render.js): at 60 a second the
-// accelerator's timer would call for frames faster than they are done, and the page would stop answering.
-const SPEED = 30;
+// Frames a second. A frame of this work is 12 ms of work (FRAME in render.js), so it is done before the
+// accelerator's timer calls for the next one, and the page still has time to answer.
+const SPEED = 60;
 // The most letters of project.json a build may have (the site's limit is about 16.1 MB; see build()).
 export const JSON_MAX = 15.5e6;
 export const OUT = path.join(HERE, '..', '..', `${NAME} v${VERSION}.ent`);
-export const FILES = ['scene.js', 'site.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'heli.js', 'guns.js', 'use.js', 'rooms.js', 'floors.js', 'roads.js', 'beach.js', 'fx.js', 'phys.js', 'things.js', 'jobs.js', 'wild.js', 'hud.js', 'render.js', 'main.js'];
+export const FILES = ['scene.js', 'site.js', 'trace.js', 'shade.js', 'world.js', 'cars.js', 'people.js', 'heli.js', 'guns.js', 'use.js', 'rooms.js', 'floors.js', 'roads.js', 'beach.js', 'fx.js', 'phys.js', 'things.js', 'jobs.js', 'wild.js', 'god.js', 'hud.js', 'map.js', 'render.js', 'main.js'];
 
 const read = (f) => fs.readFileSync(path.join(HERE, 'src', f), 'utf8');
 
-// The long lists of numbers (the meshes' triangles and boxes, the tone table: 87,000 items) as texts.
-// An item of a list is some 15 to 20 letters of the work's file ({"data":-1.978847},) whatever it holds, and
-// the site takes a work of a limited size (JSON_MAX). So a list of 64 numbers or more starts empty, and
-// its numbers stand in PKS: each as a whole number (of millionths, where it has decimals) less the
-// list's smallest, in w digits of 64 (PKA), in texts of up to 8000 letters, each led by a P so that it
-// stays a text. ~ and two digits: the number before it so many times more. Lists that are equally long are
-// filled in one loop. unpackLists() - the first thing the work does - fills them. -> the source for it
-const PKA = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/';
+// The long lists of numbers (the meshes' triangles and boxes, the tone table, the town: 1.1 million letters if
+// written out) as texts. An item of a list is some 15 to 20 letters of the work's file ({"data":-1.978847},)
+// whatever it holds, and the site takes a work of a limited size (JSON_MAX). So a list of 64 numbers or more
+// starts empty; its numbers - whole ones (of thousandths, where it has decimals) less the smallest, or each less
+// the one before it (STEPS) - are squeezed (squeeze.mjs) into the texts PKS, of 8000 letters each, led by a P so that
+// each stays a text. unpackLists() - the first thing the work does - fills the lists. -> the source for it
 const SCALES = [1, 10, 100, 500, 1000, 5000, 10000, 100000, 1000000];
+const STEPS = new Set(['PA', 'PB', 'PE', 'PF', 'HTV', 'RGI', 'TAX', 'TAY', 'TAZ', 'LOX', 'LOZ', 'LOP', 'NSK']);
+const LETTERS = 8000;
 export function packLists(L) {
-    const parts = [], texts = [], groups = new Map();
-    let first = '', items = 0, lists = 0;
+    const parts = [], groups = new Map(), all = [];
+    let first = '', items = 0;
     for (const [k, v0] of Object.entries(L)) {
         const plain = () => parts.push(`let ${k} = [${v0.join(',')}];`);
         if (process.env.NOPACK === '1' || v0.length < 64 || !v0.every((x) => typeof x === 'number' && Number.isFinite(x))) { plain(); continue; }
         const S = SCALES.find((m) => v0.every((x) => Math.round(x * m) / m === x));
         if (!S) { plain(); continue; }
-        const v = v0.map((x) => Math.round(x * S));
+        const st = STEPS.has(k) ? 1 : 0;
+        let v = v0.map((x) => Math.round(x * S));
+        if (st) v = v.map((x, i) => x - (i ? v[i - 1] : 0));
         let mn = v[0], mx = v[0];
         for (const x of v) { if (x < mn) mn = x; if (x > mx) mx = x; }
-        let w = 1; while (64 ** w <= mx - mn) w++;
-        if (w > 5) { plain(); continue; }
-        const dig = (d, n) => { let q = ''; for (let j = 0; j < n; j++) { q = PKA[d % 64] + q; d = Math.floor(d / 64); } return q; };
-        const a = texts.length + 1;
-        let t = 'P';
-        const put = (q) => { if (t.length + q.length > 8000) { texts.push(t); t = 'P'; } t += q; };
-        for (let s = 0; s < v.length;) {
-            let e = s + 1; while (e < v.length && v[e] === v[s] && e - s < 4095) e++;
-            put(dig(v[s] - mn, w));
-            if ((e - s - 1) * w > 3) { put('~' + dig(e - s - 1, 2)); s = e; } else s++;
-        }
-        texts.push(t);
-        // (what the work will do with it, done here: every number must come back as it was)
-        const back = [];
-        for (let c = a; c <= texts.length; c++) for (let j = 1; j < texts[c - 1].length;) {
-            const s = texts[c - 1];
-            if (s[j] === '~') { for (let r = PKA.indexOf(s[j + 1]) * 64 + PKA.indexOf(s[j + 2]); r > 0; r--) back.push(back[back.length - 1]); j += 3; continue; }
-            let x = 0; for (let q = 0; q < w; q++) x = x * 64 + PKA.indexOf(s[j + q]);
-            back.push((x + mn) / S); j += w;
-        }
-        if (back.length !== v0.length || !back.every((x, i) => x === v0[i])) throw new Error(`packing ${k}: it does not come back as it was`);
+        let w = 1; while (256 ** w <= mx - mn) w++;
+        if (w > 3) { plain(); continue; }
+        const bytes = new Uint8Array(v.length * w);
+        v.forEach((x, i) => { x -= mn; for (let j = w - 1; j >= 0; j--) { bytes[i * w + j] = x % 256; x = Math.floor(x / 256); } });
         if (!groups.has(v.length)) groups.set(v.length, []);
-        groups.get(v.length).push([k, `unpk(${a}, ${texts.length}, ${w}, ${mn}, ${S});`]);
+        groups.get(v.length).push({ k, v0, n: v.length, w, mn, S, st, bytes });
         parts.push(`let ${k} = [];`);
-        if (!first) first = k;
-        items += v0.length; lists++;
+        items += v0.length;
     }
-    const unpack = [...groups].map(([n, g]) => `    UPK = []; ${g.map((x) => x[1]).join(' ')} i = 1; while (i <= ${n}) { ${g.map((x, j) => `${x[0]}.push(UPK[${j ? 'i + ' + j * n : 'i'}]);`).join(' ')} i = i + 1; }`);
-    parts.push(`let PKS = [${texts.map((t) => JSON.stringify(t)).join(', ')}];`, `let PKA = '${PKA}';`, 'let UPK = [];');
-    // one decoder adds to UPK, each list only copies its part of it
+    for (const g of groups.values()) all.push(...g);
+    if (!all.length) return { src: parts.join('\n') + '\nfunction unpackLists() { }\n', packed: 0, items: 0, texts: 0, letters: 0 };
+    // (it takes some seconds: kept for the next build of the same town)
+    const dir = path.join(HERE, 'out', 'squeezed');
+    const sum = crypto.createHash('sha256').update(fs.readFileSync(path.join(HERE, 'squeeze.mjs')));
+    for (const p of all) sum.update(`${p.k} ${p.n} ${p.w};`).update(p.bytes);
+    const kept = path.join(dir, sum.digest('hex').slice(0, 24) + '.txt');
+    let text = '';
+    if (fs.existsSync(kept)) text = fs.readFileSync(kept, 'latin1');
+    else { text = squeeze(all).text; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(kept + process.pid, text, 'latin1'); fs.renameSync(kept + process.pid, kept); }
+    // (what the work will do with it, done here: every number must come back as it was)
+    expand(text, all).forEach((b, j) => {
+        const { k, v0, n, w, mn, S, st } = all[j]; let was = 0;
+        for (let i = 0; i < n; i++) { let v = 0; for (let q = 0; q < w; q++) v = v * 256 + b[i * w + q]; v += mn; if (st) { v += was; was = v; } if (v / S !== v0[i]) throw new Error(`packing ${k}: it does not come back as it was`); }
+    });
+    const texts = [];
+    for (let i = 0; i < text.length; i += LETTERS) texts.push('P' + text.slice(i, i + LETTERS));
+    first = all[0].k;
+    const unpack = [...groups].map(([n, g]) => `    UPK = []; unpk(${g.length}); i = 1; while (i <= ${n}) { ${g.map((p, j) => `${p.k}.push(UPK[${j ? 'i + ' + j * n : 'i'}]);`).join(' ')} i = i + 1; }`);
+    parts.push(`let PKS = [${texts.map((t) => JSON.stringify(t)).join(', ')}];`, `let PKA = '${ALPHA}';`, 'let UPK = [], UPB = [], PKO = [];',
+        `// of each list: how many numbers, bytes a number, the smallest, what they are divided by, 1: each less the one before\nlet PKJ = [${all.map((p) => [p.n, p.w, p.mn, p.S, p.st].join(',')).join(',')}];`);
     // (the parameters as numbers, x = ax * 1: or the accelerator would not know the lists for lists of numbers)
-    parts.push(`function unpk(aa, ab, aw, amn, asc) {
-  let c = aa * 1, b = ab * 1, w = aw * 1, mn = amn * 1, sc = asc * 1, s = ' ', n = 0, j = 0, v = 0, q = 0, x = 0;
-  while (c <= b) { s = PKS[c]; n = strlen(s); j = 2; while (j <= n) {
-    if (charAt(s, j) == '~') { q = indexOf(PKA, charAt(s, j + 1)) * 64 + indexOf(PKA, charAt(s, j + 2)) - 65; j = j + 3; while (q > 0) { UPK.push(x); q = q - 1; } }
-    else { v = 0; q = 0; while (q < w) { v = v * 64 + indexOf(PKA, charAt(s, j + q)) - 1; q = q + 1; } x = (v + mn) / sc; UPK.push(x); j = j + w; }
-  } c = c + 1; }
+    parts.push(`// one choice: 0 or 1, with the odds PKO[c]
+let pkC = 0, pkR = ${TOP}, pkT = 1, pkQ = 2, pkL = 0, pkD = 1, pkW = 0, pkB = 0;
+function pkNext() {
+  pkC = pkC * ${RADIX} + indexOf(PKA, charAt(PKS[pkT], pkQ)) - 1; pkQ++;
+  if (pkQ > ${LETTERS + 1}) { pkQ = 2; pkT++; }
+}
+function pkBit(ac) {
+  let c = ac * 1, p = PKO[c], b = Math.floor(pkR / 4096) * p, r = 0;
+  if (pkC < b) { pkR = b; PKO[c] = p + Math.floor((4096 - p) / 16); }
+  else { pkC = pkC - b; pkR = pkR - b; PKO[c] = p - Math.floor(p / 16); r = 1; }
+  while (pkR < ${LOWEST}) { pkR = pkR * ${RADIX}; pkNext(); }
+  return r;
+}
+function pkTree(aat, an) {
+  let at = aat - 1, n = an * 1, m = 1;
+  while (m < n) m = m * 2 + pkBit(at + m);
+  return m - n;
+}
+function pkNum(aat, an, ab) {
+  let n = pkTree(aat, an), b = ab + 32 * n, v = 1;
+  while (n > 0) { n = n - 1; v = v * 2 + pkBit(b + n); }
+  return v;
+}
+// the next lists, one after the other, to UPK
+let pkJ = 0;
+function unpk(aq) {
+  let q = aq * 1, n = 0, w = 0, mn = 0, sc = 1, st = 0, k = 0, v = 0, x = 0;
+  while (q > 0) {
+   n = PKJ[pkJ + 1]; w = PKJ[pkJ + 2]; mn = PKJ[pkJ + 3]; sc = PKJ[pkJ + 4]; st = PKJ[pkJ + 5]; pkJ += 5; q--; x = 0;
+   while (n > 0) {
+    v = 0; k = 0;
+    while (k < w) {
+      if (pkL == 0) {
+        if (pkBit(${AT.MT} + pkW) == 1) { pkW = 1; if (pkBit(${AT.RP}) == 0) pkD = pkNum(${AT.DN}, 32, ${AT.DB}); pkL = pkNum(${AT.LN}, 16, ${AT.LB}); }
+        else { pkW = 0; pkB = pkTree(${AT.LT} + 256 * (3 * Math.floor(pkB / 64) + k), 256); }
+      }
+      if (pkL > 0) { pkB = UPB[UPB.length + 1 - pkD]; pkL = pkL - 1; }
+      UPB.push(pkB); v = v * 256 + pkB; k++;
+    }
+    x = v + mn + x * st; UPK.push(x / sc); n = n - 1;
+   }
+  }
 }`);
     // (only once: a list that is not empty has been filled already)
-    parts.push(`function unpackLists() {\n  let i = 0;\n${first ? `  if (${first}.length == 0) {\n${unpack.join('\n')}\n  }\n` : ''}  UPK = [];\n}`);
-    return { src: parts.join('\n') + '\n', packed: lists, items, texts: texts.length };
+    parts.push(`function unpackLists() {\n  let i = 0;\n  if (${first}.length == 0) {\n    while (i < ${MODELS}) { PKO.push(2048); i++; }\n    i = 0; while (i < 6) { pkNext(); i++; }\n${unpack.join('\n')}\n  }\n  UPK = []; UPB = []; PKO = [];\n}`);
+    return { src: parts.join('\n') + '\n', packed: all.length, items, texts: texts.length, letters: text.length };
 }
 
 // From light to a shade of the screen. Item 1 + floor(s * 4095) is for the light v = s / (1 - s):
@@ -117,6 +157,109 @@ const textBox = (id, x, y, width, height, fontSize, more = {}) => ({
 // a line of text on a dark, half clear strip that is as long as the line
 const line = (id, x, y, fontSize, textAlign, more = {}) => textBox(id, x, y, 10, fontSize + 2, fontSize, { lineBreak: false, textAlign, bgColor: '#000000a8', ...more });
 const sprite = (id) => ({ id, name: id, pictures: [{ id: 'p_' + id, name: 'dot', buf: DOT, w: 1, h: 1 }], entity: { visible: false } });
+
+// Fewer blocks for the same work. A parameter cannot be written to, so the functions here copy theirs
+// (let x = ax * 1). Where the copy is only read, the parameter does as well (four blocks each); and what no one names
+// is left out.
+export function trim(src) {
+    const ast = acorn.parse(src, { ecmaVersion: 2022, sourceType: 'script' });
+    const walk = (node, fn, up) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) { for (const x of node) walk(x, fn, up); return; }
+        if (typeof node.type === 'string') { fn(node, up); up = node; }
+        for (const k in node) if (k !== 'loc' && node[k] && typeof node[k] === 'object') walk(node[k], fn, up);
+    };
+    const cuts = [], named = new Map();
+    walk(ast, (n) => { if (n.type === 'Identifier') named.set(n.name, (named.get(n.name) ?? 0) + 1); });
+    // (takes one name out of a `let a = 1, b = 2;`, or all of it)
+    const drop = (decl, gone) => {
+        const left = decl.declarations.filter((d) => !gone.has(d));
+        cuts.push([decl.start, decl.end, left.length ? { parts: left, kind: decl.kind } : '']);
+    };
+    let copies = 0, unused = 0, abs = 0, lines = 0;
+    for (const f of ast.body) {
+        if (f.type === 'VariableDeclaration') {
+            const gone = new Set(f.declarations.filter((d) => named.get(d.id.name) === 1 && !d.id.name.startsWith('$')));
+            unused += gone.size;
+            if (gone.size) drop(f, gone);
+            continue;
+        }
+        // (s = str(s, 'a'); s = str(s, 'b'); is one line)
+        walk(f, (n) => {
+            if (n.type !== 'BlockStatement') return;
+            const add = (x) => { const e = x?.type === 'ExpressionStatement' ? x.expression : null, r = e?.right, a = r?.arguments; return e?.type === 'AssignmentExpression' && e.operator === '=' && r.type === 'CallExpression' && r.callee.name === 'str' && a.length === 2 && a[0].type === 'Identifier' && a[0].name === e.left.name && a[1].type === 'Literal' && typeof a[1].value === 'string' ? e.left.name : ''; };
+            for (let i = 0; i < n.body.length; i++) {
+                const v = add(n.body[i]);
+                let j = i + 1;
+                while (v && add(n.body[j]) === v) j++;
+                if (j > i + 1) { cuts.push([n.body[i].start, n.body[j - 1].end, `${v} = str(${v}, ${JSON.stringify(n.body.slice(i, j).map((x) => x.expression.right.arguments[1].value).join(''))});`]); lines += j - i - 1; i = j - 1; }
+            }
+        });
+        // (a < b && a > 0 - b: Math.abs(a) < b)
+        walk(f, (n, up) => {
+            if (n.type !== 'LogicalExpression' || (up?.type === 'LogicalExpression' && up.operator === n.operator)) return;
+            const all = [], flat = (x) => { if (x.type === 'LogicalExpression' && x.operator === n.operator) { flat(x.left); flat(x.right); } else all.push(x); };
+            flat(n);
+            const t = (x) => src.slice(x.start, x.end), and = n.operator === '&&';
+            for (let i = 0; i + 1 < all.length; i++) {
+                const a = all[i], b = all[i + 1];
+                if (a.type !== 'BinaryExpression' || b.type !== 'BinaryExpression' || a.left.type !== 'Identifier' || t(a.left) !== t(b.left)) continue;
+                if (a.operator !== (and ? '<' : '>') || b.operator !== (and ? '>' : '<')) continue;
+                const r = t(a.right);
+                // (not where rays are followed: there every step counts)
+                if ((t(b.right) !== '-' + r && t(b.right) !== '0 - ' + r) || Number(r) < 0.001) continue;
+                abs++; cuts.push([a.left.start, a.left.end, `Math.abs(${t(a.left)})`], [a.end, b.end, '']);
+            }
+        });
+        if (f.type !== 'FunctionDeclaration') continue;
+        const ps = new Set(f.params.map((p) => p.name)), to = new Map(), written = new Map(), decls = new Map(), of = new Map();
+        walk(f.body, (n) => {
+            if (n.type === 'AssignmentExpression' && n.left.type === 'Identifier') written.set(n.left.name, 1);
+            if (n.type === 'UpdateExpression' && n.argument.type === 'Identifier') written.set(n.argument.name, 1);
+            if (n.type === 'VariableDeclaration') for (const d of n.declarations) { decls.set(d.id.name, (decls.get(d.id.name) ?? 0) + 1); of.set(d, n); }
+        });
+        walk(f.body, (n) => {
+            if (n.type !== 'VariableDeclarator' || !n.init || written.has(n.id.name) || decls.get(n.id.name) !== 1) return;
+            const i = n.init;
+            if (i.type === 'BinaryExpression' && i.operator === '*' && i.left.type === 'Identifier' && ps.has(i.left.name) && !written.has(i.left.name) && i.right.type === 'Literal' && i.right.value === 1) to.set(n.id.name, { p: i.left.name, d: n });
+        });
+        // (The accelerator works out what is a number from the first line to the last, again and again. A parameter
+        // whose callers it has not come to yet could be a text to it, and a sum with a text is a text for good: in a
+        // sum, and where it is given back, the * 1 stays. Where that is needed twice, so does the copy.)
+        const sum = (n, up) => (up?.type === 'BinaryExpression' && up.operator === '+' && (up.left === n ? up.right : up.left).type !== 'Literal')
+            || (up?.type === 'AssignmentExpression' && up.operator === '+=' && up.right === n) || up?.type === 'ReturnStatement';
+        const sums = new Map();
+        walk(f.body, (n, up) => { if (n.type === 'Identifier' && to.has(n.name) && sum(n, up)) sums.set(n.name, (sums.get(n.name) ?? 0) + 1); });
+        for (const [k, n] of sums) if (n > 1) to.delete(k);
+        walk(f.body, (n, up) => {
+            if (n.type === 'BinaryExpression' && n.operator === '*' && n.left.type === 'Identifier' && ps.has(n.left.name) && n.right.type === 'Literal' && n.right.value === 1 && !sum(n, up)) { cuts.push([n.left.end, n.end, '']); copies++; }
+        });
+        if (!to.size) continue;
+        copies += to.size;
+        const by = new Map();
+        for (const { d } of to.values()) { const o = of.get(d); if (!by.has(o)) by.set(o, new Set()); by.get(o).add(d); }
+        for (const [decl, gone] of by) drop(decl, gone);
+        walk(f.body, (n, up) => {
+            if (n.type !== 'Identifier' || !to.has(n.name) || (up?.type === 'VariableDeclarator' && up.id === n)) return;
+            cuts.push([n.start, n.end, sum(n, up) ? `(${to.get(n.name).p} * 1)` : to.get(n.name).p]);
+        });
+    }
+    // (a declaration that is partly kept has names in it that change too)
+    cuts.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const text = (from, to, list) => {
+        let out = '', at = from;
+        for (let i = 0; i < list.length; i++) {
+            const [s, e, v] = list[i];
+            if (s < at) continue;
+            out += src.slice(at, s);
+            if (typeof v === 'string') out += v;
+            else { const inner = list.filter((c) => c !== list[i] && c[0] >= s && c[1] <= e); out += v.kind + ' ' + v.parts.map((d) => text(d.start, d.end, inner.filter((c) => c[0] >= d.start && c[1] <= d.end))).join(', ') + ';'; }
+            at = e;
+        }
+        return out + src.slice(at, to);
+    };
+    return { src: text(0, src.length, cuts), copies, unused, abs, lines };
+}
 
 // what each function writes of the globals
 export function lint(src) {
@@ -175,8 +318,9 @@ export function sources({ brute = false, tie = false, debug = false } = {}) {
 }
 
 export function build(out = OUT, opts = {}) {
-    const { src, count, mesh, baked } = sources(opts);
-    const prog = compileProgram([src], { consts: {}, constPool: false, plainNumbers: true });
+    const { src: whole, count, mesh, baked } = sources(opts);
+    const { src } = trim(whole);
+    const prog = compileProgram([src], { consts: {}, constPool: false, plainNumbers: true, skipZeroInit: true, changeGlobals: true });
     // front to back
     const objects = [
         textBox('tip', 0, 8, 436, 118, 9, { bgColor: '#0c121ee6' }),

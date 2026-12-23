@@ -23,7 +23,7 @@ let userD = 1, photoD = 8, resI = 2, viewM = 0;
 // how fine the game's pictures are: 0 one a frame, 1 one in two frames, 2 in four, 3 in eight
 let qual = 0;
 let QFR = [1, 2, 4, 8];
-let QNM = ['빠름 · 1초에 30장', '선명 · 1초에 15장쯤', '고화질 · 1초에 8장쯤', '최고 · 1초에 4장쯤'];
+let QNM = ['빠름 · 1초에 60장', '선명 · 1초에 30장쯤', '고화질 · 1초에 15장쯤', '최고 · 1초에 8장쯤'];
 // the eye behind the player: how far it is now, how long the player has left it alone, the car it
 // follows and that car's heading at the last step, how much a knock still shakes it
 let camD = 5, camIdle = 9, camC = 0, camCY = 0, shake = 0;
@@ -241,9 +241,15 @@ function gameStep(adt, athr, aste, ahb, amx, amz, arun, ajump, afire, aaim) {
   nearCars(tgX, tgZ);
   gunStep(afire, aaim, dt);
   bulStep(dt);
+  if (god == 1) {
+    if (plCar == 0 && plRag == 0 && plGnd == 0 && ajump == 2 && gFly == 0) { gFly = 1; plSw = 0; plChute = 0; xtOff(1); }
+    if (gFly == 1 && plCar > 0) godLand();
+    godStep(afire, aaim, dt);
+  }
   if (plRag > 0) plLies(dt);
   else if (plCar > 0) driveStep(athr, aste, ahb, arun);
-  else footStep(amx, amz, arun, ajump, dt);
+  else if (gFly == 1) flyStep(amx, amz, arun, ajump, dt);
+  else footStep(amx, amz, arun, ajump, dt * (1 + 3 * gSlow));
   useStep(dt);
   floorStep();
   carsStep(dt, frameN);
@@ -277,7 +283,8 @@ function gameStep(adt, athr, aste, ahb, amx, amz, arun, ajump, afire, aaim) {
     hlX = IX[c] + ICS[c] * (TYL[VTY[c]] - 0.2); hlY = VY[c] + 0.7; hlZ = IZ[c] + ISN[c] * (TYL[VTY[c]] - 0.2);
     hlDX = ICS[c]; hlDZ = ISN[c];
   }
-  hudStep(dt);
+  tgtStep(dt);
+  hudStep(dt * (1 + 3 * gSlow));
 }
 
 // The eye for the next picture: behind the player (or the car), nearer when a wall is in between.
@@ -314,6 +321,7 @@ function camSet(adt) {
       if (scOn == 1) w = 0.72 / ZMK[scZ];
     }
   }
+  if (gFly == 1) { dist = 6.5; w = 0.74 + 0.001 * Math.min(Math.abs(plVX) + Math.abs(plVZ), 160); }
   if (viewM == 1) { dist = dist * 1.8 + 2; ty += 0.8; }
   k = 3 * dt;
   if (scOn == 1) k = 14 * dt;
@@ -363,11 +371,28 @@ function camSet(adt) {
   if (scOn == 1) scAim();
 }
 
+// How large the next picture is to be: lv * 16 by lv * 9. ema: what a pixel has cost of late (ms), mvT: what this picture
+// has taken (s), lvH: pictures since it was changed, counted down. In a picture of another size what was found for
+// the last one fits badly and more has to be done anew: so it changes only when it is worth it, and not soon again.
+let lv = 10, ema = 0.003, mvT = 0, lvH = 0;
+function sizeNext(ak) {
+  let ideal = 0;
+  if (mvT > 0) {
+    ema = ema * 0.7 + mvT * 1000 / (lv * lv * 144) * 0.3;
+    // (one that is done in a frame, or in as many as were asked for)
+    ideal = Math.sqrt(FRAME * 860 * ak / (ema * 144));
+    lvH--;
+    if (ideal < lv * 0.8 || (lvH < 14 && ideal < lv * 0.965) || ideal > lv * 1.25 || (lvH < 0 && ideal > lv * 1.03 + 0.6)) { lv = Math.floor(ideal - 0.2); lvH = 24; }
+  }
+  if (lv < 6) lv = 6;
+  if (lv > 120) lv = 120;
+}
+
 function titleText() {
-  let s = '유 리   도 시   v0.4\n';
+  let s = '유 리   도 시   v0.5\n';
   s = str(s, '광선으로 그린 도시와 산과 바다에서 걷고, 몰고, 날고, 부딪치고, 일을 맡는 게임\n\n');
   s = str(s, 'W A S D 걷기·운전   ·   F 타기·내리기·쓰기   ·   Space 뛰기·사이드 브레이크\n');
-  s = str(s, '마우스나 방향키 둘러보기   ·   B 탈것 부르기   ·   M 지도   ·   P 사진 모드   ·   H 도움말\n');
+  s = str(s, '마우스나 방향키 둘러보기   ·   B 탈것 부르기   ·   M 지도(목표 찍기)   ·   O 신 모드   ·   P 사진 모드   ·   H 도움말\n');
   s = str(s, 'K L 화질 (프레임을 낮추고 그림을 더 크고 세밀하게)\n\n');
   if (exact == 1) s = str(s, '※ 지금은 "엔트리 연산"이라 매우 느립니다. 가속기 막대에서 "JS 연산"을 골라 주세요.\n');
   s = str(s, 'Enter 키를 누르거나 화면을 누르면 시작합니다');
@@ -387,7 +412,7 @@ function photoHud() {
 
 on('start', 'main', function () {
   let last = 0, now = 0, dt = 0, gdt = 0, e = 0, kn = 0, i = 0, rs = 12345, c = 0, k = 0;
-  let lv = 10, ema = 0.003, ideal = 0, t0 = 0, mvT = 0, shownAt = 0, rateA = 30;
+  let t0 = 0, shownAt = 0, rateA = 30;
   let thr = 0, ste = 0, hb = 0, mx = 0, mz = 0, my = 0, run = 0, moved = 0, idle = 0, stillOk = 0, sp = 0, cin = 0, jmp = 0, fire = 0, aim = 0;
   let mDown = 0, mX = 0, mY = 0, sYaw = 0, sPitch = 0, sTan = 0.72, hudAt = 0;
   if ($ACCEL != 1) {
@@ -432,7 +457,7 @@ on('start', 'main', function () {
         if (scOn == 1) k = tanH / 0.72;
         yaw += $DELTA_X * 0.4 * k; pitch += $DELTA_Y * 0.3 * k; cin = 1;
       }
-      if (mouseDown()) {
+      if (mouseDown() && gMode != 2) {
         if (mDown == 1) {
           if (mouseX() != mX || mouseY() != mY) { yaw += (mouseX() - mX) * 0.3; pitch += (mouseY() - mY) * 0.3; cin = 1; }
         } else if (gMode == 0) { gMode = 1; e = 2; }
@@ -440,7 +465,7 @@ on('start', 'main', function () {
         if (gMode == 1 && $M_LOCK == 0) $M_LOCK = 1;
         mDown = 1; mX = mouseX(); mY = mouseY();
       } else mDown = 0;
-      if (gMode != 0) {
+      if (gMode == 1 || gMode == 3) {
         if (key(37)) { yaw -= 80 * dt; cin = 1; }
         if (key(39)) { yaw += 80 * dt; cin = 1; }
         if (key(38)) { pitch += 50 * dt; cin = 1; }
@@ -470,13 +495,8 @@ on('start', 'main', function () {
       M_EDGE(e, 77, 3);
       if (e == 1) {
         if (gMode == 1) {
-          gMode = 2; mvRound = 0;
-          mapDraw();
-          tB1 = '지도  ·  흰 점: 나  ·  노랑 퀵 배달 · 주황 택시 · 하늘 경주 · 빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소';
-          tB2 = 'M: 돌아가기  ·  작은 점은 들어갈 수 있는 곳: 연두 편의점 · 주황 식당 · 노랑 카페 · 분홍 옷 · 흰 약국 · 보라 총포사 · 하늘 오락실 · 파랑 승강기 · 회색 탈것'; tBn++;
-          tA1 = str(' 번 돈 ₩ ', fmtN(stEarn), '  ·  끝낸 일 ', stJobs, '  ·  유리 조각 ', gemN, '/', nGem, ' ');
-          tA2 = str(' 쏜 총알 ', stShots, '  ·  턴 계산대 ', stRob, '  ·  터진 차 ', stBoom, '  ·  붙잡힘 ', stBust, '  ·  가장 높았던 수배 ', heatTop, ' '); tAn++;
-        } else if (gMode == 2) { gMode = 1; hudT = 0; }
+          mapOpen();
+        } else if (gMode == 2) mapClose();
       }
       M_EDGE(e, 80, 4);
       if (e == 1) {
@@ -492,12 +512,12 @@ on('start', 'main', function () {
       M_EDGE(e, 90, 8);
       if (e == 1) {
         if (gMode == 3) { if (photoD > 0) photoD--; idle = 0; }
-        else if (userD > 0) { userD--; say(str('반사 ', userD, '번'), 1.2); }
+        else if (userD > 0 && gMode == 1) { userD--; say(str('반사 ', userD, '번'), 1.2); }
       }
       M_EDGE(e, 88, 9);
       if (e == 1) {
         if (gMode == 3) { if (photoD < 32) photoD++; idle = 0; }
-        else if (userD < 3) { userD++; say(str('반사 ', userD, '번'), 1.2); }
+        else if (userD < 3 && gMode == 1) { userD++; say(str('반사 ', userD, '번'), 1.2); }
       }
       M_EDGE(e, 49, 12); if (e == 1) { if (gMode == 3) { resI = 1; idle = 0; } else if (gMode == 1) wpnKey(1); }
       M_EDGE(e, 50, 13); if (e == 1) { if (gMode == 3) { resI = 2; idle = 0; } else if (gMode == 1) wpnKey(2); }
@@ -527,6 +547,7 @@ on('start', 'main', function () {
         if (todH >= 24) todH -= 24;
         say(str('시간을 넘겼습니다: ', Math.floor(todH), '시'), 1.5);
       }
+      if (e == 1 && gMode == 2 && god == 1) mapJump();
       M_EDGE(e, 71, 16);
       if (e == 1 && gMode == 1 && wxFix == 0) {
         if (wxS == 0 || wxS == 3) { wxS = 1; wxT = 7; say('날씨: 구름이 몰려옵니다', 1.8); }
@@ -539,6 +560,11 @@ on('start', 'main', function () {
       }
       // B: a vehicle brought here
       M_EDGE(e, 66, 26); if (e == 1 && gMode == 1) callNext();
+      // the god's keys: O, I, J, N
+      M_EDGE(e, 79, 27); if (e == 1 && gMode == 1) godKey();
+      M_EDGE(e, 73, 28); if (e == 1 && gMode == 1 && god == 1) godWave();
+      M_EDGE(e, 74, 29); if (e == 1 && gMode == 1 && god == 1) { gSlow = 1 - gSlow; if (gSlow == 1) say('느린 시간', 1); else say('제 시간', 1); }
+      M_EDGE(e, 78, 30); if (e == 1 && gMode == 1 && god == 1 && plRag == 0) godJump();
       M_EDGE(e, 8, 10);
       if (e == 1 && gMode == 1) msFail('그만두었습니다');
       // K L: coarser and finer pictures
@@ -580,7 +606,7 @@ on('start', 'main', function () {
           if (k < 1) k = 1;
           i = 0;
           while (i < k) {
-            gameStep(gdt / k, thr, ste, hb, mx, mz, run, jmp, fire, aim);
+            gameStep(gdt / k * (1 - 0.75 * gSlow), thr, ste, hb, mx, mz, run, jmp, fire, aim);
             if (jmp == 2) jmp = hb;
             i++;
           }
@@ -601,28 +627,20 @@ on('start', 'main', function () {
         moveWork(now + FRAME);
         mvT += timer() - t0;
         if (mvRound == 0) {
-          if (mvT > 0) {
-            ema = ema * 0.7 + mvT * 1000 / (lv * lv * 144) * 0.3;
-            // how large the next one can be: one that is done in a frame (or in as many as were asked for)
-            k = 1;
-            if (gMode == 1) k = QFR[qual + 1];
-            ideal = Math.sqrt(FRAME * 880 * k / (ema * 144));
-            if (ideal < lv - 0.2) lv = Math.floor(ideal);
-            else if (ideal > lv + 1.3) lv = Math.floor(ideal - 0.3);
-          }
-          if (lv < 6) lv = 6;
-          if (lv > 80) lv = 80;
+          k = 1;
+          if (gMode == 1) k = QFR[qual + 1];
+          sizeNext(k);
           if (now > shownAt) rateA = rateA * 0.8 + 0.2 / (now - shownAt);
           shownAt = now;
           lvNow = lv; rateNow = rateA;
         }
       } else if (gMode == 2) {
-        // ---- the map: drawn again while there are places it has not looked at ----
-        if (mqN > 0) { instBucket(); mapDraw(); }
+        // ---- the map (map.js) ----
+        mapStep(dt);
       } else if (gMode == 3) {
         // ---- the photo mode: the eye flies; a moving picture while it does, the refined one when it rests ----
-        sp = 10;
-        if (key(16)) sp = 45;
+        sp = 28;
+        if (key(16)) sp = 170;
         mx = 0; mz = 0; my = 0;
         if (key(87)) mz += 1;
         if (key(83)) mz -= 1;
@@ -656,16 +674,7 @@ on('start', 'main', function () {
           t0 = timer();
           moveWork(now + FRAME);
           mvT += timer() - t0;
-          if (mvRound == 0) {
-            if (mvT > 0) {
-              ema = ema * 0.7 + mvT * 1000 / (lv * lv * 144) * 0.3;
-              ideal = Math.sqrt(FRAME * 880 / (ema * 144));
-              if (ideal < lv - 0.2) lv = Math.floor(ideal);
-              else if (ideal > lv + 1.3) lv = Math.floor(ideal - 0.3);
-            }
-            if (lv < 6) lv = 6;
-            if (lv > 60) lv = 60;
-          }
+          if (mvRound == 0) sizeNext(1);
           stillOk = 0;
         } else {
           if (stillOk == 0) {
@@ -746,6 +755,11 @@ on('key:72', 'main', function () { keyHit(5); });
 on('key:84', 'main', function () { keyHit(6); });
 on('key:82', 'main', function () { keyHit(7); });
 on('key:66', 'main', function () { keyHit(26); });
+on('key:32', 'main', function () { keyHit(17); });
+on('key:79', 'main', function () { keyHit(27); });
+on('key:73', 'main', function () { keyHit(28); });
+on('key:74', 'main', function () { keyHit(29); });
+on('key:78', 'main', function () { keyHit(30); });
 on('key:71', 'main', function () { keyHit(16); });
 on('key:90', 'main', function () { keyHit(8); });
 on('key:88', 'main', function () { keyHit(9); });

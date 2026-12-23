@@ -40,21 +40,8 @@ function fmtN(an) {
 const MPS = 4, MPN = 576, MQMAX = 5000;
 let MPC = [], MPQ = [], mqN = 0;
 function mapLook() {
-  let k = 1, i = 0, x = 0, z = 0, t = 0, r = 0, g = 0, b = 0, q = 0;
-  while (k <= mqN) {
-    i = MPQ[k]; x = (mod(i - 1, MPN) + 0.52) * MPS; z = (Math.floor((i - 1) / MPN) + 0.52) * MPS;
-    t = cast(x, 900, z, 0.00001, -1, 0.00001, 900, 0);
-    surf(x, 900, z, 0.00001, -1, 0.00001, t, 1.5);
-    // (what is upright to the light from the north-west is brighter; water, that mirrors, is blue; a thing that glows, in its colour)
-    q = 1.25 + 0.9 * (0 - SF[4] - SF[6]); if (q < 0.5) q = 0.5;
-    r = SF[7] * q + SF[10] * 0.2; g = SF[8] * q + SF[11] * 0.2; b = SF[9] * q + SF[12] * 0.2;
-    if (hitP == 0 && SF[13] > 0.015 && SF[7] < 0.09) { r += 0.02; g += 0.09; b += 0.19; }
-    if (r > 1) r = 1;
-    if (g > 1) g = 1;
-    if (b > 1) b = 1;
-    MPC[i] = (Math.floor(Math.sqrt(r) * 250) * 256 + Math.floor(Math.sqrt(g) * 250)) * 256 + Math.floor(Math.sqrt(b) * 250) + 1;
-    k++;
-  }
+  let k = 1, i = 0;
+  while (k <= mqN) { i = MPQ[k]; MPC[i] = mapCol((mod(i - 1, MPN) + 0.52) * MPS, (Math.floor((i - 1) / MPN) + 0.52) * MPS, 1.5, 0); k++; }
   mqN = 0;
 }
 function M_MAPC(col, wx, wz) {
@@ -93,6 +80,7 @@ function marksNow() {
   mkAdd(406, 497, 0xa8ffb0, 0); mkAdd(426, 497, 0xc890ff, 0); mkAdd(408, 529, 0xffffff, 0);
   k = C_X0 + 1;
   while (k <= C_CL0) { if (IMS[k] > 0 && VKD[k] == CK_FREE) mkAdd(IX[k], IZ[k], 0xb8c0c8, 0); k++; }
+  if (tgO == 1) mkAdd(tgtX, tgtZ, NAVC, 1);
   if (phOn == 1) mkAdd(phX, phZ, 0x3060ff, 0);
   col = 0x3060ff;
   if (mod(Math.floor(gT * 4), 2) == 0) col = 0xff3030;
@@ -146,9 +134,28 @@ function miniDraw(acx, acz) {
     }
     k++;
   }
+  // the way to the target
+  if (S >= 40) sz = 2;
+  k = 2;
+  while (k <= nNv) {
+    dx = NVX[k] - cx; dz = NVZ[k] - cz;
+    if (Math.abs(dx) + Math.abs(dz) < half * pp * 1.7) {
+      e = Math.ceil((Math.abs(NVX[k] - NVX[k - 1]) + Math.abs(NVZ[k] - NVZ[k - 1])) / pp); a = 0;
+      while (a < e) {
+        dx = NVX[k] + (NVX[k - 1] - NVX[k]) * a / e - cx; dz = NVZ[k] + (NVZ[k - 1] - NVZ[k]) * a / e - cz;
+        u = (dz * cy - dx * sy) / pp; v = (dx * cy + dz * sy) / pp;
+        if (u < half - 2 && u > 2 - half && v < half - 2 && v > 2 - half) {
+          i = (mmY + Math.floor(top + half - v)) * w + Math.floor(pad + half + u) + 1;
+          $SCREEN[i] = NAVC; if (sz == 2) { $SCREEN[i + 1] = NAVC; $SCREEN[i + w] = NAVC; $SCREEN[i + w + 1] = NAVC; }
+        }
+        a++;
+      }
+    }
+    k++;
+  }
   k = 1;
   // the marks
-  if (S >= 40) sz = 2;
+
   while (k <= mkN) {
     dx = MKX[k] - cx; dz = MKZ[k] - cz;
     u = (dz * cy - dx * sy) / pp; v = (dx * cy + dz * sy) / pp;
@@ -186,77 +193,17 @@ function miniDraw(acx, acz) {
   $SCREEN[(mmY + py) * w + px + 1] = 0xffffff;
 }
 
-// The whole world as a map (north is up), 480 x 270, with everything that is marked.
-function mapDraw() {
-  let w = 480, h = 270, S = 262, x0 = 109, y0 = 4, pp = WORLD / S;
-  let py = 0, px = 0, i = 1, wx = 0, wz = 0, col = 0, k = 1, mx = 0, my = 0, a = 0;
-  while ($SCREEN.length < w * h) $SCREEN.push(0);
-  while (py < h) {
-    px = 0;
-    wz = (py - y0 + 0.5) * pp;
-    while (px < w) {
-      col = C_FRAME;
-      if (px >= x0 && px < x0 + S && py >= y0 && py < y0 + S) {
-        wx = (px - x0 + 0.5) * pp;
-        M_MAPC(col, wx, wz);
-      }
-      $SCREEN[i] = col;
-      i++; px++;
-    }
-    py++;
-  }
-  // the rooms: a dot each
-  while (k <= nRm) {
-    mx = Math.floor(x0 + RMX[k] / pp); my = Math.floor(y0 + RMZ[k] / pp);
-    col = RMC[RMK[k]];
-    $SCREEN[my * w + mx + 1] = col; $SCREEN[my * w + mx + 2] = col; $SCREEN[(my + 1) * w + mx + 1] = col; $SCREEN[(my + 1) * w + mx + 2] = col;
-    k++;
-  }
-  k = 1;
-  marksNow();
-  while (k <= mkN) {
-    mx = Math.floor(x0 + MKX[k] / pp); my = Math.floor(y0 + MKZ[k] / pp);
-    py = -2;
-    while (py <= 2) {
-      px = -2;
-      while (px <= 2) {
-        col = MKC[k];
-        if (py == -2 || py == 2 || px == -2 || px == 2) col = 0x101010;
-        $SCREEN[(my + py) * w + mx + px + 1] = col;
-        px++;
-      }
-      py++;
-    }
-    k++;
-  }
-  mx = Math.floor(x0 + tgX / pp); my = Math.floor(y0 + tgZ / pp);
-  a = plYaw;
-  if (plCar > 0) a = VYAW[plCar];
-  py = -2;
-  while (py <= 2) {
-    px = -2;
-    while (px <= 2) { $SCREEN[(my + py) * w + mx + px + 1] = 0xffffff; px++; }
-    py++;
-  }
-  k = 3;
-  while (k <= 6) {
-    py = my + Math.floor(sind(a) * k + 0.5); px = mx + Math.floor(cosd(a) * k + 0.5);
-    if (py >= 0 && py < h && px >= 0 && px < w) $SCREEN[py * w + px + 1] = 0xffffff;
-    k++;
-  }
-  $SCREEN_W = w; $SCREEN_H = h;
-  $SCREEN_FRAME += 1;
-}
-
 function helpText() {
-  let s = '유리 도시 v0.4  —  조작\n';
+  let s = '유리 도시 v0.5  —  조작\n';
   s = str(s, 'W A S D 걷기·운전 · Shift 달리기 · Space 뛰기(떨어질 땐 낙하산)·사이드 브레이크 · F 타기·내리기·쓰기\n');
   s = str(s, 'R 물건 집기·던지기, 차에서는 길 위로 세우기 · B 탈것 고르기 → Enter 부르기(돈이 듭니다)\n');
   s = str(s, '차로 뛰어올랐을 때: A D 구르기 · S 앞머리 들기. 바퀴로 내려앉으면 점프 보너스\n');
   s = str(s, '헬기: W S 앞뒤 · A D 돌기 · Space 위 · Shift 아래   /   비행기: W 엔진 · A D 기울이기 · Space 기수 위 · Shift 아래\n');
   s = str(s, '총: 1 맨손 2 권총 3 기관단총 4 산탄총 5 저격총 · 왼쪽 버튼(E) 쏘기 · 오른쪽 버튼(Q) 조준 · 조준경: C 배율, Shift 숨 참기\n');
-  s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)·방향키 둘러보기 · V 시점 · M 지도 · P 사진 모드 · T 시간 · G 날씨\n');
-  s = str(s, 'K L 화질(30·15·8·4장/초) · Z X 반사 횟수 · Backspace 일 그만두기 · H 도움말 · 승강기: F로 열고 W S A D로 층, F로 가기\n');
+  s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)·방향키 둘러보기 · V 시점 · P 사진 모드 · T 시간 · G 날씨\n');
+  s = str(s, 'K L 화질(60·30·15·8장/초) · Z X 반사 횟수 · Backspace 일 그만두기 · H 도움말 · 승강기: F로 열고 W S A D로 층, F로 가기\n');
+  s = str(s, 'M 지도: 휠·E Q 확대·축소, 끌기·W A S D 옮기기, 누르면 목표 지점(보랏빛 길이 이어집니다)\n');
+  s = str(s, 'O 신 모드: Space 두 번 날기 · 왼쪽 버튼 벼락 · 오른쪽 버튼 들어서 던지기 · I 충격파 · J 느린 시간 · N 순간 이동(지도에서는 T)\n');
   s = str(s, '일(빛기둥): 노랑 퀵 배달 · 주황 택시 · 하늘 경주 · 빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소(수리, 수배 풀기)\n');
   s = str(s, '도시 밖의 일: 묘기 공원(남동쪽) · 서킷 경주(남쪽) · 비행장(동쪽 끝) · 보트 선착장(남쪽 바닷가)\n');
   s = str(s, '지도의 회색 점은 서 있는 비행기·헬기·보트·지프·경주차');
@@ -280,6 +227,7 @@ function hudStep(adt) {
     if (rain > 0.3) s = str(s, '  ·   비 ');
     else if (cloud > 0.6) s = str(s, '  ·   흐림 ');
     if (gemN > 0) s = str(s, '  ·   조각 ', gemN, '/', nGem, ' ');
+    if (god == 1) { s = str(s, '  ·   신 모드 '); if (gSlow == 1) s = str(s, '(느린 시간) '); }
     if (plCar == 0) {
       s2 = str(' 체력 ', Math.round(plHP), ' ');
       if (armor > 0) s2 = str(s2, ' ·  방탄 ', Math.round(armor), ' ');
@@ -321,6 +269,8 @@ function hudStep(adt) {
       if (useI > 0) s = useText();
       else if (c > 0) s = str('F: ', TYNM[VTY[c]], ' 타기');
       else if (plChute == 1) s = '낙하산: W A S D 로 방향을 잡습니다';
+      else if (gFly == 1) s = '';
+      else if (plGnd == 0 && god == 1) s = 'Space: 날기';
       else if (plGnd == 0 && plVY < -9) s = 'Space: 낙하산 펴기';
       else if (hdI > 0) s = 'R: 던지기';
     } else if (VBT[plCar] > 0) s = '차에 불이 붙었습니다! F로 내려서 멀리 떨어지세요';
@@ -355,7 +305,9 @@ function hudStep(adt) {
     if (plCar > 0) {
       s = str(' ', Math.round(Math.abs(VSP[plCar]) * 3.6), ' km/h ');
       if (VTY[plCar] == T_HELI || VTY[plCar] == T_PLANE) s = str(' 높이 ', Math.round(VY[plCar]), ' m  · ', s);
-    } else if (plY > 2.5) s = str(' 높이 ', Math.round(plY), ' m ');
+    } else if (gFly == 1) s = str(' 높이 ', Math.round(plY), ' m  ·  ', Math.round(Math.sqrt(plVX * plVX + plVY * plVY + plVZ * plVZ) * 3.6), ' km/h ');
+    else if (plY > 2.5) s = str(' 높이 ', Math.round(plY), ' m ');
+    if (tgO == 1) s = str(' 목표 ', Math.round(tgtDist()), ' m  ·', s);
     if (s != tD) { tD = s; tDn++; }
   }
 }

@@ -20,14 +20,17 @@ export async function start(file, { mode = 'js', ...opts } = {}) {
     const vm = new Vm(await loadProject(file), { mode, clock: 'real', tessvm: false, spinLimit: 0, ...opts });
     const gi = (name) => { const i = vm.model.globals.findIndex((v) => v.name === name); if (i < 0) throw new Error('no variable ' + name); return i; };
     const li = (name) => { const i = vm.model.lists.findIndex((v) => v.name === name); if (i < 0) throw new Error('no list ' + name); return i; };
+    const FR = Math.max(1, Math.round((vm.fps || 30) / 30));
     const fail = () => { if (vm.errors.length) throw new Error('the work stopped: ' + vm.errors.map((e) => e.message).join('; ')); };
     const w = {
         vm, fail,
         get: (name) => vm.globalGet[gi(name)](),
         set: (name, v) => vm.globalSet[gi(name)](v),
         list: (name) => vm.lists[li(name)],
-        /** One frame; -> how long it took (ms). */
-        tick() { const t0 = performance.now(); vm.tick(); fail(); return performance.now() - t0; },
+        /** One frame of the work; -> how long it took (ms). */
+        one() { const t0 = performance.now(); vm.tick(); fail(); return performance.now() - t0; },
+        /** A thirtieth of a second (the tests count by these; the work makes 60 frames a second since v0.5, 30 before); -> its longest frame (ms) */
+        tick() { let worst = 0; for (let i = 0; i < FR; i++) worst = Math.max(worst, w.one()); return worst; },
         /** A key pressed for one frame (and let go for the next). */
         tap(code) { vm.keyDown(code); const ms = w.tick(); vm.keyUp(code); w.tick(); return ms; },
         /** n frames; -> the longest (ms) */
@@ -37,7 +40,7 @@ export async function start(file, { mode = 'js', ...opts } = {}) {
         /** From the title into the game. */
         begin() { w.tap(13); if (w.get('gMode') !== 1) throw new Error('the game did not begin'); },
         /** Frames until the picture in the making is shown. */
-        picture() { const f = w.get('$SCREEN_FRAME'); for (let i = 0; i < 5000 && w.get('$SCREEN_FRAME') === f; i++) w.tick(); },
+        picture() { const f = w.get('$SCREEN_FRAME'); for (let i = 0; i < 5000 && w.get('$SCREEN_FRAME') === f; i++) w.one(); },
         /** The player: on foot at (x, z), or in car c. */
         player() { const c = w.get('plCar'); return { car: c, x: w.get('tgX'), z: w.get('tgZ'), hp: w.get('plHP'), money: w.get('money'), heat: w.get('heat') }; },
         /** The photo mode's picture from where the eye is, with exactly `samples` samples a pixel; -> seconds */

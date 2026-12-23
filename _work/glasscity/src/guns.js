@@ -184,7 +184,7 @@ function gunStep(afire, aaim, adt) {
     if (fire == 1 && fireT <= 0) {
       if (WAMMO[w] > 0 || rgOn == 1) {
         fireT = WRATE[w]; aimT = 0.7; aimOn = 1;
-        if (rgOn == 0) WAMMO[w]--;
+        if (rgOn == 0 && god == 0) WAMMO[w]--;
         stShots++;
         n = WPEL[w]; sp = WSPR[w]; dmg = WDMG[w];
         // (the rifle: a bullet that flies)
@@ -227,7 +227,7 @@ function gunStep(afire, aaim, adt) {
     if (brT < 4) brT += dt * 0.7;
   }
   // bare hands: a blow at whoever stands right before him (he gets up again in a while)
-  if (w == 0 && fire == 1 && fireT <= 0 && plCar == 0 && plSw == 0 && plChute == 0 && plGnd == 1) {
+  if (w == 0 && god == 0 && fire == 1 && fireT <= 0 && plCar == 0 && plSw == 0 && plChute == 0 && plGnd == 1) {
     fireT = 0.55;
     plYaw = yaw;
     k = 1;
