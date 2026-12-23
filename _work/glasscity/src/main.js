@@ -23,6 +23,10 @@ let userD = 1, photoD = 8, resI = 2, viewM = 0;
 // how fine the game's pictures are: 0 one a frame, 1 one in two frames, 2 in four, 3 in eight
 let qual = 0;
 let QFR = [1, 2, 4, 8];
+// (and from the card: as large as that leaves time for, up to 1920 x 1080, with so many rays a pixel)
+// QGF: in how many sixtieths of a second a picture may be done (the last one thirty a second, the others fifty and more)
+let QGN = [1, 2, 4, 8], QGF = [1, 1.25, 1.25, 2];
+let QGM = ['빠름 · 1초에 60장', '화소마다 광선 2개', '화소마다 광선 4개', '최고 · 화소마다 광선 8개, 거울 속 거울까지'];
 let QNM = ['빠름 · 1초에 60장', '선명 · 1초에 30장쯤', '고화질 · 1초에 15장쯤', '최고 · 1초에 8장쯤'];
 // the eye behind the player: how far it is now, how long the player has left it alone, the car it
 // follows and that car's heading at the last step, how much a knock still shakes it
@@ -145,11 +149,12 @@ function setLight(ah) {
 // 1 when a key has been pressed since the last frame: it is seen held down now and was not before,
 // or its own script (keyHit, below) has taken the press - a key tapped and let go between two
 // frames is never seen held down.
-function M_EDGE(o, code, slot) { kn = 0; if (key(code)) kn = 1; o = keyNew(slot, kn); }
-function keyNew(aslot, akn) {
-  let slot = aslot * 1, o = KQ[slot];
-  if (akn == 1 && KP[slot] == 0) o = 1;
-  KQ[slot] = 0; KP[slot] = akn * 1;
+function M_EDGE(o, code, slot) { if (key(code)) kDn = 1; o = keyNew(slot); }
+let kDn = 0;
+function keyNew(slot) {
+  let o = KQ[slot];
+  if (kDn == 1 && KP[slot] == 0) o = 1;
+  KQ[slot] = 0; KP[slot] = kDn; kDn = 0;
   return o;
 }
 
@@ -375,9 +380,32 @@ function camSet(adt) {
 // has taken (s), lvH: pictures since it was changed, counted down. In a picture of another size what was found for
 // the last one fits badly and more has to be done anew: so it changes only when it is worth it, and not soon again.
 let lv = 10, ema = 0.003, mvT = 0, lvH = 0;
+// The card's pictures (sizeCard). Their time does not go with the pixels: a card with little to do slows down, and a good
+// deal of it is waiting for the screen. So: larger as long as there is time left, smaller when there is not, and back
+// again when smaller was not faster (lvP, tP: what it was before). gpMs: ms a picture, smoothed; one slow picture
+// between others counts half as much again as they do at most (emL: the last one's time).
+let gpMs = 8, emL = 0, lvP = 0, tP = 0;
+function sizeCard(ak) {
+  let b = FRAME * 860 * ak, t = mvT * 1000, k = lv;
+  if (t > gpMs * 1.5 && emL <= gpMs * 1.5) { emL = t; t = gpMs * 1.5; } else emL = t;
+  gpMs = gpMs * 0.8 + t * 0.2;
+  lvH--;
+  if (lvH < 0 || gpMs > b * 1.7) {
+    lvH = 10;
+    if (gpMs < b * 0.9) { k = lv * Math.min(1.3, 0.5 + b / gpMs * 0.5) + 0.6; lvP = 0; }
+    else if (gpMs > b * 1.04) {
+      if (lvP > lv && gpMs > tP * 0.96) { k = lvP; lvP = 0; lvH = 120; }
+      else { lvP = lv; tP = gpMs; k = lv * Math.max(0.6, Math.sqrt(b / gpMs)); }
+    }
+    k = Math.floor(Math.min(k, 120));
+    gpMs = gpMs * k * k / (lv * lv);
+    lv = k;
+  }
+}
 function sizeNext(ak) {
   let ideal = 0;
-  if (mvT > 0) {
+  if (gpS == 2) sizeCard(ak);
+  else if (mvT > 0) {
     ema = ema * 0.7 + mvT * 1000 / (lv * lv * 144) * 0.3;
     // (one that is done in a frame, or in as many as were asked for)
     ideal = Math.sqrt(FRAME * 860 * ak / (ema * 144));
@@ -388,15 +416,22 @@ function sizeNext(ak) {
   if (lv > 120) lv = 120;
 }
 
+function qualSay() {
+  let s = QNM[qual + 1];
+  let t = 'K 낮춤 · L 높임 (높일수록 그림이 크고 세밀해지고, 덜 자주 바뀝니다)';
+  if (gpS == 2) { s = QGM[qual + 1]; t = 'K 낮춤 · L 높임 (광선이 많을수록 가장자리와 먼 곳이 매끈합니다)'; }
+  say2(str('화질: ', s), t, 3);
+}
 function titleText() {
-  let s = '유 리   도 시   v0.5\n';
-  s = str(s, '광선으로 그린 도시와 산과 바다에서 걷고, 몰고, 날고, 부딪치고, 일을 맡는 게임\n\n');
-  s = str(s, 'W A S D 걷기·운전   ·   F 타기·내리기·쓰기   ·   Space 뛰기·사이드 브레이크\n');
-  s = str(s, '마우스나 방향키 둘러보기   ·   B 탈것 부르기   ·   M 지도(목표 찍기)   ·   O 신 모드   ·   P 사진 모드   ·   H 도움말\n');
-  s = str(s, 'K L 화질 (프레임을 낮추고 그림을 더 크고 세밀하게)\n\n');
-  if (exact == 1) s = str(s, '※ 지금은 "엔트리 연산"이라 매우 느립니다. 가속기 막대에서 "JS 연산"을 골라 주세요.\n');
-  s = str(s, 'Enter 키를 누르거나 화면을 누르면 시작합니다');
-  return s;
+  tipOff();
+  tipAdd('유 리   도 시   v0.6');
+  tipAdd('광선으로 그린 도시와 산과 바다에서 걷고, 몰고, 날고, 부딪치고, 일을 맡는 게임'); tipAdd(' ');
+  tipAdd('W A S D 걷기·운전   ·   F 타기·내리기·쓰기   ·   Space 뛰기·사이드 브레이크');
+  tipAdd('마우스나 방향키 둘러보기   ·   B 탈것 부르기   ·   M 지도(목표 찍기)   ·   O 신 모드   ·   P 사진 모드   ·   H 도움말');
+  tipAdd('K L 화질   ·   U 그래픽 카드로 그리기 (그림이 훨씬 크고 세밀해집니다)'); tipAdd(' ');
+  if (exact == 1) tipAdd('※ 지금은 "엔트리 연산"이라 매우 느립니다. 가속기 막대에서 "JS 연산"을 골라 주세요.');
+  tipAdd('Enter 키를 누르거나 화면을 누르면 시작합니다');
+  tipShow();
 }
 
 // what the bottom lines say while the game waits
@@ -407,17 +442,18 @@ function photoHud() {
   else if (stPhase == 3) s = str(s, '다듬는 중: 화소마다 광선 ', stN, '개');
   else s = str(s, '다 됨: 화소마다 광선 ', stN, '개');
   s = str(s, '  ·  반사 ', photoD, '번');
-  if (s != tB1) { tB1 = s; tB2 = 'WASD·Q E 이동 · 마우스·방향키 둘러보기 · 1 2 3 4 크기 · Z X 반사 횟수 · P 돌아가기'; tBn++; }
+  { tB1 = s; tB2 = 'WASD·Q E 이동 · 마우스·방향키 둘러보기 · 1 2 3 4 크기 · Z X 반사 횟수 · P 돌아가기'; }
 }
 
 on('start', 'main', function () {
-  let last = 0, now = 0, dt = 0, gdt = 0, e = 0, kn = 0, i = 0, rs = 12345, c = 0, k = 0;
+  let last = 0, now = 0, dt = 0, gdt = 0, e = 0, i = 0, rs = 12345, c = 0, k = 0;
   let t0 = 0, shownAt = 0, rateA = 30;
   let thr = 0, ste = 0, hb = 0, mx = 0, mz = 0, my = 0, run = 0, moved = 0, idle = 0, stillOk = 0, sp = 0, cin = 0, jmp = 0, fire = 0, aim = 0;
   let mDown = 0, mX = 0, mY = 0, sYaw = 0, sPitch = 0, sTan = 0.72, hudAt = 0;
   if ($ACCEL != 1) {
-    tipT = '이 작품은 크롬 확장 프로그램 "엔트리 가속기"에서만 움직입니다.\n화소마다 광선을 쏘아 그리는 게임이라, 엔트리만으로는 너무 느립니다.';
-    tipN = 1;
+    tipAdd('이 작품은 크롬 확장 프로그램 "엔트리 가속기"에서만 움직입니다.');
+    tipAdd('화소마다 광선을 쏘아 그리는 게임이라, 엔트리만으로는 너무 느립니다.');
+    tipShow();
   } else {
     if (pA + pB == 0.3) exact = 1;
     timerStart();
@@ -442,7 +478,9 @@ on('start', 'main', function () {
     thingsInit();
     worldInit();
     setLight(todH);
-    tipT = titleText(); tipN++;
+    titleText();
+    k = 1;
+    while (k <= 7) { main$me = k; cloneSelf(); k++; }
     last = timer();
     for (;;) {
       now = timer();
@@ -479,7 +517,7 @@ on('start', 'main', function () {
       if (clT > 0) clT -= dt;
       if (e == 2) {
         // the game begins
-        tipT = ''; tipN++; helpOn = 0;
+        tipOff(); helpOn = 0;
         if ($M_LOCK == 0) $M_LOCK = 1;
         yaw = -70; pitch = -11; camIdle = 0; camD = 4;
         say2('유리 도시에 오신 것을 환영합니다', '빛기둥에 들어가면 일을 맡습니다  ·  H: 조작법', 6);
@@ -488,9 +526,7 @@ on('start', 'main', function () {
       M_EDGE(e, 72, 5);
       if (e == 1 && gMode != 0) {
         helpOn = 1 - helpOn;
-        tipT = '';
-        if (helpOn == 1) tipT = helpText();
-        tipN++;
+        if (helpOn == 1) helpText(); else tipOff();
       }
       M_EDGE(e, 77, 3);
       if (e == 1) {
@@ -504,7 +540,7 @@ on('start', 'main', function () {
           gMode = 3; mvRound = 0; idle = 0; stillOk = 0; stW = 0;
           sYaw = yaw; sPitch = pitch; sTan = tanH;
           camX = eyeX; camY = eyeY; camZ = eyeZ;
-          tA1 = ''; tA2 = ''; tAn++; tD = ''; tDn++; tC1 = ''; tC2 = ''; tCn++;
+          tA1 = ''; tA2 = ''; tD = ''; tC1 = ''; tC2 = '';
         } else if (gMode == 3) {
           gMode = 1; mvRound = 0; yaw = sYaw; pitch = sPitch; tanH = sTan; hudT = 0; camIdle = 0;
         }
@@ -569,9 +605,16 @@ on('start', 'main', function () {
       if (e == 1 && gMode == 1) msFail('그만두었습니다');
       // K L: coarser and finer pictures
       M_EDGE(e, 75, 18);
-      if (e == 1 && gMode == 1 && qual > 0) { qual--; say2(str('화질: ', QNM[qual + 1]), 'K 낮춤 · L 높임 (높일수록 그림이 크고 세밀해지고, 덜 자주 바뀝니다)', 3); }
+      if (e == 1 && gMode == 1 && qual > 0) { qual--; qualSay(); }
       M_EDGE(e, 76, 19);
-      if (e == 1 && gMode == 1 && qual < 3) { qual++; say2(str('화질: ', QNM[qual + 1]), 'K 낮춤 · L 높임 (높일수록 그림이 크고 세밀해지고, 덜 자주 바뀝니다)', 3); }
+      if (e == 1 && gMode == 1 && qual < 3) { qual++; qualSay(); }
+      // U: the pictures from the graphics card, or from the processor
+      M_EDGE(e, 85, 31);
+      if (e == 1 && gMode != 2) {
+        gpuSet(1 - gpOn);
+        if (gpOn == 1) say2('그래픽 카드로 그리기: 켬', '준비가 끝나면 바뀝니다 (크롬을 켠 뒤 처음에는 1분쯤 걸리고, 그동안은 지금처럼 그립니다)', 5);
+        else say2('그래픽 카드로 그리기: 끔', 'U 켜기', 3);
+      }
       e = 0;
       if (redo == 1) { redo = 0; stillOk = 0; }
       if (gMode < 2) {
@@ -619,16 +662,21 @@ on('start', 'main', function () {
           // (through the rifle's glass what is far is near)
           if (scOn == 1) rFar = rFar * 0.72 / tanH;
           if (lvFix > 0) lv = lvFix;
-          moveStart(lv * 16, lv * 9, gMode);
           stepMs = (timer() - t0) * 1000;
           mvT = stepMs / 1000;
-        }
-        t0 = timer();
-        moveWork(now + FRAME);
+          t0 = timer();
+          if (gpuReady() == 1) {
+            // (the card has time for all the detail)
+            tMin = 0.02; skyQ = 0; cheapR = 0; rFar = 100000; thinSh = 1; nearC = 26; lampSh = 1; gpN = 1;
+            if (gMode == 1) { gpN = QGN[qual + 1]; if (qual == 3) maxD = userD + 1; }
+            gpuPic(gMode);
+          } else moveStart(lv * 16, lv * 9, gMode);
+        } else t0 = timer();
+        if (mvRound != 0) moveWork(now + FRAME);
         mvT += timer() - t0;
         if (mvRound == 0) {
           k = 1;
-          if (gMode == 1) k = QFR[qual + 1];
+          if (gMode == 1) { k = QFR[qual + 1]; if (gpS == 2) k = QGF[qual + 1]; }
           sizeNext(k);
           if (now > shownAt) rateA = rateA * 0.8 + 0.2 / (now - shownAt);
           shownAt = now;
@@ -668,11 +716,11 @@ on('start', 'main', function () {
             maxD = photoD;
             if (maxD > 3) maxD = 3;
             tMin = 0.05; lampSh = 0; skyQ = 1; cheapR = 1; rFar = 100000; hlOn = 0; thinSh = 0;
-            moveStart(lv * 16, lv * 9, 0);
-            mvT = 0;
-          }
-          t0 = timer();
-          moveWork(now + FRAME);
+            mvT = 0; t0 = timer();
+            if (gpuReady() == 1) { skyQ = 0; cheapR = 0; thinSh = 1; lampSh = 1; tMin = 0.02; gpuPic(0); }
+            else moveStart(lv * 16, lv * 9, 0);
+          } else t0 = timer();
+          if (mvRound != 0) moveWork(now + FRAME);
           mvT += timer() - t0;
           if (mvRound == 0) sizeNext(1);
           stillOk = 0;
@@ -693,57 +741,6 @@ on('start', 'main', function () {
         if (now - hudAt > 0.3) { photoHud(); hudAt = now; }
       }
     }
-  }
-});
-
-// The lines of text: each box writes its line when the line's number has changed, and hides when
-// there is nothing to say (an empty line is '', or 0 as the variables begin).
-on('start', 'hudA1', function () {
-  let seenA1 = -1;
-  for (;;) {
-    if (tAn != seenA1) { seenA1 = tAn; if (tA1 == '' || tA1 == 0) hide(); else { write(tA1); show(); } }
-  }
-});
-on('start', 'hudA2', function () {
-  let seenA2 = -1;
-  for (;;) {
-    if (tAn != seenA2) { seenA2 = tAn; if (tA2 == '' || tA2 == 0) hide(); else { write(tA2); show(); } }
-  }
-});
-on('start', 'hudB1', function () {
-  let seenB1 = -1;
-  for (;;) {
-    if (tBn != seenB1) { seenB1 = tBn; if (tB1 == '' || tB1 == 0) hide(); else { write(tB1); show(); } }
-  }
-});
-on('start', 'hudB2', function () {
-  let seenB2 = -1;
-  for (;;) {
-    if (tBn != seenB2) { seenB2 = tBn; if (tB2 == '' || tB2 == 0) hide(); else { write(tB2); show(); } }
-  }
-});
-on('start', 'hudC1', function () {
-  let seenC1 = -1;
-  for (;;) {
-    if (tCn != seenC1) { seenC1 = tCn; if (tC1 == '' || tC1 == 0) hide(); else { write(tC1); show(); } }
-  }
-});
-on('start', 'hudC2', function () {
-  let seenC2 = -1;
-  for (;;) {
-    if (tCn != seenC2) { seenC2 = tCn; if (tC2 == '' || tC2 == 0) hide(); else { write(tC2); show(); } }
-  }
-});
-on('start', 'hudD', function () {
-  let seenD = -1;
-  for (;;) {
-    if (tDn != seenD) { seenD = tDn; if (tD == '' || tD == 0) hide(); else { write(tD); show(); } }
-  }
-});
-on('start', 'tip', function () {
-  let seenT = 0;
-  for (;;) {
-    if (tipN != seenT) { seenT = tipN; if (tipT == '' || tipT == 0) hide(); else { write(tipT); show(); } }
   }
 });
 
@@ -777,3 +774,4 @@ on('key:65', 'main', function () { keyHit(25); });
 on('key:67', 'main', function () { keyHit(21); });
 on('key:75', 'main', function () { keyHit(18); });
 on('key:76', 'main', function () { keyHit(19); });
+on('key:85', 'main', function () { keyHit(31); });

@@ -262,7 +262,7 @@ function mapSay(ax, az) {
   d = Math.sqrt((x - tgX) * (x - tgX) + (z - tgZ) * (z - tgZ));
   s = str(' 지도  ·  ', placeName(x, z), s, '  ·  여기서 ', Math.round(d), ' m ');
   if (tgO == 1) { s = str(s, ' ·  목표까지 ', Math.round(tgtDist())); s = str(s, ' m '); }
-  if (s != tB1) { tB1 = s; tBn++; }
+  tB1 = s;
 }
 
 function mapOpen() {
@@ -279,10 +279,10 @@ function mapOpen() {
   tB1 = ' 지도 ';
   tB2 = ' 휠·E Q 확대·축소  ·  끌기·W A S D 옮기기  ·  누르기: 목표 찍기(목표를 누르면 지움)  ·  Space 내 위치  ·  M 닫기 ';
   if (god == 1) tB2 = str(tB2, ' ·  T 마우스 자리로 순간 이동 ');
-  tBn++;
+ 
   tA1 = str(' 번 돈 ₩ ', fmtN(stEarn), '  ·  끝낸 일 ', stJobs, '  ·  유리 조각 ', gemN, '/', nGem, ' ');
-  tA2 = str(' 쏜 총알 ', stShots, '  ·  턴 계산대 ', stRob, '  ·  터진 차 ', stBoom, '  ·  붙잡힘 ', stBust, '  ·  가장 높았던 수배 ', heatTop, ' '); tAn++;
-  tD = ''; tDn++;
+  tA2 = str(' 쏜 총알 ', stShots, '  ·  턴 계산대 ', stRob, '  ·  터진 차 ', stBoom, '  ·  붙잡힘 ', stBust, '  ·  가장 높았던 수배 ', heatTop, ' ');
+  tD = '';
 }
 
 // back to the game

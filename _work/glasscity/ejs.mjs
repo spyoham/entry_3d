@@ -298,6 +298,7 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
             case 'rand': return B('calc_rand', [null, A(0), null, A(1), null]);
             case 'str': { let acc = A(0); for (let i = 1; i < args.length; i++) acc = B('combine_something', [null, acc, null, A(i), null]); return acc; }
             case 'key': return B('is_press_some_key', [String(evalConst(args[0])), null]);
+            case 'selfSize': return B('coordinate_object', [null, 'self', null, 'size', null]);
             case 'mouseX': return B('coordinate_mouse', [null, 'x', null]);
             case 'mouseY': return B('coordinate_mouse', [null, 'y', null]);
             case 'mouseDown': return B('is_clicked', [null]);
@@ -347,6 +348,7 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
                 return B(name === 'listShow' ? 'show_list' : 'hide_list', [l.id, null]);
             }
             case 'textColor': return B('text_change_font_color', [B('color', [String(evalConst(args[0]))]), null]);
+            case 'textBg': return B('text_change_bg_color', [B('color', [String(evalConst(args[0]))]), null]);
             case 'textColorHex': return B('text_change_font_color', [A(0), null]);
             case 'dateSec': return B('get_date', [null, 'SECOND', null]);
             case 'dateMin': return B('get_date', [null, 'MINUTE', null]);

@@ -19,6 +19,9 @@ let hitP = 0, hitK = 0;
 // that lies in several cells is tried once)
 let rayN = 0;
 let MB = [], MBI = [];
+// 1 while a picture for the graphics card is made ($GPU_picture in render.js): its pixels know nothing of one
+// another, so there is no such mark, and what lies in several cells is tried in each
+let picG = 0;
 
 // 1 / d for each axis (a d of nothing counts as a very small one, of the same sign)
 function M_INVDIR() {
@@ -191,8 +194,7 @@ function M_WALK(ANY) {
   if (ta > t0) t0 = ta;
   if (tb < t1) t1 = tb;
   if (t0 < t1) {
-    rayN++;
-    ray = rayN;
+    if (picG == 0) { rayN++; ray = rayN; }
     mx = Math.floor((ox + dx * t0) / MSZ); mz = Math.floor((oz + dz * t0) / MSZ);
     if (mx < 0) mx = 0;
     if (mx > GWM - 1) mx = GWM - 1;
@@ -230,8 +232,8 @@ function M_WALK(ANY) {
             k = GS[c]; ke = k + GN[c];
             while (k < ke) {
               p = GI[k];
-              if (MB[p] != ray) {
-                MB[p] = ray;
+              if (MB[p] != ray || picG == 1) {
+                if (picG == 0) MB[p] = ray;
                 M_PRIM(p, ANY);
               }
               k++;
@@ -240,8 +242,8 @@ function M_WALK(ANY) {
               k = DH[c];
               while (k != 0) {
                 i = DP[k];
-                if (MBI[i] != ray) {
-                  MBI[i] = ray;
+                if (MBI[i] != ray || picG == 1) {
+                  if (picG == 0) MBI[i] = ray;
                   // (a beacon is light: it throws no shadow)
                   if (ANY == 0 || IMS[i] != MESH_BEACON) { M_INST(i, ANY); }
                 }

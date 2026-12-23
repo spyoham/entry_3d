@@ -317,16 +317,17 @@ function wpnKey(an) {
 
 // ---- on the picture ----
 // a world place -> where it is on the picture (sx, sy; ok 0 when it is behind the eye)
-function M_PROJ(X, Y, Z) {
-  qx = X - eyeX; qy = Y - eyeY; qz = Z - eyeZ;
-  zc = qx * fX + qy * fY + qz * fZ;
-  ok = 0;
+let pjO = 0, pjX = 0, pjY = 0;
+function proj(ax, ay, az) {
+  let qx = ax - eyeX, qy = ay - eyeY, qz = az - eyeZ, zc = qx * fX + qy * fY + qz * fZ, pp = 2 * tanH / mvW;
+  pjO = 0;
   if (zc > 0.2) {
-    ok = 1;
-    sx = Math.floor(((qx * rX + qz * rZ) / zc + tanH) / pp);
-    sy = Math.floor((tanH * mvH / mvW - (qx * uX + qy * uY + qz * uZ) / zc) / pp);
+    pjO = 1;
+    pjX = Math.floor(((qx * rX + qz * rZ) / zc + tanH) / pp);
+    pjY = Math.floor((tanH * mvH / mvW - (qx * uX + qy * uY + qz * uZ) / zc) / pp);
   }
 }
+function M_PROJ(X, Y, Z) { proj(X, Y, Z); ok = pjO; sx = pjX; sy = pjY; }
 // a line on the picture from (x0, y0) to (x1, y1), its colour, n steps
 // (v0.3: a function and not pasted text - 27 lines are drawn, and pasted they were 2,800 blocks)
 function lineDraw(ax0, ay0, ax1, ay1, acol) {
@@ -347,7 +348,7 @@ function M_LINE(X0, Y0, X1, Y1, COL) { lineDraw(X0, Y0, X1, Y1, COL); }
 function scopeDraw() {
   let w = mvW, h = mvH, pp = 2 * tanH / mvW, cx = Math.floor(mvW / 2), cy = Math.floor(mvH / 2), mmLim = mvH;
   let R = Math.floor(mvH * 0.47), y = 0, x = 0, hw = 0, o = 0, dy = 0, g = 0, a = 0, n = 0, j = 0, lx = 0, ly = 0;
-  let qx = 0, qy = 0, qz = 0, zc = 0, ok = 0, sx = 0, sy = 0, col = 0x0c0c0c;
+  let ok = 0, sx = 0, sy = 0, col = 0x0c0c0c;
   while (y < h) {
     dy = y - cy; hw = 0;
     if (dy * dy < R * R) hw = Math.floor(Math.sqrt(R * R - dy * dy));
@@ -383,7 +384,7 @@ function scopeDraw() {
 // the cross hairs and the shots, over a picture that has just been made
 function gunDraw() {
   let w = mvW, h = mvH, pp = 2 * tanH / mvW, cx = Math.floor(mvW / 2), cy = Math.floor(mvH / 2), g = 2, a = 2, mmLim = mvH;
-  let k = 1, n = 0, j = 0, lx = 0, ly = 0, qx = 0, qy = 0, qz = 0, zc = 0, ok = 0, sx = 0, sy = 0, x0 = 0, y0 = 0, col = 0xfff2b0;
+  let k = 1, n = 0, j = 0, lx = 0, ly = 0, ok = 0, sx = 0, sy = 0, x0 = 0, y0 = 0, col = 0xfff2b0;
   if (h > 150) { g = 3; a = 4; }
   if (h > 300) { g = 5; a = 7; }
   if (h > 500) { g = 8; a = 11; }

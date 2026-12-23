@@ -117,6 +117,12 @@ function camMap(af, at, ao) {
   }
 }
 
+// how bright (0 to 255) the light a is on the screen
+function tone(a) {
+  let k = a * expo;
+  return TL[Math.floor(k / (1 + k) * 4095) + 1];
+}
+
 // The ray through the pixel (X, Y), PXS's item i. (hA .. hD: the grid's rays round it, hP .. hS their weights)
 function shoot(ai, ax, ay) {
   let i = ai * 1, X = ax * 1, Y = ay * 1, u = (X - 3.5) * pixA - tanH, v = (mvH * 0.5 - Y + 3.5) * pixA, dx = fX + uX * v + rX * u, dy = fY + uY * v, dz = fZ + uZ * v + rZ * u;
@@ -130,12 +136,89 @@ function shoot(ai, ax, ay) {
     radiance(eyeX, eyeY, eyeZ, dx * k, dy * k, dz * k, 0, 0, 0);
     w = Math.floor(WQ / (hitT * k) + 0.5);
     if (w > 65535) { w = 65535; lifeT = 0; }
-    k = OUT[1] * expo; c = Math.floor(TL[Math.floor(k / (1 + k) * 4095) + 1] + 0.5);
-    k = OUT[2] * expo; c = c * 256 + Math.floor(TL[Math.floor(k / (1 + k) * 4095) + 1] + 0.5);
-    k = OUT[3] * expo; c = c * 256 + Math.floor(TL[Math.floor(k / (1 + k) * 4095) + 1] + 0.5);
+    c = (Math.floor(tone(OUT[1]) + 0.5) * 256 + Math.floor(tone(OUT[2]) + 0.5)) * 256 + Math.floor(tone(OUT[3]) + 0.5);
     PXS[i] = (((w * 16 + 8) * 16 + 8) * 32 + lifeT) * 16777216 + c;
     if (X >= 4 && X < mvW + 4 && Y >= 4 && Y < mvH + 4) $SCREEN[(Y - 4) * mvW + X - 3] = c;
   }
+}
+
+// ---------------- the picture made by the graphics card ----------------
+// The accelerator turns the loops of a function whose name begins with $GPU into a program for the graphics card
+// (its v1.12): every pixel is worked out by itself, all of them at once. So there is nothing here of what the
+// pixels hand on to one another or take over from the last picture: each has a ray of its own with all that
+// follows from it. (What the rays need no more is told by the numbers given right before the loop: picG, hA .. hD, and the
+// mode 0 of radiance.) Without the card these blocks run as any others do, and are slow: main.js asks for
+// a whole picture only when $GPU_STATE is 2.
+// gpN: rays a pixel (1, 2, 4 or 8), at the places GSY in it: the mean of their colours is an edge without steps.
+let $GPU_STATE = 0, gpN = 1;
+let GSY = [0.5, 0.25, 0.75, 0.375, 0.875, 0.125, 0.625, 0.4375, 0.8125, 0.1875, 0.5625, 0.9375, 0.3125, 0.6875, 0.0625];
+function $GPU_picture(aw, ah) {
+  let w = aw * 1, h = ah * 1, x = 0, y = 0, u = 0, v = 0, dx = 0, dy = 0, dz = 0, k = 0, c = 0, s = 0, n = gpN, r = 0, g = 0, b = 0, p = pixA;
+  picG = 1; hA = 0; hB = 0; hC = 0; hD = 0;
+  // (what a ray stands for is that much narrower)
+  pixA = p / Math.sqrt(n);
+  while (y < h) {
+    x = 0;
+    while (x < w) {
+      // (what radiance leaves behind for some rays only: no pixel is to find another one's)
+      hitId = 0; hitT = 0; lifeT = 0; hitP = 0; hitK = 0;
+      // (no rays under the small map, nor outside the rifle's glass)
+      s = 0; r = 0; g = 0; b = 0;
+      if (y >= mmY && x < mmW) s = n;
+      if (scOn == 1) { u = x - w * 0.5; v = y - h * 0.5; if (u * u + v * v > h * h * 0.2209) s = n; }
+      while (s < n) {
+        u = (x + (s + 0.5) / n) * p - tanH; v = (h * 0.5 - y - GSY[n + s]) * p;
+        dx = fX + uX * v + rX * u; dy = fY + uY * v; dz = fZ + uZ * v + rZ * u;
+        k = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+        radiance(eyeX, eyeY, eyeZ, dx * k, dy * k, dz * k, 0, 0, 0);
+        r += tone(OUT[1]); g += tone(OUT[2]); b += tone(OUT[3]);
+        s++;
+      }
+      c = (Math.floor(r / n + 0.5) * 256 + Math.floor(g / n + 0.5)) * 256 + Math.floor(b / n + 0.5);
+      x++;
+      $SCREEN[y * w + x] = c;
+    }
+    y++;
+  }
+  // (nobody asks what the last pixel has left there: the card need not say it)
+  picG = 0; hitId = 0; hitT = 0; lifeT = 0; hitP = 0; hitK = 0; pixA = p;
+}
+
+// Whether the pictures are to come from the card: gpOn is the player's wish (the key U), gpS how it stands: 0 not asked for
+// yet, 1 being got ready, 2 the card draws, 3 it cannot. While the program for the card is being made (half a minute
+// or so; Chrome keeps it as long as it is open) the picture comes from the processor as before.
+let gpOn = 0, gpS = 0, gpT = 0, lvC = 10;
+function gpuSet(aon) {
+  gpOn = aon * 1;
+  if (gpS == 2) { lv = lvC; ema = 0.003; }
+  gpS = gpOn; gpT = 0;
+}
+// is the next picture the card's? (the size is that of the picture, but while nothing is ready the function is only asked
+// for a tiny one, now and then: that is what makes the accelerator turn it into a program, and compare what comes out)
+function gpuReady() {
+  let k = 0;
+  if (gpS == 1) {
+    if (timer() > gpT) {
+      gpT = timer() + 0.7;
+      pixA = 2 * tanH / 16; mmY = 100000; gpN = 1;
+      $GPU_picture(16, 9);
+      if ($GPU_STATE == 0) { gpS = 3; say2('그래픽 카드로 그릴 수 없습니다', '엔트리 가속기 1.12 이상 · JS 연산 · WebGL 켬이 필요합니다', 5); }
+      else if ($GPU_STATE == 2) { gpS = 2; lvC = lv; lv = 40; gpMs = 8; say2('이제 그래픽 카드로 그립니다', 'U 끄기 · K L 화질', 3); }
+    }
+  } else if (gpS == 2) {
+    k = 1;
+    if ($GPU_STATE != 2) { gpS = 1; k = 0; lv = lvC; ema = 0.003; }
+  }
+  return k;
+}
+// the whole picture from the card: lv is its size, amap 1 with the small map
+function gpuPic(amap) {
+  picOk = 0;
+  moveStart(lv * 16, lv * 9, amap);
+  $GPU_picture(mvW, mvH);
+  mvRound = 0; picOk = 0;
+  rayPic = mvW * mvH; rayShare = 1;
+  picShow();
 }
 
 // how far apart two colours are (the three differences added up)
@@ -479,6 +562,15 @@ function moveStart(aw, ah, amap) {
 }
 let picOk = 0;
 
+// what is drawn over the picture's rays; and it is shown
+function picShow() {
+  if (rain > 0.02) rainDraw();
+  if (gMode == 1) gunDraw();
+  if (mmS > 0) { marksNow(); miniDraw(tgX, tgZ); }
+  $SCREEN_W = mvW; $SCREEN_H = mvH;
+  $SCREEN_FRAME += 1;
+}
+
 // Works on the picture until the timer shows `until`; mvRound is 0 when the picture is shown.
 // (A picture that is not done in a frame goes on in the next: with "Entry arithmetic" it takes several.)
 function moveWork(until) {
@@ -499,11 +591,7 @@ function moveWork(until) {
         mvRound = 0; go = 0; picOk = 1;
         hA = 0; hB = 0; hC = 0; hD = 0;
         rayPic = mvRays + gNC * gNR; rayShare = rayPic / (mvW * mvH);
-        if (rain > 0.02) rainDraw();
-        if (gMode == 1) gunDraw();
-        if (mmS > 0) { marksNow(); miniDraw(tgX, tgZ); }
-        $SCREEN_W = mvW; $SCREEN_H = mvH;
-        $SCREEN_FRAME += 1;
+        picShow();
       }
     }
     rows++;

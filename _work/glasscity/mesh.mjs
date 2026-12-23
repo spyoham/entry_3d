@@ -291,7 +291,7 @@ function person(swing, lying = false, aim = false) {
     }
     if (aim) { b.box(0.5, 0.82, 1.36, 1.44, -0.03, 0.03, 15); b.box(0.5, 0.58, 1.22, 1.36, -0.03, 0.03, 15); }
     b.box(-0.1, 0.1, 1.45, 1.68, -0.095, 0.095, 4);
-    b.box(-0.115, 0.1, 1.62, 1.74, -0.105, 0.105, 6);
+    b.box(-0.115, 0.108, 1.62, 1.74, -0.105, 0.105, 6); // (hair never in one plane with the face: test/flush.mjs)
     if (lying) for (const v of b.V) { const [x, y] = v; v[0] = y - 0.87; v[1] = 0.14 - x; }
     return b;
 }
@@ -417,7 +417,7 @@ function rider(b, sx, sy, hx, hy, footY, cls, helmet) {
 function driver(b, sx, sy, sz, hx, hy, footY) {
     b.box(sx - 0.12, sx + 0.12, sy, sy + 0.56, sz - 0.2, sz + 0.2, 14, [sx, sy, 5]);
     b.box(sx - 0.13, sx + 0.07, sy + 0.6, sy + 0.82, sz - 0.095, sz + 0.095, 4);
-    b.box(sx - 0.15, sx + 0.07, sy + 0.77, sy + 0.88, sz - 0.105, sz + 0.105, 6);
+    b.box(sx - 0.15, sx + 0.078, sy + 0.77, sy + 0.88, sz - 0.105, sz + 0.105, 6);
     const x = sx - 0.02, y = sy + 0.46, l = Math.hypot(hx - x, hy - y), a = Math.atan2(hy - y, hx - x) * 180 / Math.PI;
     for (const s of [-1, 1]) {
         b.box(x, x + l * 0.8, y - 0.05, y + 0.05, sz + s * 0.2 - 0.05, sz + s * 0.2 + 0.05, 14, [x, y, a]);
@@ -453,7 +453,8 @@ function bicycle(withRider) {
     disc(b, 0.54, 0.34, 0.02); disc(b, -0.54, 0.34, 0.02);
     const tube = (x0, y0, x1, y1, cls = 0) => {
         const l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
-        b.box(x0, x0 + l, y0 - 0.022, y0 + 0.022, -0.022, 0.022, cls, [x0, y0, a]);
+        const w = cls ? 0.025 : 0.022;
+        b.box(x0, x0 + l, y0 - 0.022, y0 + 0.022, -w, w, cls, [x0, y0, a]);
     };
     // the frame: from the back axle to the cranks, to the saddle, along the top, down to the front axle
     tube(-0.54, 0.34, -0.1, 0.3); tube(-0.1, 0.3, -0.22, 0.86); tube(-0.54, 0.34, -0.2, 0.8);
@@ -511,7 +512,7 @@ function digger() {
     for (let i = 0; i < b.V.length; i++) b.V[i][2] += i < n ? -0.95 : 0.95;
     // the turning body, the cab with its glass, the weight at the back
     b.box(-1.9, 1.3, 0.7, 1.5, -1.2, 1.2, 0);
-    b.box(-2.3, -1.5, 0.7, 1.9, -1.2, 1.2, 13);
+    b.box(-2.3, -1.5, 0.69, 1.9, -1.21, 1.21, 13);
     b.box(-0.2, 1.25, 1.5, 2.75, -1.15, -0.1, 0);
     b.plate([1.262, 1.7, -1.05], [1.262, 1.7, -0.2], [1.262, 2.6, -0.2], [1.262, 2.6, -1.05], 1);
     b.plate([-0.05, 1.7, -1.162], [1.1, 1.7, -1.162], [1.1, 2.6, -1.162], [-0.05, 2.6, -1.162], 1);
@@ -608,7 +609,7 @@ function speedboat(manned) {
     for (const s of [1, -1]) {
         b.plate([-2.9, 1.0, s * 0.86], [-2.9, 1.0, s * 1.08], [-0.8, 1.02, s * 1.12], [-0.8, 1.02, s * 0.9], 14); b.plate([-0.8, 1.02, s * 0.9], [-0.8, 1.02, s * 1.12], [1.2, 1.12, s * 1.02], [1.2, 1.12, s * 0.8], 14);
         b.box(-0.5, 0.1, 0.55, 0.95, s * 0.48 - 0.28, s * 0.48 + 0.28, 0);
-        b.box(-0.62, -0.46, 0.9, 1.42, s * 0.48 - 0.28, s * 0.48 + 0.28, 14);
+        b.box(-0.62, -0.46, 0.9, 1.42, s * 0.48 - 0.275, s * 0.48 + 0.275, 14);
     }
     b.box(-2.5, -1.9, 0.55, 0.98, -0.85, 0.85, 0);
     b.plate([1.35, 1.12, -0.9], [1.35, 1.12, 0.9], [0.95, 1.62, 0.75], [0.95, 1.62, -0.75], 1);
@@ -667,7 +668,7 @@ function racer() {
 // ---- 34 to 39: what a body that falls is made of: trunk, head, upper and lower arm, thigh and
 // shin, each about its own middle, its long side along y ----
 const limb = (hx, hy, hz, cls, end = null) => { const b = builder(1); b.box(-hx, hx, end ? -hy + end[0] : -hy, hy, -hz, hz, cls); if (end) b.box(-end[1], end[2], -hy, -hy + end[0], -end[3], end[3], end[4]); return b; };
-function headPart() { const b = builder(1); b.box(-0.1, 0.1, -0.15, 0.08, -0.095, 0.095, 4); b.box(-0.115, 0.1, 0.03, 0.15, -0.105, 0.105, 6); return b; }
+function headPart() { const b = builder(1); b.box(-0.1, 0.1, -0.15, 0.08, -0.095, 0.095, 4); b.box(-0.115, 0.108, 0.03, 0.15, -0.105, 0.105, 6); return b; }
 
 // ---- 40 to 53: things that stand about and give way ----
 function bench() { const b = builder(1); b.box(-0.22, 0.22, 0.38, 0.46, -0.8, 0.8, 0); b.box(-0.23, -0.17, 0.46, 0.9, -0.8, 0.8, 0); b.box(-0.05, 0.05, 0, 0.38, -0.6, 0.6, 15); return b; }
@@ -739,7 +740,7 @@ function spray() { const b = builder(1); const A = ringY(b, 0, 0.12, 6), B = rin
 function cow() {
     const b = builder(1);
     b.box(-0.85, 0.75, 0.65, 1.35, -0.33, 0.33, 14); b.box(-0.5, 0.1, 0.9, 1.37, -0.345, 0.345, 15); b.box(0.35, 0.76, 1.05, 1.36, -0.34, 0.2, 15);
-    b.box(0.7, 1.2, 1.05, 1.45, -0.17, 0.17, 14); b.box(1.18, 1.32, 1.05, 1.24, -0.12, 0.12, 4); b.box(0.86, 0.92, 1.4, 1.58, -0.24, 0.24, 13);
+    b.box(0.7, 1.2, 1.04, 1.45, -0.17, 0.17, 14); b.box(1.18, 1.32, 1.06, 1.24, -0.12, 0.12, 4); b.box(0.86, 0.92, 1.4, 1.58, -0.24, 0.24, 13);
     for (const x of [-0.7, 0.6]) for (const s of [-1, 1]) b.box(x - 0.08, x + 0.08, 0, 0.68, s * 0.22 - 0.07, s * 0.22 + 0.07, 14);
     b.box(-0.92, -0.86, 0.7, 1.3, -0.03, 0.03, 15);
     return b;

@@ -1,12 +1,68 @@
 // ============================================================
-// What is written and drawn over the picture: the lines of text (each a text box of its own that
-// writes its line when the line's number changes) and the small map in the picture's corner.
+// What is written and drawn over the picture: the lines of text (each a clone of the work's one object, which is a
+// text box) and the small map in the picture's corner.
 // ============================================================
 // top left: money and the hour (A1), health or the car, and the police (A2); bottom: the job (B1) and
 // its clock (B2); the middle: what has just happened (C1, C2: jobs.js); bottom right: the speed (D);
-// the box in the middle: the title and the help (tip). Each has a number that changes with the text.
-let tA1 = '', tA2 = '', tAn = 0, tB1 = '', tB2 = '', tBn = 0, tD = '', tDn = 0, tipT = '', tipN = 0;
+// the panel in the middle: the title and the help (tipT; its lines: TIL; tipN changes when it is another one).
+let tA1 = '', tA2 = '', tB1 = '', tB2 = '', tD = '', tipT = '', tipN = 0, TIL = [];
 let hudT = 0, helpOn = 0;
+// (v0.6: one object for everything. A clone cannot be given another alignment, so all are centred, and those that are to
+// stand at the stage's edge are moved by half their width, which follows from their "size": half of width + height.)
+// where the lines 1 .. 7 (A1 A2 B1 B2 C1 C2 D) stand, the height of their letters (the object's own: 13), and -1 at the left edge, 1 at the right
+let HLX = [-237, -237, 36, 36, 0, 0, 237], HLY = [126, 113, -109, -122, 78, 60, -122], HLS = [9, 8, 8, 8, 13, 9, 12], HLE = [-1, -1, 0, 0, 0, 0, 1];
+let main$me = 0, main$seen = '', main$tip = 0;
+function hudLine(ak) {
+  let k = ak * 1, s = tD;
+  if (k == 1) s = tA1;
+  else if (k == 2) s = tA2;
+  else if (k == 3) s = tB1;
+  else if (k == 4) s = tB2;
+  else if (k == 5) s = tC1;
+  else if (k == 6) s = tC2;
+  return s;
+}
+// the panel: away with the old one; a line more; shown (a clone for the panel itself, one for each line)
+function tipOff() { tipT = ''; tipN++; while (TIL.length > 0) TIL.removeAt(1); }
+function tipAdd(s) { TIL.push(s); tipT = str(tipT, s); }
+function tipShow() {
+  let k = 0;
+  while (k <= TIL.length) { main$me = 10 + k; cloneSelf(); k++; }
+}
+on('clone', 'main', function () {
+  let k = 0, z = 0, line = '';
+  if (main$me >= 10) {
+    main$tip = tipN; k = TIL.length;
+    if (main$me == 10) {
+      // the panel: the object's own text is spaces only, stretched to 440 by as much as the lines need
+      textBg('#0c121ee6');
+      z = selfSize(); stretchW(z * (440 / (2 * z - 15) - 1));
+      z = selfSize(); stretchH(z * ((k * 11 + 11) / 15 - 1));
+      goto(0, 8);
+    } else {
+      textBg('#00000000');
+      setSize(selfSize() * 9 / 13);
+      write(TIL[main$me - 10]);
+      goto(0, 8 + (k + 1) * 5.5 - (main$me - 10) * 11);
+    }
+    show();
+    for (;;) { if (main$tip != tipN) deleteClone(); }
+  } else {
+    setSize(selfSize() * HLS[main$me] / 13);
+    for (;;) {
+      line = hudLine(main$me);
+      if (line != main$seen) {
+        main$seen = line;
+        if (line == '' || line == 0) hide();
+        else {
+          write(line);
+          goto(HLX[main$me] - HLE[main$me] * (selfSize() - HLS[main$me] * 0.577), HLY[main$me]);
+          show();
+        }
+      }
+    }
+  }
+});
 // the small map: its side in pixels, the corner block it takes (mmW wide and high, from row mmY), metres a pixel
 let mmS = 0, mmW = 0, mmY = 100000, mmPP = 2;
 // what is marked on the maps: where, colour, 1 when it stays at the small map's edge while it is off it
@@ -194,26 +250,31 @@ function miniDraw(acx, acz) {
 }
 
 function helpText() {
-  let s = '유리 도시 v0.5  —  조작\n';
-  s = str(s, 'W A S D 걷기·운전 · Shift 달리기 · Space 뛰기(떨어질 땐 낙하산)·사이드 브레이크 · F 타기·내리기·쓰기\n');
-  s = str(s, 'R 물건 집기·던지기, 차에서는 길 위로 세우기 · B 탈것 고르기 → Enter 부르기(돈이 듭니다)\n');
-  s = str(s, '차로 뛰어올랐을 때: A D 구르기 · S 앞머리 들기. 바퀴로 내려앉으면 점프 보너스\n');
-  s = str(s, '헬기: W S 앞뒤 · A D 돌기 · Space 위 · Shift 아래   /   비행기: W 엔진 · A D 기울이기 · Space 기수 위 · Shift 아래\n');
-  s = str(s, '총: 1 맨손 2 권총 3 기관단총 4 산탄총 5 저격총 · 왼쪽 버튼(E) 쏘기 · 오른쪽 버튼(Q) 조준 · 조준경: C 배율, Shift 숨 참기\n');
-  s = str(s, '마우스(화면을 누르면 잡힘, Esc 풀기)·방향키 둘러보기 · V 시점 · P 사진 모드 · T 시간 · G 날씨\n');
-  s = str(s, 'K L 화질(60·30·15·8장/초) · Z X 반사 횟수 · Backspace 일 그만두기 · H 도움말 · 승강기: F로 열고 W S A D로 층, F로 가기\n');
-  s = str(s, 'M 지도: 휠·E Q 확대·축소, 끌기·W A S D 옮기기, 누르면 목표 지점(보랏빛 길이 이어집니다)\n');
-  s = str(s, 'O 신 모드: Space 두 번 날기 · 왼쪽 버튼 벼락 · 오른쪽 버튼 들어서 던지기 · I 충격파 · J 느린 시간 · N 순간 이동(지도에서는 T)\n');
-  s = str(s, '일(빛기둥): 노랑 퀵 배달 · 주황 택시 · 하늘 경주 · 빨강 경찰 따돌리기 · 분홍 차량 회수 · 초록 정비소(수리, 수배 풀기)\n');
-  s = str(s, '도시 밖의 일: 묘기 공원(남동쪽) · 서킷 경주(남쪽) · 비행장(동쪽 끝) · 보트 선착장(남쪽 바닷가)\n');
-  s = str(s, '지도의 회색 점은 서 있는 비행기·헬기·보트·지프·경주차');
-  return s;
+  tipOff();
+  tipAdd('유리 도시 v0.6  —  조작');
+  tipAdd('W A S D 걷기·운전 · Shift 달리기 · Space 뛰기(떨어질 땐 낙하산)·사이드 브레이크 · F 타기·내리기·쓰기');
+  tipAdd('R 물건 집기·던지기, 차에서는 길 위로 세우기 · B 탈것 고르기 → Enter 부르기(돈이 듭니다)');
+  tipAdd('차로 뛰어올랐을 때: A D 구르기 · S 앞머리 들기. 바퀴로 내려앉으면 점프 보너스');
+  tipAdd('헬기: W S 앞뒤 · A D 돌기 · Space 위 · Shift 아래');
+  tipAdd('비행기: W 엔진 · A D 기울이기 · Space 기수 위 · Shift 아래');
+  tipAdd('총: 1 맨손 2 권총 3 기관단총 4 산탄총 5 저격총 · 왼쪽 버튼(E) 쏘기');
+  tipAdd('오른쪽 버튼(Q) 조준 · 조준경: C 배율, Shift 숨 참기');
+  tipAdd('마우스(화면을 누르면 잡힘, Esc 풀기)·방향키 둘러보기 · V 시점 · P 사진 모드 · T 시간 · G 날씨');
+  tipAdd('K L 화질 · U 그래픽 카드로 그리기(더 크고 세밀하게) · Z X 반사 횟수');
+  tipAdd('Backspace 일 그만두기 · H 도움말 · 승강기: F로 열고 W S A D로 층, F로 가기');
+  tipAdd('M 지도: 휠·E Q 확대·축소, 끌기·W A S D 옮기기, 누르면 목표 지점(보랏빛 길이 이어집니다)');
+  tipAdd('O 신 모드: Space 두 번 날기 · 왼쪽 버튼 벼락 · 오른쪽 버튼 들어서 던지기');
+  tipAdd('I 충격파 · J 느린 시간 · N 순간 이동(지도에서는 T)');
+  tipAdd('일(빛기둥): 노랑 배달 · 주황 택시 · 하늘 경주 · 빨강 따돌리기 · 분홍 회수 · 초록 정비소(수리, 수배 풀기)');
+  tipAdd('도시 밖의 일: 묘기 공원(남동쪽) · 서킷 경주(남쪽) · 비행장(동쪽 끝) · 보트 선착장(남쪽 바닷가)');
+  tipAdd('지도의 회색 점은 서 있는 비행기·헬기·보트·지프·경주차');
+  tipShow();
 }
 
 // the lines of text, a few times a second
 function hudStep(adt) {
   let dt = adt * 1, s = '', s2 = '', k = 0, h = 0, c = 0, d = 0;
-  if (tCt > 0) { tCt -= dt; if (tCt <= 0) { tC1 = ''; tC2 = ''; tCn++; } }
+  if (tCt > 0) { tCt -= dt; if (tCt <= 0) { tC1 = ''; tC2 = ''; } }
   hudT -= dt;
   if (hudT <= 0 && gMode == 1) {
     hudT = 0.2;
@@ -243,7 +304,7 @@ function hudStep(adt) {
       while (k <= 5) { if (k <= heat) s2 = str(s2, '●'); else s2 = str(s2, '○'); k++; }
       s2 = str(s2, ' ');
     }
-    if (s != tA1 || s2 != tA2) { tA1 = s; tA2 = s2; tAn++; }
+    tA1 = s; tA2 = s2;
     // bottom: the job, or what can be done here
     s = ''; s2 = '';
     if (msKind != 0) {
@@ -299,7 +360,7 @@ function hudStep(adt) {
     }
     if (s != '') s = str(' ', s, ' ');
     if (s2 != '') s2 = str(' ', s2, ' ');
-    if (s != tB1 || s2 != tB2) { tB1 = s; tB2 = s2; tBn++; }
+    tB1 = s; tB2 = s2;
     // bottom right: the speed
     s = '';
     if (plCar > 0) {
@@ -308,6 +369,6 @@ function hudStep(adt) {
     } else if (gFly == 1) s = str(' 높이 ', Math.round(plY), ' m  ·  ', Math.round(Math.sqrt(plVX * plVX + plVY * plVY + plVZ * plVZ) * 3.6), ' km/h ');
     else if (plY > 2.5) s = str(' 높이 ', Math.round(plY), ' m ');
     if (tgO == 1) s = str(' 목표 ', Math.round(tgtDist()), ' m  ·', s);
-    if (s != tD) { tD = s; tDn++; }
+    tD = s;
   }
 }

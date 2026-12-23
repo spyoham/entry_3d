@@ -21,7 +21,7 @@ const require = createRequire(new URL('../../entry-vibe-coding/package.json', im
 const acorn = require('acorn');
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '0.5';
+export const VERSION = '0.6';
 export const NAME = '유리 도시';
 // Frames a second. A frame of this work is 12 ms of work (FRAME in render.js), so it is done before the
 // accelerator's timer calls for the next one, and the page still has time to answer.
@@ -148,16 +148,11 @@ export function toneTable() {
     return out;
 }
 
-const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const textBox = (id, x, y, width, height, fontSize, more = {}) => ({
     id, name: id, objectType: 'textBox', text: ' ',
     entity: { x, y, colour: '#ffffff', bgColor: 'transparent', font: `${fontSize}px Nanum Gothic`, textAlign: 0, lineBreak: true,
         bold: false, underLine: false, strike: false, italic: false, fontSize, width, height, visible: false, ...more },
 });
-// a line of text on a dark, half clear strip that is as long as the line
-const line = (id, x, y, fontSize, textAlign, more = {}) => textBox(id, x, y, 10, fontSize + 2, fontSize, { lineBreak: false, textAlign, bgColor: '#000000a8', ...more });
-const sprite = (id) => ({ id, name: id, pictures: [{ id: 'p_' + id, name: 'dot', buf: DOT, w: 1, h: 1 }], entity: { visible: false } });
-
 // Fewer blocks for the same work. A parameter cannot be written to, so the functions here copy theirs
 // (let x = ax * 1). Where the copy is only read, the parameter does as well (four blocks each); and what no one names
 // is left out.
@@ -321,18 +316,11 @@ export function build(out = OUT, opts = {}) {
     const { src: whole, count, mesh, baked } = sources(opts);
     const { src } = trim(whole);
     const prog = compileProgram([src], { consts: {}, constPool: false, plainNumbers: true, skipZeroInit: true, changeGlobals: true });
-    // front to back
-    const objects = [
-        textBox('tip', 0, 8, 436, 118, 9, { bgColor: '#0c121ee6' }),
-        line('hudC1', 0, 78, 13, 0),
-        line('hudC2', 0, 60, 9, 0),
-        line('hudA1', -237, 126, 9, 1),
-        line('hudA2', -237, 113, 8, 1),
-        line('hudB1', 36, -109, 8, 0),
-        line('hudB2', 36, -122, 8, 0),
-        line('hudD', 237, -122, 12, 2),
-        sprite('main'),
-    ];
+    // One object: a text box that is not seen itself. It plays the game, and its clones are the lines of text, each on a
+    // dark, half clear strip as long as the line (hud.js). Its own text is of spaces: how wide they are is what the clones reckon with.
+    const objects = [textBox('main', 0, 0, 10, 15, 13, { lineBreak: false, bgColor: '#000000a8' })];
+    objects[0].name = NAME;
+    objects[0].text = ' '.repeat(60);
     for (const o of objects) o.script = prog.objectScripts[o.id];
     for (const k of Object.keys(prog.objectScripts)) if (!objects.some((o) => o.id === k)) throw new Error('script for an unknown object: ' + k);
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });

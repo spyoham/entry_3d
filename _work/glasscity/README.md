@@ -1,11 +1,11 @@
 # 유리 도시 — 만드는 곳
 
-광선으로 그린 도시에서 차를 몰고 일을 맡는 게임. 엔트리 가속기(`_work/accel`, 확장은 `엔트리 가속기/`)에서만 돈다. 결과물은 저장소 루트의 `유리 도시 v0.5.ent`, 설명서는 `유리 도시 v0.5 설명서.md`(v0.1 ~ v0.4의 것도 루트에 남아 있다). 그리는 부분은 `_work/rt2/`(레이트레이서 v2.0)에서 복사해 와서 고친 것이고, 그 뒤로는 따로 간다.
+광선으로 그린 도시에서 차를 몰고 일을 맡는 게임. 엔트리 가속기(`_work/accel`, 확장은 `엔트리 가속기/`)에서만 돈다. 결과물은 저장소 루트의 `유리 도시 v0.6.ent`, 설명서는 `유리 도시 v0.6 설명서.md`(v0.1 ~ v0.5의 것도 루트에 남아 있다). 그리는 부분은 `_work/rt2/`(레이트레이서 v2.0)에서 복사해 와서 고친 것이고, 그 뒤로는 따로 간다.
 
 ## 만들기
 
 ```
-node build.mjs                    # 루트의 유리 도시 v0.5.ent (판 번호는 build.mjs의 VERSION)
+node build.mjs                    # 루트의 유리 도시 v0.6.ent (판 번호는 build.mjs의 VERSION)
 node build.mjs out/city.ent       # 시험용 (시험들이 기본으로 여는 파일)
 node build.mjs --lint             # 함수마다 쓰는 전역 변수: 매크로 안의 이름이 전역과 겹쳐 조용히 덮어쓰는 것을 찾는다
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie    # test/brute.mjs용
@@ -19,7 +19,7 @@ node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie   
 
 | 파일 | 내용 |
 |---|---|
-| `build.mjs` | 소스 + 메시 리스트 + 색 바꾸기 표를 묶어 `.ent`로. 버전, 작품 속도(60), 글상자들(`tip`, `hudA1` …), `main` |
+| `build.mjs` | 소스 + 메시 리스트 + 색 바꾸기 표를 묶어 `.ent`로. 버전, 작품 속도(60), 오브젝트 하나(글상자 `main`: 글줄은 모두 그 복제본) |
 | `mesh.mjs` | 삼각형 물체 61가지(스포츠카는 `assets/sportsCar.obj`, 나머지 차·사람·자전거·오토바이·헬리콥터·굴착기·낙하산·빛기둥·불꽃·드론·야자수의 잎은 코드로; v0.4에서 비행기·보트·지프·경주차·팔다리·길가의 물건이 늘었다; 긴 리스트는 묶여 있어 5,000칸 한도와 무관)와 그 BVH를 리스트로. 삼각형마다 "종류"(칠, 유리, 타이어, 전조등, 경광등 …) |
 | `squeeze.mjs` | 긴 숫자 리스트와 이름표를 더 작게 묶기: 앞에 나온 것을 가리키고(LZ) 남은 것을 확률로 적는다(range coder). 작품 안의 풀이는 `main`의 맨 앞에서 한 번 |
 | `bake.mjs` | 세상을 빌드할 때 짓는다: `genAll()`(gen/all.js)을 Node에서 돌려 바뀐 리스트와 변수만 작품에 넣고, 그 뒤로 안 불리는 함수(도시를 만드는 코드 모두)는 뺀다 |
@@ -45,8 +45,8 @@ node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie   
 | `src/use.js` | F로 쓰는 것(계산대마다 하는 일, 승강기, 잠, 사격장), 계산대 털기, 유리 조각, 드론 격추 의뢰(`snStart`, `drStep`, `droneHit`) |
 | `src/fx.js` | 차의 불과 폭발(`burnStep`, `boom`), 경찰 헬기(`phStep`) |
 | `src/jobs.js` | 돈, 수배(`heatStep`), 일 다섯 가지(`msStart`, `msStep`), 정비소, 붙잡힘·병원 |
-| `src/hud.js` | 글줄, 작은 지도(`miniDraw`), 도움말 |
-| `src/render.js` | 게임의 그림(`moveStart`, `moveWork`: 세 단계), 비(`rainDraw`), 사진 모드의 그림(`stillWork`) |
+| `src/hud.js` | 글줄(`hudLine`: 복제본 하나가 한 줄, 자리와 크기는 `HLX HLY HLS HLE`), 작은 지도(`miniDraw`), 도움말(`tipAdd`) |
+| `src/render.js` | 게임의 그림(`moveStart`, `moveWork`: 세 단계), 비(`rainDraw`), 사진 모드의 그림(`stillWork`), **그래픽 카드의 그림**(`$GPU_picture`, `gpuReady`, `gpuPic`) |
 | `src/main.js` | 빛(`setLight`), 날씨(`weatherStep`), 한 프레임(`gameStep`), 카메라(`camSet`), 키, 글상자 스크립트 |
 | `ejs.mjs`, `inline.mjs`, `pack.mjs`, `paged.mjs` | JS 부분집합 → 엔트리 블록(다른 작품의 것을 복사) |
 
@@ -62,6 +62,8 @@ node test/play3.mjs               # 방 129곳의 문, 계산대마다 F, 로비
 node test/play4.mjs               # v0.3: 저격총과 드론, 층(승강기 차림·계단), 도로(다리·고가·3분 교통), 해변 (--only sniper,drones,floors,roads,beach)
 node test/phys.mjs                # v0.4: 물리 - 서기·주행·벽·차끼리·점프·물건·비행·물·경주·쓰러지기·교통 (--only leap,race; -v)
 node test/play5.mjs               # v0.5: 신 모드, 지도의 확대·목표·길, 비행 속도, 사진 카메라 (--only zoom,target,god,godcar,flight,photo)
+node test/gpu.mjs                 # v0.6: 진짜 그래픽 카드에서 - 준비 시간, CPU 그림과 화소마다 비교, 크기와 장수 (--ext 확장 폴더, --speed 빠르기만, --pics, --threads 12). 2분 남짓
+node test/flush.mjs               # 메시에서 색이 다른 두 면이 한 평면에 겹치는 곳
 node test/truth.mjs               # 물려받은 그림이 모두 새로 쏜 그림과 얼마나 다른지 (서기·돌기·운전·비·비행)
 node test/rooms.mjs               # 방을 종류마다 하나씩 밖과 안에서 찍음(test/shots/room_*)
 node test/speed.mjs               # 실제 시계로: 장면마다 그림 크기, 화소당 광선, 가장 긴 프레임 (--set qual=1 … 3: 화질 단계; --only farm,beach: 장면 고르기; --threads 12: 여러 스레드. 서로 느려지게 하니 하나씩, 아래 "속도를 잴 때"처럼)
@@ -71,6 +73,7 @@ node test/sizes.mjs out/city.ent  # 시작할 때 5,000칸을 넘는 리스트�
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie; node test/brute.mjs    # 격자와 모두 검사의 그림이 같은지 (--views 1,2: 나눠서 함께)
 node test/web.mjs                 # 실제 재생 화면(Chromium). --ext 확장 폴더의 재생기, --mode entry 엔트리 연산
 node test/site.mjs                # 실제 엔트리 사이트(로그인 없이, 저장 안 함): 불러오기 주소가 파일을 받는지, 편집기에 넣었다 꺼낸 블록이 같은지, 저장할 때 보낼 크기
+node test/pics6.mjs               # v0.6 설명서의 그림과 표(CPU, 카드)를 pic/에 (--table: 표만)
 node test/pics5.mjs               # v0.5 설명서의 그림(게임 화면 960×540)을 pic/에 (--only map,bolt --out test/shots)
 node test/pics4.mjs               # v0.4 설명서의 그림(사진 모드)을 pic/에 (--only leap,race --out test/shots)
 node test/pics3.mjs               # v0.3 설명서의 그림(게임 화면 960×540)을 pic/에 다시 만듦 (--only beach,pier --out test/shots)
@@ -94,6 +97,23 @@ cmd //c "start /b /wait /affinity FFF node test/speed.mjs out/city.ent --threads
 
 값이 뚝 떨어지면 먼저 게임과 상관없는 계산을 같은 때에 재 본다(그것도 25% 느려졌으면 코어가 바뀐 것). 두 판은 번갈아 두 번 넘게 재서 견준다.
 
+## v0.6에서 달라진 것: 그래픽 카드로 그리기 (U)
+
+- `$GPU_picture(폭, 높이)`(`src/render.js`)가 그림 한 장을 다 그린다. 가속기 v1.12가 이름을 보고 셰이더로 바꾼다. **물려받기가 없다**: 화소마다 새 광선 `gpN`개(1·2·4·8). `trace`·`surf`·`radiance`는
+  CPU의 그림과 같은 함수다. CPU용 손잡이(`skyQ`·`cheapR`·`thinSh` …)는 반복 앞에서 상수로 정해, 안 쓰는 가지가 셰이더에 들어가지 않는다.
+- `gpS`: 0 안 씀, 1 준비 중, 2 카드가 그림, 3 안 됨. 준비 중에는 0.7초에 한 번 16×9로만 부른다(그때마다 CPU가 돌리고, 가속기가 견준다). 그림은 그동안 CPU가 그린다.
+- 셰이더를 만드는 데 약 38초(RTX 4070, i5-13600KF), 스레드가 켜진 실제 화면에서는 50초쯤(그동안 가속기가 스레드 12개를 4개로 줄인다. 안 줄이면 84초). 크롬은 켜져 있는 동안만 기억한다. **광선을 쏘거나 잡음을 부르는 자리가 늘면 크게 늘어난다**: 세 곳에서 쏘고 38곳에서 잡음을 부르던 때는 2분이 넘었다. 그래서
+  `radiance`는 모든 광선을 한 자리에서 쏘고(`ph`: 0 그림·거울, 1 해, 2 등), `surf`는 땅의 종류마다 표(`NQ`)에서 잡음의 크기를 골라 한 자리에서 부른다(`M_GNOISE`).
+  `surf`나 `radiance`를 고치면 `node ../accel/gpu/why.mjs out/city.ent --save x.glsl`과 `ctime.mjs x.glsl`로 시간을 다시 잴 것.
+- 앞 바퀴의 값이 이어지면 가속기가 거절한다. `$GPU_picture`의 화소마다 맨 앞에서 `hitP`·`hitK`를 0으로 정하는 까닭이다. 거절한 까닭은 `why.mjs`가 말한다.
+- 그림의 크기는 `sizeCard`가 정한다. 카드의 시간은 화소에 비례하지 않는다: 크기와 상관없이 5 ms쯤이 들고, 쉬는 카드는 클럭을 내려 작은 그림도 느리고,
+  1/60초를 넘기면 화면 갱신을 기다린다("최고"에서는 크기를 45에서 104로 바꿔도 22~24 ms였다). 그래서 시간이 남으면 키우고, 줄여도 빨라지지 않으면 되돌린다. 비례한다고 보던 때는 해변에서 784×441에
+  갇혀 있었다(지금 1728×972, 같은 60장).
+- **한 평면에 두 색을 놓지 말 것**: 32비트 수로는 어느 면이 앞인지 화소마다 갈려서 자글자글하게 보인다. 메시는 `test/flush.mjs`가 찾는다(처음에 27곳: 얼굴과 머리카락, 굴착기, 보트의 의자 …).
+- 화질마다 그림 한 장에 쓸 시간은 `QGF`(1/60초의 1, 1.25, 1.25, 2배), 광선 수는 `QGN`.
+- **오브젝트는 하나다**(v0.5는 9개). 글줄 7개와 도움말·제목은 모두 `main`의 복제본이다. `let main$이름`은 복제본마다 따로인 변수(오브젝트 전용 변수). 도움말의 줄은 저절로 꺾이지 않으니
+  한 줄을 60자 안쪽으로.
+
 ## v0.5에서 달라진 것
 
 - **1초에 60장**(`SPEED` 60). 그림 한 장에 `FRAME` 12.8 ms. 화질 `qual` 0 ~ 3은 프레임 1·2·4·8개 그대로라 60·30·15·8장이 된다.
@@ -116,7 +136,7 @@ cmd //c "start /b /wait /affinity FFF node test/speed.mjs out/city.ent --threads
 
 ## 작품의 크기
 
-v0.5: project.json 4.34 MB, 저장할 때 15.50 MB로 어림(실제 편집기에서 **15.38 MB**). v0.4도 15.39 MB였다. 신 모드와 지도의 자리는 `trim`, `squeeze.mjs`, 전역의 `+=`를 "변수에 더하기" 블록으로 바꾸기(`changeGlobals`)로 벌었다. 남은 것이 거의 없으니, 다음 판에 무엇을 더하려면 또 먼저 줄여야 한다.
+v0.6: project.json 4.34 MB, 저장할 때 15.50 MB로 어림(실제 편집기에서 **15.38 MB**). v0.5: project.json 4.34 MB, 저장할 때 15.50 MB로 어림(실제 편집기에서 **15.38 MB**). v0.4도 15.39 MB였다. 신 모드와 지도의 자리는 `trim`, `squeeze.mjs`, 전역의 `+=`를 "변수에 더하기" 블록으로 바꾸기(`changeGlobals`)로 벌었다. 남은 것이 거의 없으니, 다음 판에 무엇을 더하려면 또 먼저 줄여야 한다.
 
 
 v0.3을 처음 냈을 때 project.json이 19.6 MB(블록 72,851개)여서 사이트의 불러오기가 실패했다(v0.2는 15.49 MB로 우연히 한도 바로 아래였다). 지금은 파일 4.2 MB, 편집기가 저장할 때 보내는 크기 15.15 MB(`test/site.mjs`가 실제 편집기에서 잰 값; 빌드의 `full`은 0.1 MB쯤 크게 어림한다). 셋으로 줄였다.

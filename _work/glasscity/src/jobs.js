@@ -29,13 +29,13 @@ let msClock = 0, msFreeze = 0, msOut = 0, msSeen = 0, msCool = 0, msTxt = '';
 let msArm = 1;
 let stJobs = 0, stEarn = 0, stRaces = 0, stBust = 0;
 // the words in the middle of the screen: what, for how long, and a number that changes with each new one
-let tC1 = '', tC2 = '', tCt = 0, tCn = 0;
+let tC1 = '', tC2 = '', tCt = 0;
 
 function say(atext, asecs) {
-  tC1 = atext; tC2 = ''; tCt = asecs * 1; tCn++;
+  tC1 = atext; tC2 = ''; tCt = asecs * 1;
 }
 function say2(atext, amore, asecs) {
-  tC1 = atext; tC2 = amore; tCt = asecs * 1; tCn++;
+  tC1 = atext; tC2 = amore; tCt = asecs * 1;
 }
 
 function crime(apts) {
