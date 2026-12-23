@@ -359,6 +359,7 @@ export class Compiler {
             if (v.isCloud || v.isRealTime) return ANY;
             if (this.saves && !owned && !list && isSaveFlag(v.name)) return I; // set to 1
             if (typeof v.name !== 'string' || !/^(?:\$|\?\?|\?!|!!)/.test(v.name)) return 0;
+            if (list && !owned && isGpuName(v.name)) return 0; // (stays on the graphics card: only the work writes to it)
             const known = list ? WRITTEN.lists : WRITTEN.variables;
             return !owned && Object.hasOwn(known, v.name) ? known[v.name] : ANY;
         };

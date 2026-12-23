@@ -10,7 +10,8 @@
  *   making    the browser compiles the shader (seconds for a large one), without holding up the
  *             work: the processor runs the loop as ever, and how long it takes is noted
  *   checking  the card and the processor both run it once and the results are compared: a shader has
- *             32-bit numbers, and some works need more. Plainly different ones: off
+ *             32-bit numbers, and some works need more. Plainly different ones: off (a long program is
+ *             first made once more in another form, as Windows' compiler gets some wrong: glsl.js, hidden)
  *   on        the card runs it. While that takes longer than the processor did: a rest
  *   resting   the processor runs it for 2 s, then 8, 32 ...; then the card has another try
  *   off       for good, and `why` tells the author the reason
@@ -19,8 +20,14 @@
  * after the loop in the work finds them in its lists. The lists a loop reads lie in one texture;
  * a copy is kept to see which of its rows have changed. A picture that takes long is drawn in strips,
  * as the driver gives up on a card that does not answer for two seconds.
+ *
+ * Lists that stay on the card (v1.13): one whose own name begins with $GPU. The work promises that only $GPU
+ * functions write to it once it has been read there, or that it changes the variable $GPU_SEND. Then nothing is compared: it is sent once
+ * (and again when it has another length, when $GPU_SEND has changed, or when the processor has run a loop that writes it), and what a loop
+ * writes into it, one item after the other, is copied on the card and never read back. For maps and pictures of millions of
+ * items, and for what one picture hands on to the next. The processor's own copy is then out of date while the card runs.
  */
-import { KEPT, STUCK, SCRATCH, Refused } from './glsl.js';
+import { KEPT, STUCK, SCRATCH, Refused, isGpuName, hidden } from './glsl.js';
 
 /** The texture the lists lie in is so many items wide (the shaders know it: & 4095, >> 12). */
 const WIDE = 4096;
@@ -37,6 +44,21 @@ const SOME = 0.01;
 const VERTEX = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
 
+// One channel of a loop's results into the rows of a list: round `first` + n is item `base` + first + n (from 0).
+const KEEP = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D R;
+uniform int row, base, first, count, wide, channel;
+out vec4 o;
+void main() {
+    int i = (int(gl_FragCoord.y) - row) * ${WIDE} + int(gl_FragCoord.x) - base - first;
+    if (i < 0 || i >= count) discard;
+    float v = texelFetch(R, ivec2(i % wide, i / wide), 0)[channel];
+    if (v < -8.0e37 || v > 8.0e37) discard; // KEPT, STUCK: the item stays what it was
+    o = vec4(v, 0.0, 0.0, 1.0);
+}`;
+
 /** The graphics card, shared by every work the page runs. Nothing is asked of it before a work has a loop for it. */
 export class Card {
     /**
@@ -51,6 +73,7 @@ export class Card {
         this.name = '';
         this.programs = new Map(); // a shader's text -> Program: a work that is started again finds its own
         this.targets = new Map();
+        this.misread = new Set(); // the texts the driver's compiler got wrong
     }
     /** The WebGL2 context, or null with the reason in `why`. */
     open() {
@@ -84,6 +107,21 @@ export class Card {
     no(why) { this.why = why; return null; }
     lose() { this.gl = null; this.why = '그래픽 장치와의 연결이 끊겼습니다'; this.programs.clear(); this.targets.clear(); }
 
+    /** The little program that copies results into a list on the card. */
+    get keeper() {
+        if (this.keep_?.card === this.gl) return this.keep_;
+        const { gl } = this;
+        const shader = gl.createShader(gl.FRAGMENT_SHADER);
+        gl.shaderSource(shader, KEEP);
+        gl.compileShader(shader);
+        const program = gl.createProgram();
+        gl.attachShader(program, this.vertex);
+        gl.attachShader(program, shader);
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('셰이더를 만들지 못했습니다 (KEEP)');
+        this.keep_ = { card: gl, program, at: Object.fromEntries(['R', 'row', 'base', 'first', 'count', 'wide', 'channel'].map((n) => [n, gl.getUniformLocation(program, n)])) };
+        return this.keep_;
+    }
     program(source) {
         let p = this.programs.get(source);
         if (!p) this.programs.set(source, (p = new Program(this, source)));
@@ -161,34 +199,53 @@ class Program {
 class Atlas {
     constructor(card) {
         this.card = card;
-        this.places = new Map(); // list -> { row, rows, copy: Float32Array }
+        this.places = new Map(); // list -> { row, rows, copy: Float32Array }; one that stays on the card: { row, rows, stays, sent: its length there or -1 }
         this.rows = 0;
         this.height = 0;
         this.texture = null;
     }
     /** Puts the items of these lists there, as far as they have changed. */
-    bring(lists, itemsOf) {
+    bring(lists, itemsOf, stays = () => false) {
         const { gl, maxSize } = this.card;
         const now = lists.map((l) => itemsOf(l));
         let need = false;
         lists.forEach((l, i) => { const p = this.places.get(l); if (!p || p.rows * WIDE <= now[i].length) need = true; });
         if (need) {
-            lists.forEach((l, i) => {
+            // (a list that has grown gets room to grow on, as long as there is room for all; nothing is changed before that is known)
+            const room = (slack) => {
+                const plan = new Map([...this.places].map(([l, p]) => [l, p.rows]));
+                lists.forEach((l, i) => { const rows = Math.ceil((now[i].length + 1) / WIDE), old = plan.get(l); if (old === undefined || old < rows) plan.set(l, old === undefined ? rows : Math.ceil(rows * slack)); });
+                return [plan, [...plan.values()].reduce((a, b) => a + b, 0)];
+            };
+            let [plan, all] = room(1.5);
+            if (all > maxSize) [plan, all] = room(1);
+            if (all > maxSize) throw new Error('읽는 리스트가 너무 커서 그래픽 장치에 다 들어가지 않습니다');
+            for (const l of lists) {
                 const old = this.places.get(l);
-                const rows = Math.ceil((now[i].length + 1) / WIDE);
-                if (!old || old.rows < rows) this.places.set(l, { row: 0, rows: old ? Math.ceil(rows * 1.5) : rows, copy: null });
-            });
+                if (!old || old.rows < plan.get(l)) this.places.set(l, { row: 0, rows: plan.get(l), copy: null, stays: stays(l), sent: -1, was: old && old.sent >= 0 ? old : null });
+            }
             let row = 0;
-            for (const p of this.places.values()) { p.row = row; p.copy = null; row += p.rows; }
+            const moves = []; // (what lies there for good moves along, on the card: the processor may not have it)
+            for (const p of this.places.values()) {
+                const from = p.was ?? p;
+                if (p.stays && this.texture && from.sent >= 0) { moves.push([from.row, row, from.rows]); p.sent = from.sent; p.newer = from.newer; }
+                p.was = null;
+                p.row = row; p.copy = null; row += p.rows;
+            }
             this.rows = row;
-            if (row > maxSize) throw new Error('읽는 리스트가 너무 커서 그래픽 장치에 다 들어가지 않습니다');
-            if (this.texture) gl.deleteTexture(this.texture);
+            const old = this.texture;
             this.texture = gl.createTexture();
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.texture);
             gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, WIDE, row);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+            if (old && moves.length) {
+                this.bindFrame(old);
+                for (const [from, to, rows] of moves) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, to, 0, from, WIDE, rows);
+            }
+            if (old) gl.deleteTexture(old);
+            this.framed = null;
         }
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.texture);
@@ -196,6 +253,7 @@ class Atlas {
             const p = this.places.get(l);
             const items = now[i];
             const n = items.length;
+            if (p.stays) { this.lay(p, items); return; }
             const fresh = p.copy === null;
             if (fresh) p.copy = new Float32Array(p.rows * WIDE);
             const { copy } = p;
@@ -219,7 +277,72 @@ class Atlas {
             send(rows);
         });
     }
-    dispose() { if (this.texture) this.card.gl?.deleteTexture(this.texture); this.texture = null; this.places.clear(); }
+    /** A list that stays on the card: all of it, when that is due. */
+    lay(p, items) {
+        const { gl } = this.card;
+        const n = items.length;
+        if (p.sent !== n) {
+            const rows = Math.ceil((n + 1) / WIDE);
+            const some = new Float32Array(Math.min(rows, 256) * WIDE);
+            for (let r = 0; r < rows; r += 256) {
+                const h = Math.min(256, rows - r);
+                const from = r * WIDE, end = Math.min(n, from + h * WIDE);
+                for (let k = from; k < end; k++) some[k - from] = items[k];
+                if (end < from + h * WIDE) some.fill(0, end - from);
+                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, p.row + r, WIDE, h, gl.RED, gl.FLOAT, some, 0);
+            }
+            p.sent = n;
+            p.newer = false;
+        }
+    }
+    /** Such a list as the card has it, for the processor. */
+    fetch(p, items) {
+        const { gl } = this.card;
+        p.newer = false;
+        this.bindFrame();
+        const n = Math.min(items.length, p.sent);
+        const some = new Float32Array(Math.min(Math.ceil(n / WIDE), 256) * WIDE * 4);
+        gl.readBuffer(gl.COLOR_ATTACHMENT0);
+        for (let k = 0; k < n; k += 256 * WIDE) {
+            const h = Math.min(256, Math.ceil((n - k) / WIDE));
+            gl.readPixels(0, p.row + k / WIDE, WIDE, h, gl.RGBA, gl.FLOAT, some);
+            for (let i = k, q = 0, end = Math.min(n, k + h * WIDE); i < end; i++, q += 4) items[i] = some[q];
+        }
+    }
+    /** The lists' texture as the place to draw to (or to copy from). */
+    bindFrame(texture = this.texture) {
+        const { gl } = this.card;
+        this.frame ??= gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
+        if (this.framed === texture) return;
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('그래픽 장치에 리스트를 둘 자리를 만들지 못했습니다');
+        this.framed = texture;
+    }
+    /** Copies one channel of a picture of results (rounds first .. first + count, `wide` a row) to where the list lies. */
+    keep(p, base, first, count, wide, texture, channel) {
+        const { card } = this;
+        const { gl } = card;
+        const { program, at } = card.keeper;
+        p.newer = true;
+        this.bindFrame();
+        gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.uniform1i(at.R, 1);
+        gl.uniform1i(at.row, p.row); gl.uniform1i(at.base, base); gl.uniform1i(at.first, first);
+        gl.uniform1i(at.count, count); gl.uniform1i(at.wide, wide); gl.uniform1i(at.channel, channel);
+        const top = Math.floor((base + first) / WIDE), end = Math.floor((base + first + count - 1) / WIDE);
+        gl.viewport(0, p.row + top, WIDE, end - top + 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    dispose() {
+        const { gl } = this.card;
+        if (this.texture) gl?.deleteTexture(this.texture);
+        if (this.frame) gl?.deleteFramebuffer(this.frame);
+        this.texture = null; this.frame = null; this.framed = null;
+        this.places.clear();
+    }
 }
 
 const middle = (list) => { const s = [...list].sort((a, b) => a - b); return s[s.length >> 1]; };
@@ -256,6 +379,11 @@ export class Gpu {
             cpu: [], card: [], rate: 0, runs: 0, wait: 2000, until: 0, size: 0, from: 0, hold: null, checks: 0, data: [], args: null,
         }));
         this.variable = vm.model.globals.findIndex((v) => v.name === '$GPU_STATE');
+        this.leftVar = vm.model.globals.findIndex((v) => v.name === '$GPU_LEFT');
+        this.sendVar = vm.model.globals.findIndex((v) => v.name === '$GPU_SEND');
+        this.listsVar = vm.model.globals.findIndex((v) => v.name === '$GPU_LISTS');
+        this.sentAt = undefined;
+        this.stays = vm.model.lists.map((v) => isGpuName(v.name));
         for (const r of this.refused) this.say(r.name, r.some ? r.why : `CPU로 돌립니다: ${r.why}`);
         if (this.loops.length && !card.open()) for (const s of this.loops) this.off(s, card.why, false);
         if (this.loops.length && !card.gl) this.say('WebGL', card.why);
@@ -275,12 +403,34 @@ export class Gpu {
         for (const s of this.loops) { if (s.state === 'on' || s.state === 'resting') return 2; if (s.state !== 'off') state = 1; }
         return state;
     }
-    tell() { if (this.variable >= 0) this.vm.globalSet?.[this.variable]?.(this.state); }
+    tell() {
+        if (this.variable >= 0) this.vm.globalSet?.[this.variable]?.(this.state);
+        // (of several loops one may be ready long before another: how many are still being made)
+        if (this.leftVar >= 0) this.vm.globalSet?.[this.leftVar]?.(this.loops.reduce((n, s) => n + (s.state === 'making' || s.state === 'checking' ? 1 : 0), 0));
+        if (this.listsVar >= 0) this.vm.globalSet?.[this.listsVar]?.(1); // (a work can see that lists can stay on the card)
+    }
 
     /* ---- what the compiled code calls ---- */
 
     /** Before a loop: true when all its rounds but the last are done. args: the values of loop.locals. */
     enter(id, args) {
+        const done = this.begin(id, args);
+        // (the processor writes them now: they have to be sent again)
+        if (!done && this.atlas) {
+            this.settle(this.loops[id]);
+            for (const slot of this.loops[id].loop.slots) { const p = this.stays[slot.l] && this.atlas.places.get(slot.l); if (p) p.sent = -1; }
+        }
+        return done;
+    }
+    /** Before the processor runs a loop: what only the card has of the lists it touches comes back. (While the loops of a work change over, one after the other.) */
+    settle(s) {
+        if (!this.atlas || !this.card.gl || this.card.gl.isContextLost()) return;
+        for (const l of new Set([...s.loop.inputs, ...s.loop.slots.map((x) => x.l)])) {
+            const p = this.stays[l] && this.atlas.places.get(l);
+            if (p?.newer) this.atlas.fetch(p, this.itemsOf(l));
+        }
+    }
+    begin(id, args) {
         const s = this.loops[id];
         s.from = 0;
         if (s.state === 'off') return false;
@@ -301,11 +451,13 @@ export class Gpu {
             if (!this.ready(s) || s.state === 'resting') { s.from = performance.now(); return false; }
             if (!this.draw(s, job)) return false;
             if (s.state === 'checking') {
+                this.settle(s);
                 s.hold = this.expect(s, job);
                 s.from = performance.now();
                 return false;
             }
             this.deliver(s, job);
+            s.after = s.whole ? job : null;
             const took = (performance.now() - from) / job.total;
             remember(s.card, took);
             s.runs++;
@@ -319,6 +471,7 @@ export class Gpu {
             return true;
         } catch (err) {
             if (!(err instanceof Refused) && !(err instanceof Error)) throw err;
+            if (err.stuck && this.another(s)) { s.from = performance.now(); return false; }
             this.off(s, err.message);
             return false;
         }
@@ -326,10 +479,24 @@ export class Gpu {
     /** After a loop, whoever has run it. */
     end(id) {
         const s = this.loops[id];
+        if (s.after) { this.last(s, s.after); s.after = null; }
         if (!s.from) return;
         remember(s.cpu, (performance.now() - s.from) / s.rounds);
         s.from = 0;
         if (s.hold) this.compare(s);
+    }
+    /** The last round is the processor's, but where lists stay on the card it has read old values: the card's results take its place. */
+    last(s, job) {
+        const keeps = new Set(s.kept.map((x) => x.k));
+        s.loop.slots.forEach((slot, k) => {
+            if (keeps.has(k)) return;
+            const where = job.slots[k];
+            const p = job.total * s.stride;
+            const v = s.data[slot.out >> 2][p + (slot.out & 3)];
+            const at = where ? where.steps.reduce((sum, step, l) => sum + (job.counts[l] - 1) * step, where.base) : s.data[(slot.out + 1) >> 2][p + ((slot.out + 1) & 3)];
+            const items = this.itemsOf(slot.l);
+            if (v !== KEPT && v !== STUCK && at >= 1 && at <= items.length && at === Math.floor(at)) items[at - 1] = v;
+        });
     }
     become(s, state) { s.state = state; this.tell(); }
     /** Whether the browser is making a shader now. (Asked after every frame, looked at four times a second.) */
@@ -373,13 +540,26 @@ export class Gpu {
         return { read, counts, total, wide, rows: Math.ceil(total / wide), slots };
     }
     note(s, text) { if (s.notes.includes(text)) return; s.notes.push(text); this.say(s.loop.name, text); }
+    /** The card's results are not the processor's. True: that may be the driver's compiler, and the program is made once more in the other form. */
+    another(s) {
+        const { card } = this;
+        if (!/direct3d|d3d/i.test(card.name) || card.misread.has(s.text)) return false;
+        const text = hidden(s.text);
+        if (text === s.text) return false;
+        card.misread.add(s.text);
+        s.program = card.program(text);
+        s.checks = 0;
+        this.become(s, 'making');
+        return true;
+    }
     /** Whether there is a shader for the loop as it is now. */
     ready(s) {
         const lengths = new Map(s.loop.scratch.map((x) => [x.l, this.itemsOf(x.l).length]));
         const key = s.loop.scratch.filter((x) => !x.single).map((x) => lengths.get(x.l)).join();
         if (s.key !== key) {
             s.key = key;
-            s.program = this.card.program(s.loop.source(lengths));
+            s.text = s.loop.source(lengths);
+            s.program = this.card.program(this.card.misread.has(s.text) ? hidden(s.text) : s.text);
             s.checks = 0;
             this.become(s, 'making');
         }
@@ -397,8 +577,25 @@ export class Gpu {
         this.atlas ??= new Atlas(card);
         const { all, inputs } = loop;
         const wanted = inputs.filter((l) => all.reads.has(l) || loop.scratch.some((x) => x.l === l));
-        if (wanted.length) this.atlas.bring(wanted, (l) => this.itemsOf(l));
-        const target = card.target(loop.width, loop.targets, job.wide, job.rows);
+        // (results that stay on the card: where they go must be one place after the other. While they are being compared they come back like the others)
+        s.kept = s.state === 'checking' ? [] : loop.slots.flatMap((slot, k) => (this.stays[slot.l] ? [{ slot, k, base: this.straight(s, job, k) }] : []));
+        const lists = [...new Set([...wanted, ...s.kept.map((x) => x.slot.l)])];
+        // (where lists stay on the card, the card runs the last round as well: see last)
+        s.whole = s.state !== 'checking' && lists.some((l) => this.stays[l]);
+        const all_ = job.total + (s.whole ? 1 : 0);
+        const high = Math.ceil(all_ / job.wide);
+        if (this.sendVar >= 0) {
+            const now = vm.globalGet[this.sendVar]();
+            if (now !== this.sentAt) { this.sentAt = now; for (const p of this.atlas.places.values()) if (p.stays && !p.newer) p.sent = -1; } // (not what a loop has written there since)
+        }
+        if (lists.length) this.atlas.bring(lists, (l) => this.itemsOf(l), (l) => this.stays[l]);
+        const back = Array.from({ length: loop.targets }, () => s.kept.length === 0);
+        if (s.kept.length) {
+            const keeps = new Set(s.kept.map((x) => x.k));
+            loop.slots.forEach((slot, k) => { if (!keeps.has(k)) { back[slot.out >> 2] = true; if (!slot.poly) back[(slot.out + 1) >> 2] = true; } });
+            for (const x of [...loop.pushes, ...loop.sums, ...loop.lasts]) back[x.out >> 2] = true;
+        }
+        const target = card.target(loop.width, loop.targets, job.wide, high);
         gl.useProgram(program.program);
         const at = (name) => program.at.get(name);
         const T = new Int32Array(Math.max(1, inputs.length) * 2);
@@ -410,25 +607,34 @@ export class Gpu {
         gl.uniform4fv(at('S'), pack(loop.stepPolys.map((p) => loop.valueOf(p, job.read))));
         gl.uniform1iv(at('N'), new Int32Array(job.counts));
         gl.uniform1i(at('wide'), job.wide);
-        gl.uniform1i(at('total'), job.total);
+        gl.uniform1i(at('total'), all_);
         gl.uniform1f(at('one'), 1);
         this.seed = (this.seed + 0x9e3779b9) >>> 0;
         gl.uniform1ui(at('seed'), this.seed);
-        if (!wanted.length) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); }
-        const size = job.wide * job.rows * target.stride;
-        for (let t = 0; t < loop.targets; t++) if (!s.data[t] || s.data[t].length < size) s.data[t] = new Float32Array(size);
+        if (!lists.length) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); }
+        const size = job.wide * high * target.stride;
+        for (let t = 0; t < loop.targets; t++) if (back[t] && (!s.data[t] || s.data[t].length < size)) s.data[t] = new Float32Array(size);
+        const any = back.includes(true);
+        const one = this.one ??= new Float32Array(4);
         // strips: short at first, then as long as the time allows
         let guess = s.rate; // ms for one row
-        for (let row = 0; row < job.rows;) {
-            const most = guess > 0 ? Math.max(1, Math.floor(STRIP / guess)) : Math.max(1, Math.min(job.rows >> 5, Math.ceil(16384 / job.wide)));
-            const rows = Math.min(job.rows - row, most);
+        for (let row = 0; row < high;) {
+            const most = guess > 0 ? Math.max(1, Math.floor(STRIP / guess)) : Math.max(1, Math.min(high >> 5, Math.ceil(16384 / job.wide)));
+            const rows = Math.min(high - row, most);
             const from = performance.now();
             gl.viewport(0, 0, job.wide, rows);
             gl.uniform1i(at('first'), row * job.wide);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
-            for (let t = 0; t < loop.targets; t++) {
+            for (let t = 0; t < loop.targets; t++) if (back[t]) {
                 gl.readBuffer(gl.COLOR_ATTACHMENT0 + t);
                 gl.readPixels(0, 0, job.wide, rows, target.format, gl.FLOAT, s.data[t], row * job.wide * target.stride);
+            }
+            if (!any) { gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, 1, 1, target.format, gl.FLOAT, one); } // (waits for the card: the time tells how long the next strip may be)
+            if (s.kept.length) {
+                const first = row * job.wide, count = Math.min(rows * job.wide, all_ - first);
+                for (const { slot, base } of s.kept) this.atlas.keep(this.atlas.places.get(slot.l), base, first, count, job.wide, target.textures[slot.out >> 2], slot.out & 3);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+                gl.useProgram(program.program);
             }
             const each = (performance.now() - from) / rows;
             // (the first strips of a shader hold what the driver still has to do for it; and no strip more than eight times the last)
@@ -440,11 +646,22 @@ export class Gpu {
         if (gl.isContextLost()) { this.off(s, '그래픽 장치와의 연결이 끊겼습니다'); return false; }
         const error = gl.getError();
         if (error !== gl.NO_ERROR) throw new Error(`그래픽 장치의 오류 ${error}`);
-        if (loop.guarded) {
+        if (loop.guarded && back[0]) {
             const data = s.data[0];
-            for (let i = 0, p = 0; i < job.total; i++, p += target.stride) if (data[p] === STUCK) throw new Refused('안쪽 반복이 끝나지 않는 바퀴가 있습니다 (32비트 숫자로는 다르게 돌 수 있습니다)');
+            for (let i = 0, p = 0; i < job.total; i++, p += target.stride) if (data[p] === STUCK) throw Object.assign(new Refused('안쪽 반복이 끝나지 않는 바퀴가 있습니다 (32비트 숫자로는 다르게 돌 수 있습니다)'), { stuck: true });
         }
         return true;
+    }
+    /** For a list that stays on the card: the item (from 0) the first round writes. Every round must write the next one. */
+    straight(s, job, k) {
+        const where = job.slots[k];
+        const name = s.loop.listName(s.loop.slots[k].l);
+        const no = () => { throw new Refused(`그래픽 카드에 두는 리스트 ‘${name}’에는 바퀴마다 다음 항목을 차례로 써야 합니다`); };
+        if (where === null) no();
+        for (let l = job.counts.length - 1, each = 1; l >= 0; l--) { if (job.counts[l] > 1 && where.steps[l] !== each) no(); each *= job.counts[l]; }
+        const base = where.base - 1;
+        if (!Number.isInteger(base) || base < 0 || base + job.total >= this.itemsOf(s.loop.slots[k].l).length) throw new Refused(`그래픽 카드에 두는 리스트 ‘${name}’의 항목이 모자랍니다`);
+        return base;
     }
     /** Writes one slot's results into `items` as the rounds would have, one after the other. seen: gets a 1 for every item written. */
     scatter(s, job, k, items, seen = null) {
@@ -486,7 +703,8 @@ export class Gpu {
     deliver(s, job) {
         const { loop, data, stride } = s;
         const { vm } = this;
-        loop.slots.forEach((slot, k) => this.scatter(s, job, k, this.itemsOf(slot.l)));
+        const keeps = new Set(s.kept.map((x) => x.k));
+        loop.slots.forEach((slot, k) => { if (!keeps.has(k)) this.scatter(s, job, k, this.itemsOf(slot.l)); });
         if (loop.pushes.length) {
             for (const l of new Set(loop.pushes.map((x) => x.l))) {
                 const mine = loop.pushes.filter((x) => x.l === l);
@@ -582,6 +800,7 @@ export class Gpu {
             const slack = Math.max(0.02 * Math.abs(real), 1e-3) + 0.01 * hold.all[k] + (20 * Math.abs(sum)) / hold.job.total;
             if (!(Math.abs(real - sum) <= slack)) wrong = `변수 ‘${loop.nameOf(x.n)}’에 더한 값: GPU ${sum}, CPU ${real}`;
         });
+        if ((wrong || (count && bad / count > SOME)) && this.another(s)) return;
         if (wrong) { this.off(s, `CPU와 답이 다릅니다 (${wrong})`); return; }
         const share = count ? bad / count : 0;
         s.different = share;

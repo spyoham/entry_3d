@@ -48,6 +48,19 @@ const refuse = (why) => { throw new Refused(why); };
 export const SCRATCH = 256;
 /** Rounds of the inner loops one pixel may go through, all together, before it is given up. */
 const PATIENCE = 2000000;
+/** Shorter programs than this are not taken to be misread by the driver's compiler. */
+const LONG = 24000;
+/**
+ * Microsoft's compiler for shaders (under every browser on Windows) follows the constants a variable begins with through the loops. In a long program it
+ * can get that wrong: it holds the way out of a loop, or a branch, for certain that is not (found with a ray tracer of 50,000 letters, _work/circuit: a
+ * black picture, or one without its walls; by OpenGL the same program is right). The program once more, with something added to each such constant that the
+ * compiler cannot know: a uniform that is always 0. It takes longer to make (by 0 to 40 %), so only one whose results were wrong is made so (gpu.js, another).
+ * The same text when there is nothing to hide, or the program is short.
+ */
+export function hidden(source) {
+    if (source.length < LONG) return source;
+    return source.replace(/^((?:float )?[a-z]\d+ = -?\d+\.\d+(?:e-?\d+)?);$/gm, '$1 + nil;').replace('uniform float one;', 'uniform float one, nil;');
+}
 const NAME = /^\s*\$GPU(?![A-Za-z0-9])/i;
 /** Whether a function of this name is meant for the graphics card. */
 export const isGpuName = (label) => typeof label === 'string' && NAME.test(label);

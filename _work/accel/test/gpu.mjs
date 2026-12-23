@@ -320,7 +320,7 @@ function randomWork(seed, whole) {
 }
 const tally = { ran: 0, stayed: 0, off: 0 };
 const reasons = new Map();
-const random = Number(opt('random', 150));
+const random = parts === 'rest' || parts === 'stay' ? 0 : Number(opt('random', 150));
 const first = Number(opt('seed', 1));
 for (let k = 0; k < random; k++) {
     const seed = only ? Number(only) : first + k;
@@ -344,13 +344,17 @@ for (const [why, n] of reasons) console.log(`   ${n} × ${why}`);
 /* ------------------------------------------------------------------ 3. and 4. --- */
 
 /** A function of so many calculations that the browser's compiler needs a while. */
-function slowToMake() {
+function slowToMake(many = 24) {
     return work((p, t) => {
-        const some = Array.from({ length: 24 }, (_, k) => p.variable('q' + k, 0));
-        const f = p.func('mix', ['a'], [], ([a]) => ({ body: some.map((q, k) => b.setv(q, b.math(b.add(b.mul(k ? v(some[k - 1]) : a(), 1.01 + k / 100), b.item(t.IN, b.add(b.qm(a(), 400 + k, 'MOD'), 1))), 'sin'))), result: b.add(v(some[23]), a()) }));
+        const some = Array.from({ length: many }, (_, k) => p.variable('q' + k, 0));
+        const f = p.func('mix', ['a'], [], ([a]) => ({ body: some.map((q, k) => b.setv(q, b.math(b.add(b.mul(k ? v(some[k - 1]) : a(), 1.01 + k / 100), b.item(t.IN, b.add(b.qm(a(), 400 + k, 'MOD'), 1))), 'sin'))), result: b.add(v(some[many - 1]), a()) }));
         const inside = [b.setv(t.c, 0), b.repeat(3, [b.chgv(t.c, 1), ...Array.from({ length: 10 }, (_, k) => b.iff(b.cmp(b.qm(v(t.i), k + 2, 'MOD'), 'EQUAL', v(t.c)), [b.setv(t.d, f(b.add(v(t.d), k)))])), tail()])];
         return rounds(t, [b.setv(t.d, v(t.x)), ...inside, b.put(t.OUT, v(t.i), v(t.d))]);
     });
+}
+/** A long program that is soon made: 600 steps one after the other. */
+function wordyOne() {
+    return work((p, t) => rounds(t, [b.setv(t.d, v(t.x)), ...Array.from({ length: 600 }, (_, k) => b.setv(t.d, b.math(b.add(b.mul(v(t.d), 1.01 + k / 1000), b.item(t.IN, b.add(b.qm(v(t.i), 400 + k, 'MOD'), 1))), 'sin'))), b.put(t.OUT, v(t.i), v(t.d))]));
 }
 /** A picture of 512 x 256 whose pixels take more and more rounds once the card draws it, up to 640,000 each: far longer than one strip may take. */
 function smallThenLarge() {
@@ -369,6 +373,41 @@ function longToRun() {
     });
 }
 
+/**
+ * Lists that stay on the card ($GPU …): a map sent once, a picture handed on from frame to frame and never read back.
+ * n: how long the pictures are; the map changes in frame 6 (with $GPU_SEND); an ordinary list outgrows its place in frame 9, so that all is laid anew.
+ */
+function staying(n, wide) {
+    const p = new b.Project('staying');
+    const t = {};
+    for (const [name, value] of Object.entries({ W: wide, H: n / wide, x: 0, y: 0, i: 0, frame: 0, k: 0, $GPU_SEND: 0, $GPU_LISTS: 0, $GPU_STATE: 0 })) t[name] = p.variable(name, value);
+    const map = p.list('$GPU 지도', Array.from({ length: 5000 }, (_, i) => (i * 37) % 101)), now = p.list('$GPU 지금', Array(n).fill(3)), old = p.list('$GPU 앞', Array(n).fill(5));
+    const plain = p.list('IN', Array.from({ length: 480 }, (_, i) => i)), out = p.list('OUT', Array(n).fill(0)), sum = p.list('OUT2', Array(n).fill(0));
+    const pic = (inside) => [b.setv(t.i, 0), b.setv(t.y, 0), b.repeat(v(t.H), [b.setv(t.x, 0), b.repeat(v(t.W), [b.chgv(t.i, 1), ...inside, b.chgv(t.x, 1), tail()]), b.chgv(t.y, 1), tail()])];
+    const from = b.item(old, b.add(b.qm(b.add(v(t.i), 6), n, 'MOD'), 1)); // (the pixel seven further on, as it was)
+    const f1 = p.func('$GPU 하나', [], [], () => ({ body: pic([b.put(now, v(t.i), b.qm(b.add(b.add(b.mul(from, 3), b.mul(b.item(map, b.add(b.qm(b.mul(v(t.i), 7), 5000, 'MOD'), 1)), 1)), b.add(v(t.frame), b.mul(b.item(plain, b.add(b.qm(v(t.i), 480, 'MOD'), 1)), 1))), 65521, 'MOD'))]) }));
+    const f2 = p.func('$GPU 둘', [], [], () => ({ body: pic([b.put(old, v(t.i), b.mul(b.item(now, v(t.i)), 1)), b.put(out, v(t.i), b.sub(b.item(now, v(t.i)), -1))]) }));
+    const f3 = p.func('$GPU 셋', [], [], () => ({ body: pic([b.put(sum, v(t.i), b.add(b.mul(b.item(old, b.sub(n + 1, v(t.i))), 1), b.len(plain)))]) }));
+    p.object('o', [b.onStart(b.forever([b.chgv(t.frame, 1),
+        b.iff(b.cmp(v(t.frame), 'EQUAL', 6), [b.setv(t.k, 0), b.repeat(5000, [b.chgv(t.k, 1), b.put(map, v(t.k), b.qm(v(t.k), 89, 'MOD')), tail()]), b.chgv(t.$GPU_SEND, 1)]),
+        b.iff(b.cmp(v(t.frame), 'EQUAL', 9), [b.setv(t.k, 0), b.repeat(9000, [b.chgv(t.k, 1), b.push(plain, v(t.k)), tail()])]),
+        f1(), f2(), f3()]))]);
+    return JSON.parse(JSON.stringify(p.json()));
+}
+if (['all', 'rest', 'stay'].includes(parts)) {
+    for (const [n, wide] of [[480, 40], [9600, 120], [20480, 5120]]) {
+        const out = await page.evaluate(([p]) => both(p, { frames: 14 }), [staying(n, wide)]);
+        const mine = out.names.lists.map((x) => /^\$GPU/.test(x));
+        for (const [a, g] of out.frames) { a.lists = a.lists.filter((_, i) => !mine[i]); g.lists = g.lists.filter((_, i) => !mine[i]); }
+        out.names.lists = out.names.lists.filter((_, i) => !mine[i]);
+        const bad = difference(out, true), at = (name) => out.frames.at(-1)[1].globals[out.names.globals.indexOf(name)];
+        if (out.errors.length || bad) fail(`lists that stay on the card, ${n}`, out.errors[0] ?? bad);
+        else if (out.loops.length !== 3 || out.loops.some((l) => l.state !== 'on' || l.runs < 10) || at('$GPU_LISTS') !== 1) fail(`lists that stay on the card, ${n}`, JSON.stringify([out.loops, at('$GPU_LISTS'), out.refused]));
+        else passed++;
+    }
+    const wrong = await page.evaluate(([p]) => both(p, { frames: 4 }), [work((p, t) => { const stay = p.list('$GPU 자리', Array(2000).fill(0)); return rounds(t, [b.put(stay, b.add(b.mul(v(t.i), 2), 1), v(t.i))]); })]);
+    if (!/차례로/.test(wrong.loops[0]?.why ?? '') || difference(wrong, true)) fail('a list on the card written by twos', JSON.stringify([wrong.loops, wrong.refused, difference(wrong, true)])); else passed++;
+}
 if (parts === 'all' || parts === 'rest') {
     const project = work(CAN['a picture']);
     const plain = makeVm(project, { mode: 'js' }).source;
@@ -383,7 +422,7 @@ if (parts === 'all' || parts === 'rest') {
     if (makeVm(without.json(), { mode: 'js', gpu: {} }).source !== makeVm(without.json(), { mode: 'js' }).source) fail('no $GPU function', 'the option changes the code'); else passed++;
     const out = await page.evaluate(async ([p, software]) => { const { Card } = await import('/src/gpu.js'); return both(p, { frames: 8, card: new Card({ software, eager: true }), lose: 4 }); }, [project, software]);
     const bad = difference(out, true);
-    const late = await page.evaluate(async ([p, slow, long, growing, software]) => {
+    const late = await page.evaluate(async ([p, slow, long, growing, software, wordy]) => {
         const { Vm } = await import('/src/runtime.js');
         const { Card } = await import('/src/gpu.js');
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -408,6 +447,15 @@ if (parts === 'all' || parts === 'rest') {
         if (software) return { small, grow: { ...grow, grown } };
         let frames = 0;
         const making = await run(slow, new Card({ software, eager: true }), 25000, (vm) => { if (vm.gpu.loops[0].state === 'making') frames++; return vm.gpu.loops[0].runs > 2; });
+        // (a driver whose compiler gets long programs wrong: only as they are first written, or whatever is done)
+        const misled = [];
+        for (const always of [false, true]) {
+            const card = new Card({ software, eager: true }), gl = card.open(), give = gl.shaderSource;
+            let long = 0;
+            gl.shaderSource = function (h, t) { const it = t.length >= 24000; if (it) long++; return give.call(this, h, it && (always || !/\bnil\b/.test(t)) ? t.replace(/\no0 = /, '\no0 = 1.0 + ') : t); };
+            const r = await run(wordy, card, 25000, (vm) => vm.gpu.loops[0].runs > 2 || vm.gpu.loops[0].state === 'off');
+            misled.push({ long, state: r.state, errors: r.errors.length, misread: card.misread.size });
+        }
         const card = new Card({ software, eager: true });
         let drawn = 0;
         let most = 0;
@@ -420,11 +468,13 @@ if (parts === 'all' || parts === 'rest') {
             drawn = 0;
             return (n >= 640000 && vm.gpu.loops[0].runs > 12) || vm.gpu.loops[0].state === 'off';
         });
-        return { small, grow: { ...grow, grown }, making: { ...making, frames }, strips: { ...strips, lost: card.gl === null, most, last } };
-    }, [work((p, t) => [b.setv(t.i, 0), b.repeat(70, [b.chgv(t.i, 1), b.put(t.OUT, v(t.i), v(t.i)), tail()])]), slowToMake(), longToRun(), smallThenLarge(), software]);
+        return { small, grow: { ...grow, grown }, misled, making: { ...making, frames }, strips: { ...strips, lost: card.gl === null, most, last } };
+    }, [work((p, t) => [b.setv(t.i, 0), b.repeat(70, [b.chgv(t.i, 1), b.put(t.OUT, v(t.i), v(t.i)), tail()])]), slowToMake(), longToRun(), smallThenLarge(), software, wordyOne()]);
     if (late.small.state !== 'resting' || late.small.errors.length) fail('a loop too small for the card', JSON.stringify(late.small)); else passed++;
     if (!late.grow.grown || late.grow.state !== 'on' || late.grow.runs <= late.grow.grown || late.grow.errors.length) fail('small at first, then large', JSON.stringify(late.grow)); else passed++;
     if (!software) {
+        const want = JSON.stringify([{ long: 2, state: 'on', errors: 0, misread: 1 }, { long: 2, state: 'off', errors: 0, misread: 1 }]);
+        if (JSON.stringify(late.misled) !== want) fail('a compiler that gets a long program wrong', JSON.stringify(late.misled)); else passed++;
         if (late.making.state !== 'on' || late.making.worst > 700) fail('the work goes on while a shader is made', JSON.stringify(late.making)); else passed++;
         if (late.strips.state !== 'on' || late.strips.lost || late.strips.last.n < 640000 || late.strips.last.drawn < Math.max(2, Math.floor(late.strips.last.ms / 60))) fail('a picture that takes long', JSON.stringify(late.strips)); else passed++;
         console.log(`a large shader took ${(late.making.took / 1000).toFixed(1)} s, with ${late.making.frames} frames meanwhile (the longest ${late.making.worst.toFixed(0)} ms); a picture of ${late.strips.last.ms} ms was drawn in ${late.strips.last.drawn} strips`);
