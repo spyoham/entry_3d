@@ -1,6 +1,6 @@
 // The sounds, worked out here (nothing recorded): engines by their cylinders' firings through their exhaust pipes, tyres, bumps, the start's lights.
 //   node sounds.mjs   writes them to out/snd/ to listen to
-import fs from 'node:fs'; import path from 'node:path'; import url from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import url from 'node:url'; import cp from 'node:child_process';
 const SR = 32000;
 export const REF = [4080, 3360, 3600, 3840, 3360]; // (turns a minute of the pieces: 0.5 s are a whole number of cycles)
 const noise = ((s) => () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 2147483648 - 1; })(77);
@@ -30,6 +30,9 @@ function engine(e, rpm, load) {
 }
 const shape = (n, up, down) => (i) => Math.min(1, i / (up * SR)) * Math.min(1, (n - i) / (down * SR));
 const make = (sec, f, up = 0.03, down = 0.08) => { const n = Math.round(sec * SR), s = shape(n, up, down), x = f(n); return x.map((v, i) => v * s(i)); };
+// (the site takes mp3 only)
+const FFMPEG = fs.existsSync('E:/ffmpeg-7.0.1-full_build/bin/ffmpeg.exe') ? 'E:/ffmpeg-7.0.1-full_build/bin/ffmpeg.exe' : 'ffmpeg';
+const mp3 = (w) => cp.execFileSync(FFMPEG, ['-v', 'error', '-f', 'wav', '-i', 'pipe:0', '-ac', '1', '-b:a', '80k', '-f', 'mp3', 'pipe:1'], { input: w, maxBuffer: 1 << 26 });
 export function sounds() {
     const L = []; E.forEach((e, k) => { L.push([`eng${k + 1}a`, engine(e, REF[k], true)], [`eng${k + 1}b`, engine(e, REF[k], false)]); });
     // (all sounds are played as fast as the engine: three of each tyre sound, for a slow, a middle and a fast one)
@@ -39,6 +42,6 @@ export function sounds() {
     });
     for (const [k, g] of [[1, 0.35], [2, 0.6]]) L.push([`hit${k}`, make(0.35, (n) => { const x = Float64Array.from({ length: n }, (_, i) => noise() * Math.exp(-i / SR * 16)); return even(mix([low(x, 300), 5], [reson(x, 180, 3), 5], [reson(x, 640, 5), 2], [x, 0.3]), g).map((v, i) => v * Math.exp(-i / SR * 9)); }, 0.001, 0.1)]);
     for (const [k, f, s] of [[1, 440, 0.25], [2, 880, 0.6]]) L.push([`beep${k}`, make(s, (n) => Float64Array.from({ length: n }, (_, i) => 0.35 * Math.sin(2 * Math.PI * f * i / SR) + 0.1 * Math.sin(6 * Math.PI * f * i / SR)), 0.01, 0.12)]);
-    return L.map(([name, x]) => ({ id: name, name, buf: wav(Array.from(x)), ext: 'wav', duration: +(x.length / SR).toFixed(3) }));
+    return L.map(([name, x]) => ({ id: name, name, buf: mp3(wav(Array.from(x))), ext: 'mp3', duration: +(x.length / SR).toFixed(3) }));
 }
-if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) { const d = path.join(path.dirname(url.fileURLToPath(import.meta.url)), 'out/snd'); fs.mkdirSync(d, { recursive: true }); let n = 0; for (const s of sounds()) { fs.writeFileSync(path.join(d, s.name + '.wav'), s.buf); n += s.buf.length; } console.log(`${(n / 1e6).toFixed(2)} MB`); }
+if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) { const d = path.join(path.dirname(url.fileURLToPath(import.meta.url)), 'out/snd'); fs.mkdirSync(d, { recursive: true }); let n = 0; for (const s of sounds()) { fs.writeFileSync(path.join(d, s.name + '.mp3'), s.buf); n += s.buf.length; } console.log(`${(n / 1e6).toFixed(2)} MB`); }
