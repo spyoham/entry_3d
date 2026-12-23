@@ -349,3 +349,7 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
   `_work/tessvm/macrun.mjs <작품> --port <포트>`(값은 `article/out/mac-tessvm-<판>.txt`에 적어 둠).
 - `--times`는 작품마다 브라우저를 새로 엽니다. Playwright의 시계는 한 번 넣으면 그 브라우저 컨텍스트의 모든 새 페이지에 처음부터
   들어가서(performance, Date, 이벤트 시각 모두) 실제 시간을 따로 챙겨 둘 틈이 없기 때문입니다.
+
+**1.12 소식 글 (`article112/`, 2026-12-23).** 1.6 뒤로 바뀐 것을 모은 둘째 글. 결과물은 `노하우 팁/엔트리 가속기 1.12/`(첨부할 `GPU 예제.ent` 포함).
+글은 `content.mjs`에 있고 숫자는 `엔트리 가속기/README.md`와 `유리 도시 v0.6 설명서.md`에서 옮겨 적은 것입니다(측정 파일에서 읽지 않음).
+`node article112/shots.mjs`(예제 실행 화면, 설정 창) → `build.mjs` → `boardcheck.mjs` → `build.mjs --no-shots`. 예행연습은 `_work/turbo/article/rehearse.mjs --helper`.
