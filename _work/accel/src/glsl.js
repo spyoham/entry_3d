@@ -33,6 +33,9 @@
  *   - appended to, the same number of items in every round;
  *   - scratch paper: a short list, written and read again within the round: an array of the shader.
  *
+ * What is known before the loop begins - a variable that has just been given a certain number, an
+ * argument that is one - is put in first, and what can then never run is left out (Folded).
+ *
  * The code is read as wasm.js reads it: from the JavaScript the compiler has written.
  */
 import { Reader, Unsupported, visit } from './wasm.js';
@@ -557,7 +560,7 @@ class Book {
     /** What the author calls it. */
     nameOf(name, fn = null) {
         if (name[0] === 'g') return this.m.globals[Number(name.slice(1))].name;
-        if (name[0] === 'f') return this.labelOf(this.c.fns[Number(name.slice(1))]);
+        if (name[0] === 'f') return this.labelOf(this.c.fns[parseInt(name.slice(1), 10)]);
         if (name[0] === 'p') return `${this.labelOf(fn)}의 ${Number(name.slice(1)) + 1}번째 값`;
         const raw = this.m.functions[fn.index]?.localVariables ?? [];
         return raw.find((x) => 'v_' + this.c.identOf(x.id) === name)?.name ?? name;
@@ -596,10 +599,13 @@ class Book {
     /** Whether anybody may look at a variable after a loop has run, before it is given another value. (In doubt: yes.) */
     readAfter(n, unit, loop) {
         let read = false;
-        const flow = new Flow(this, (x) => { if (x === n) read = true; }, [], { loop, name: n });
-        const end = flow.list(unit.body, new Set());
-        if (unit.ret) flow.value(unit.ret, flow.list(unit.retPre, end ?? new Set()) ?? new Set());
+        const leaves = [];
+        const flow = new Flow(this, (x) => { if (x === n) read = true; }, leaves, { loop, name: n });
+        const end = flow.list(unit.retPre, meet([flow.list(unit.body, new Set()), ...leaves]) ?? new Set()) ?? new Set();
+        if (unit.ret) flow.value(unit.ret, end);
         if (read || n[0] !== 'g') return read;
+        // (given another value by the function itself, before it is done)
+        if (end.has(n)) return false;
         if (this.m.globals[Number(n.slice(1))].visible) return true;
         const word = new RegExp(`\\b${n}\\b`);
         if (this.scripts.some((text) => word.test(text))) return true;
@@ -697,6 +703,258 @@ class Flow {
     }
 }
 
+/* ------------------------------------------------------- how long a value is wanted --- */
+
+/**
+ * Finds out of a function's own variables, for every statement, which of them are read later on before they are given
+ * another value. Every statement gets: before, after (those wanted there), exits (those wanted where a break or
+ * continue in it leads to), gives (those it sets), dead (nobody wants what it does). All of them are sets, as the bits of a BigInt.
+ * (The compiler of the driver takes many times as long for a variable that seems to be wanted everywhere: Writer.begin.)
+ */
+class Lives {
+    constructor() { this.bits = new Map(); }
+    bit(n) { let b = this.bits.get(n); if (b === undefined) this.bits.set(n, (b = 1n << BigInt(this.bits.size))); return b; }
+    /** The variables a value reads. */
+    of(e) { let m = 0n; each(e, (x) => { if (x.k === 'var' && x.n[0] !== 'g') m |= this.bit(x.n); }); return m; }
+    /** What a statement itself reads (not what those inside it do). */
+    reads(s) {
+        const v = [s.r, s.i, s.v, s.count, s.k === 'loop' ? null : s.c, ...(s.k === 'call' ? s.a : [])];
+        return v.reduce((m, e) => (e ? m | this.of(e) : m), 0n);
+    }
+    list(list, after, to) {
+        for (let i = list.length - 1; i >= 0; i--) after = this.statement(list[i], after, to);
+        return after;
+    }
+    /** to: what is wanted where a break, a continue, a way out of the function leads to, and for what it gives back */
+    statement(s, after, to) {
+        if (s.by !== this) { s.by = this; s.reads = this.reads(s); }
+        s.after = after;
+        s.exits = 0n;
+        s.gives = 0n;
+        s.dead = false;
+        const inside = (list) => { for (const x of list) { s.exits |= x.exits; s.gives |= x.gives; } };
+        switch (s.k) {
+            case 'set': {
+                s.gives = s.n[0] === 'g' ? 0n : this.bit(s.n);
+                let does = s.r.k === 'call' || s.n[0] === 'g';
+                if (!does && !(after & s.gives)) each(s.r, (x) => { if (x.k === 'fn' && /^rand/.test(x.n)) does = true; });
+                s.dead = !does && !(after & s.gives);
+                s.before = s.dead ? after : (after & ~s.gives) | s.reads;
+                break;
+            }
+            case 'write': case 'push': case 'call': s.before = after | s.reads; break;
+            case 'if': {
+                const a = this.list(s.a, after, to);
+                const b = this.list(s.b, after, to);
+                inside(s.a);
+                inside(s.b);
+                s.dead = s.a.every((x) => x.dead) && s.b.every((x) => x.dead);
+                s.before = s.dead ? after : a | b | s.reads;
+                break;
+            }
+            case 'loop': {
+                // (one list for all of a round: what is worked out for the condition is there for the body too)
+                s.round ??= s.c ? [...s.pre, { k: 'test', c: s.c }, ...s.body] : [...s.pre, ...s.body];
+                let head = s.c ? 0n : after;
+                for (;;) {
+                    const h = this.list(s.round, head, { break: after, continue: head, leave: to.leave });
+                    if ((h | head) === head) break;
+                    head |= h;
+                }
+                for (const x of s.round) s.gives |= x.gives;
+                s.before = head | s.reads;
+                break;
+            }
+            case 'test': s.exits = to.break; s.before = after | to.break | s.reads; break;
+            case 'break': case 'continue': s.exits = s.before = to[s.k]; break;
+            case 'leave': case 'return': s.before = to[s.k]; break;
+            default: s.before = after;
+        }
+        return s.before;
+    }
+}
+
+/* -------------------------------------------------------- what is known beforehand --- */
+
+/** So many versions of one function may be made to order. */
+const VERSIONS = 6;
+class Again { constructor(name) { this.name = name; } }
+const isConst = (e) => e !== null && e !== undefined && (e.k === 'num' || e.k === 'bool');
+const sameConst = (a, b) => isConst(a) && isConst(b) && a.k === b.k && Object.is(a.v, b.v);
+
+/**
+ * What the code before a loop leaves in the variables, as far as it is the same number every time:
+ * name -> its num or bool. (null: the loop is not in this list.)
+ */
+function knownAt(book, list, target, env = new Map()) {
+    const forget = (names) => { for (const n of names) env.delete(n); };
+    for (const s of list) {
+        if (s === target) return env;
+        let inside = false;
+        if (s.k === 'if' || s.k === 'loop') walk([s], (x) => { if (x === target) inside = true; });
+        const { defs } = book.touched([s]);
+        if (inside) {
+            if (s.k === 'if') return knownAt(book, s.a, target, new Map(env)) ?? knownAt(book, s.b, target, new Map(env));
+            forget(defs);
+            return knownAt(book, s.body, target, env);
+        }
+        forget(defs);
+        if (s.k === 'set' && isConst(s.r)) env.set(s.n, s.r);
+    }
+    return null;
+}
+
+/**
+ * The work as one loop sees it: what is known beforehand is put in, and what can then never run is
+ * left out. A global variable that holds a certain number when the loop begins, and that nothing in the
+ * loop changes, is that number (so a work can shut off a part of a function that only the processor
+ * is to do); and a function that is called with certain numbers is made to order for them. The shader
+ * gets shorter by it, and what is left out cannot stand in the loop's way.
+ *
+ * That a variable stays as it was is taken for granted at first. If what is left of the loop does
+ * change it, everything is begun anew without it: so in the end it is true, round after round.
+ */
+class Folded extends Book {
+    constructor(book, unit, loop) {
+        super(book.c, book.texts, book.scripts);
+        this.base = book;
+        this.root = unit;
+        const env = knownAt(book, unit.body, loop) ?? new Map();
+        const known = new Map([...env].filter(([n]) => n[0] === 'g'));
+        const own = new Map([...env].filter(([n]) => n[0] !== 'g'));
+        for (;;) {
+            this.known = known;
+            this.units = new Map();
+            this.versions = new Map(); // f12 -> [{ name, f, consts }]
+            this.orders = new Map(); // f12_1 -> the same
+            this.summaries = undefined;
+            try {
+                [this.loop] = this.fold([loop], new Map(own));
+                // (every function the loop needs, those the functions need included)
+                for (let n = -1; n !== this.units.size;) { n = this.units.size; for (const name of [...this.orders.keys()]) this.unit(name); }
+                break;
+            } catch (err) {
+                if (!(err instanceof Again)) throw err;
+                known.delete(err.name);
+            }
+        }
+    }
+    /** The version of a function for these arguments: { f, a (those that are left) }. */
+    order(f, args) {
+        const all = this.versions.get(f) ?? this.versions.set(f, []).get(f);
+        const version = (consts) => all.find((v) => v.consts.every((c, i) => (c ? sameConst(c, consts[i]) : consts[i] === null)));
+        let consts = args.map((a) => (isConst(a) ? a : null));
+        let v = version(consts);
+        if (!v) {
+            // (too many of them already: the one for any arguments)
+            if (all.length >= VERSIONS) { consts = consts.map(() => null); v = version(consts); }
+            if (!v) { v = { name: `${f}_${all.length}`, f, consts }; all.push(v); this.orders.set(v.name, v); }
+        }
+        return { f: v.name, a: args.filter((_, i) => v.consts[i] === null) };
+    }
+    unit(name) {
+        const order = this.orders.get(name);
+        if (!order) return this.base.unit(name);
+        const known = this.units.get(name);
+        if (known) return known;
+        const u = this.base.unit(order.f);
+        const env = new Map();
+        u.params.forEach((p, i) => { if (order.consts[i]) env.set(p, order.consts[i]); });
+        const out = { name, fn: u.fn, kinds: u.kinds, kindOf: (n) => u.kindOf(n), params: u.params.filter((p) => !env.has(p)), body: null, ret: null, retPre: [] };
+        const params = new Map(env);
+        let leaves = false;
+        walk(u.body, (s) => { if (s.k === 'leave') leaves = true; });
+        out.body = this.fold(u.body, env);
+        const last = leaves || ends(out.body) ? params : env;
+        out.retPre = this.fold(u.retPre, last);
+        out.ret = u.ret ? this.simple(u.ret, last) : null;
+        this.units.set(name, out);
+        return out;
+    }
+    simple(e, env) {
+        const go = (x) => this.simple(x, env);
+        switch (e.k) {
+            case 'var': return (e.n[0] === 'g' ? this.known.get(e.n) : env.get(e.n)) ?? e;
+            case 'neg': { const a = go(e.a); return a.k === 'num' ? num(-a.v) : { ...e, a }; }
+            case 'not': { const a = go(e.a); return a.k === 'bool' ? truth(!a.v) : a.k === 'not' ? a.a : { ...e, a }; }
+            case 'bin': {
+                const a = go(e.a);
+                const b = go(e.b);
+                if (a.k === 'num' && b.k === 'num') { const v = e.op === '+' ? a.v + b.v : e.op === '-' ? a.v - b.v : e.op === '*' ? a.v * b.v : a.v / b.v; if (Number.isFinite(v)) return num(v); }
+                if (b.k === 'num' && ((b.v === 1 && (e.op === '*' || e.op === '/')) || (b.v === 0 && (e.op === '+' || e.op === '-')))) return a;
+                if (a.k === 'num' && ((a.v === 1 && e.op === '*') || (a.v === 0 && e.op === '+'))) return b;
+                return { ...e, a, b };
+            }
+            case 'cmp': {
+                const a = go(e.a);
+                const b = go(e.b);
+                if (isConst(a) && isConst(b)) return truth({ '<': a.v < b.v, '>': a.v > b.v, '<=': a.v <= b.v, '>=': a.v >= b.v, '==': a.v === b.v, '!=': a.v !== b.v }[e.op]);
+                return { ...e, a, b };
+            }
+            case 'logic': {
+                const a = go(e.a);
+                const b = go(e.b);
+                const and = e.op === '&&';
+                if (a.k === 'bool') return a.v === and ? b : a;
+                if (b.k === 'bool') return b.v === and ? a : b; // (the values here do nothing but give a value)
+                return { ...e, a, b };
+            }
+            case 'sel': { const c = go(e.c); return c.k === 'bool' ? go(c.v ? e.a : e.b) : { ...e, c, a: go(e.a), b: go(e.b) }; }
+            case 'get': return { ...e, i: go(e.i) };
+            case 'fn': {
+                const a = e.a.map(go);
+                if (NUMBERS[e.n] && a.every((x) => x.k === 'num')) { const v = NUMBERS[e.n](...a.map((x) => x.v)); if (Number.isFinite(v)) return num(v); }
+                return { ...e, a };
+            }
+            case 'call': return { ...e, ...this.order(e.f, e.a.map(go)) };
+            default: return { ...e };
+        }
+    }
+    /** The statements with what is known put in. env (the function's own names) is what is known behind them afterwards. */
+    fold(list, env) {
+        const out = [];
+        const give = (n, r) => {
+            if (n[0] === 'g') { if (this.known.has(n) && !sameConst(this.known.get(n), r)) throw new Again(n); } else if (isConst(r)) env.set(n, r); else env.delete(n);
+        };
+        for (const s of list) {
+            switch (s.k) {
+                case 'set': { const r = this.simple(s.r, env); give(s.n, r); out.push({ k: 'set', n: s.n, r }); break; }
+                case 'write': out.push({ ...s, i: this.simple(s.i, env), v: this.simple(s.v, env) }); break;
+                case 'push': out.push({ ...s, v: this.simple(s.v, env) }); break;
+                case 'call': out.push({ ...s, ...this.order(s.f, s.a.map((a) => this.simple(a, env))) }); break;
+                case 'if': {
+                    const c = this.simple(s.c, env);
+                    if (c.k === 'bool') { out.push(...this.fold(c.v ? s.a : s.b, env)); break; }
+                    const ea = new Map(env);
+                    const eb = new Map(env);
+                    const a = this.fold(s.a, ea);
+                    const b = this.fold(s.b, eb);
+                    const ways = [...(ends(a) ? [] : [ea]), ...(ends(b) ? [] : [eb])];
+                    env.clear();
+                    if (ways.length) for (const [n, v] of ways[0]) if (ways.every((w) => sameConst(w.get(n), v))) env.set(n, v);
+                    if (a.length || b.length) out.push({ k: 'if', c, a, b });
+                    break;
+                }
+                case 'loop': {
+                    const count = s.count ? this.simple(s.count, env) : null;
+                    walk([...s.pre, ...s.body], (x) => { if (x.k === 'set') env.delete(x.n); });
+                    const inside = new Map(env);
+                    const pre = this.fold(s.pre, inside);
+                    const c = s.c ? this.simple(s.c, inside) : null;
+                    const after = new Map(inside);
+                    if (c?.k === 'bool' && !c.v) { out.push(...pre); env.clear(); for (const [n, v] of after) env.set(n, v); break; }
+                    if (count?.k === 'num' && count.v < 1) break;
+                    out.push({ k: 'loop', count, c, pre, body: this.fold(s.body, inside), at: s.at });
+                    break;
+                }
+                default: out.push({ ...s });
+            }
+            if (ends(out)) break;
+        }
+        return out;
+    }
+}
+
 /* ----------------------------------------------------------------------- one loop --- */
 
 const AT = (l) => '@' + (l + 1);
@@ -704,14 +962,16 @@ const AT = (l) => '@' + (l + 1);
 /** A loop, with the loops inside it that are run through together with it. */
 export class Loop {
     /**
-     * @param book   the Book
-     * @param unit   the function it stands in (Simple)
-     * @param loop   the loop's statement
-     * @param depth  how many loops, one in the other, are taken together
+     * @param folded  the work as the loop sees it (Folded)
+     * @param depth   how many loops, one in the other, are taken together
+     * @param origin  the loop's statement in the function it stands in
      */
-    constructor(book, unit, loop, depth) {
+    constructor(folded, depth, origin) {
+        const { loop, root: unit } = folded;
+        const book = folded;
         this.book = book;
         this.unit = unit;
+        this.origin = origin;
         this.fixed = []; // what else stays the same while the loop runs: { e, env }
         this.fixedKeys = new Map();
         this.notes = []; // what could not be shown, and is found out by comparing
@@ -894,7 +1154,7 @@ export class Loop {
         const sure = meet([end, ...leaves]) ?? new Set();
         const late = book.touched(levels.flatMap(({ post }) => post)).defs;
         for (const n of node.effect.defs) {
-            if (/^x\d+$/.test(n) || sure.has(n) || sums.has(n) || node.effect.steps.has(n) || this.kindOf(n) !== 'f' || !book.readAfter(n, this.unit, node)) continue;
+            if (/^x\d+$/.test(n) || sure.has(n) || sums.has(n) || node.effect.steps.has(n) || this.kindOf(n) !== 'f' || !book.base.readAfter(n, this.unit, this.origin)) continue;
             let counted = false; // (the number of rounds is read again after the variable has been given its last value)
             each(node.count, (x) => { if (x.k === 'var' && x.n === n) counted = true; });
             if (late.has(n) || counted) refuse(`변수 ‘${this.nameOf(n)}’의 값이 어떤 바퀴에서만 정해집니다`);
@@ -1155,6 +1415,11 @@ export const STUCK = 2 ** 126;
 const HELPERS = {
     quot: 'float quot(float a, float b) { float q = floor(a / b); float r = a - q * b; if (b > 0.0) { if (r >= b) q += 1.0; else if (r < 0.0) q -= 1.0; } else if (b < 0.0) { if (r <= b) q += 1.0; else if (r > 0.0) q -= 1.0; } return q; }',
     mod: 'float mod_(float a, float b) { float r = a - b * floor(a / b); if (b > 0.0) { if (r >= b) r -= b; else if (r < 0.0) r += b; } else if (b < 0.0) { if (r <= b) r -= b; else if (r > 0.0) r += b; } return r; }',
+    // (by a number that is known and above 0; by a power of two the quotient is exact)
+    quotp: 'float quotp(float a, float b) { float q = floor(a / b); float r = a - q * b; return r >= b ? q + 1.0 : r < 0.0 ? q - 1.0 : q; }',
+    modp: 'float modp(float a, float b) { float r = a - b * floor(a / b); r = r >= b ? r - b : r; return r < 0.0 ? r + b : r; }',
+    mod2: 'float mod2(float a, float b) { return a - b * floor(a / b); }',
+    quot2: 'float quot2(float a, float b) { return floor(a / b); }',
     rem: 'float rem(float a, float b) { float x = abs(a), y = abs(b); float r = x - y * floor(x / y); if (r >= y) r -= y; else if (r < 0.0) r += y; return a < 0.0 ? -r : r; }',
     sq: 'float sq(float a) { return a * a; }',
     round: 'float round_(float a) { return abs(a) >= 8388608.0 ? a : floor(a + 0.5); }',
@@ -1187,7 +1452,13 @@ class Writer {
         this.loop = loop;
         this.lengths = lengths;
         this.used = new Set();
-        this.names = null; // of the function being written: its own names -> the shader's
+        this.names = null; // what the variables of the function being written are called where it is being written
+        this.base = null; // and those that are there from its beginning on
+        this.kind = null; // (name) => 'f' | 'b'
+        this.tail = []; // what comes at the end of the function, wherever it ends, and the value it gives back
+        this.gives = null;
+        this.lives = null;
+        this.fresh = 0;
         this.scratch = new Map(loop.scratch.map((s) => [s.l, s]));
         this.own = new Map(); // a read or write of an output's item -> the slot
         loop.slots.forEach((s, k) => { s.k = k; for (const x of [...s.writes, ...s.reads]) this.own.set(x, s); });
@@ -1196,15 +1467,42 @@ class Writer {
         this.main = true;
         this.deep = 0; // loops around the statement being written
         this.guarded = false;
-        this.lines = [];
     }
     use(name) { if (this.used.has(name)) return; for (const n of NEEDS[name] ?? []) this.use(n); this.used.add(name); }
     /** The shader's name of a variable. */
     name(n) {
         if (n[0] === 'g') return n;
-        let s = this.names.get(n);
-        if (!s) this.names.set(n, (s = `${this.main ? 'm' : 'l'}${this.names.size}`));
+        let s = this.names?.get(n) ?? this.base.get(n);
+        if (!s) this.base.set(n, (s = `${this.main ? 'm' : 'l'}${this.base.size}`));
         return s;
+    }
+    /**
+     * Before a statement that gives variables a value of which nothing was wanted before: those whose value is not wanted any more
+     * at the end of this block get a name for it that is known in the block only. -> [those that have to be declared, with their names]
+     */
+    begin(list, i, outer) {
+        const s = list[i];
+        if (s.before === undefined) return [];
+        const starts = s.gives & ~s.before;
+        const out = [];
+        if (!starts) return out;
+        const single = s.k === 'set';
+        for (const [n, bit] of this.lives.bits) {
+            if (!(starts & bit)) continue;
+            if (!single && !(s.after & bit) && !(s.exits & bit)) continue; // (wanted only somewhere inside: a matter of the blocks there)
+            let inside = true;
+            for (let j = i; ; j++) {
+                if (j === list.length || list[j].exits & bit) { inside = false; break; }
+                if (!(list[j].after & bit)) break;
+            }
+            if (inside) {
+                const name = `${this.main ? 'n' : 'v'}${this.fresh++}`;
+                this.names.set(n, name);
+                out.push([n, name]);
+            } else if (outer?.has(n)) this.names.set(n, outer.get(n));
+            else this.names.delete(n);
+        }
+        return out;
     }
     e(e) {
         switch (e.k) {
@@ -1225,19 +1523,35 @@ class Writer {
                 return s.single ? `s${e.l}_${e.i.v}` : `get${e.l}(${this.e(e.i)})`;
             }
             case 'fn':
-                if (HELPERS[e.n]) this.use(e.n);
-                return `${OWN[e.n] ?? e.n}(${e.a.map((x) => this.e(x)).join(', ')})`;
+            {
+                let { n } = e;
+                if ((n === 'mod' || n === 'quot') && e.a[1].k === 'num' && e.a[1].v > 0) n += Number.isInteger(Math.log2(e.a[1].v)) ? '2' : 'p';
+                if (HELPERS[n]) this.use(n);
+                return `${OWN[n] ?? n}(${e.a.map((x) => this.e(x)).join(', ')})`;
+            }
             case 'call': return `${e.f}(${e.a.map((x) => this.e(x)).join(', ')})`;
             default: throw new Error('no such value: ' + e.k);
         }
     }
-    s(list, leave) {
+    /** The statements of a block. */
+    s(list) {
+        const outer = this.names;
+        this.names = new Map(outer ?? []);
         let out = '';
-        for (const s of list) {
+        for (let i = 0; i < list.length; i++) {
+            const s = list[i];
+            if (s.dead) continue;
+            if (s.k === 'set') {
+                const sum = this.main && this.sums.has(s.n) ? s.sum : null;
+                const value = this.e(sum ?? s.r);
+                const [own] = this.begin(list, i, outer);
+                if (own) out += `${this.typed(this.kind(s.n))} ${own[1]} = ${value};\n`;
+                else if (sum) out += `${this.name(s.n)} ${s.r.op}= ${value};\n`;
+                else out += `${this.name(s.n)} = ${value};\n`;
+                continue;
+            }
+            for (const [n, name] of this.begin(list, i, outer)) out += `${this.typed(this.kind(n))} ${name} = ${this.kind(n) === 'b' ? 'false' : '0.0'};\n`;
             switch (s.k) {
-                case 'set':
-                    out += this.main && this.sums.has(s.n) ? `${this.name(s.n)} ${s.r.op}= ${this.e(s.sum)};\n` : `${this.name(s.n)} = ${this.e(s.r)};\n`;
-                    break;
                 case 'write': {
                     const own = this.own.get(s);
                     if (own) out += `${own.poly ? '' : `i${own.k} = ${this.e(s.i)}; `}w${own.k} = ${this.e(s.v)}; h${own.k} = true;\n`;
@@ -1246,27 +1560,26 @@ class Writer {
                 }
                 case 'push': out += `u${this.pushes.get(s).out} = ${this.e(s.v)};\n`; break;
                 case 'call': out += `${s.f}(${s.a.map((x) => this.e(x)).join(', ')});\n`; break;
-                case 'if': out += `if (${this.e(s.c)}) {\n${this.s(s.a, leave)}}${s.b.length ? ` else {\n${this.s(s.b, leave)}}` : ''}\n`; break;
+                case 'if': out += `if (${this.e(s.c)}) {\n${this.s(s.a)}}${s.b.length ? ` else {\n${this.s(s.b)}}` : ''}\n`; break;
                 case 'loop': {
                     const short = s.count?.k === 'num' && s.count.v <= 1024;
                     const guard = short ? '' : 'if (++rounds_ > PATIENCE) { stuck_ = true; break; }\n';
                     if (!short) this.guarded = true;
                     const n = `c${this.counters++}`;
+                    const head = s.count ? `for (float ${n} = ${this.rounds(s.count)}; ${n} > 0.0; ${n} -= 1.0)` : 'while (true)';
                     this.deep++;
-                    if (s.count) out += `for (float ${n} = ${this.rounds(s.count)}; ${n} > 0.0; ${n} -= 1.0) {\n${guard}${this.s(s.body, leave)}}\n`;
-                    else {
-                        const pre = this.s(s.pre, leave);
-                        const c = this.e(s.c);
-                        out += pre || c === 'true' ? `while (true) {\n${guard}${pre}${c === 'true' ? '' : `if (!${c}) break;\n`}${this.s(s.body, leave)}}\n` : `while (${c}) {\n${guard}${this.s(s.body, leave)}}\n`;
-                    }
+                    out += `${head} {\n${guard}${this.s(s.round ?? (s.c ? [...s.pre, { k: 'test', c: s.c }, ...s.body] : [...s.pre, ...s.body]))}}\n`;
                     this.deep--;
                     break;
                 }
+                case 'test': if (s.c.k !== 'bool' || !s.c.v) out += `if (!${this.e(s.c)}) break;\n`; break;
                 case 'break': case 'continue': out += this.main && this.deep === 0 ? 'return;\n' : s.k + ';\n'; break;
-                case 'leave': out += leave; break;
+                case 'leave': out += `{\n${this.s(this.tail)}}\n`; break;
+                case 'return': out += this.gives ? `return ${this.e(this.gives)};\n` : 'return;\n'; break;
                 default: throw new Error('no such statement: ' + s.k);
             }
         }
+        this.names = outer;
         return out;
     }
     counters = 0;
@@ -1276,12 +1589,20 @@ class Writer {
     func(name) {
         const u = this.loop.book.unit(name);
         this.main = false;
-        this.names = new Map();
+        this.base = new Map();
+        this.names = null;
+        this.fresh = 0;
+        this.kind = (n) => u.kinds.get(n) ?? 'f';
         const params = u.params.map((p) => `${this.typed(u.kindOf(p))} ${this.name(p)}`);
-        const made = this.names.size;
-        const end = () => this.s(u.retPre, '') + (u.ret ? `return ${this.e(u.ret)};\n` : 'return;\n');
-        const body = this.s(u.body, `{ ${end()} }\n`) + end();
-        const own = [...this.names].slice(made).map(([n, s]) => `${this.typed(u.kinds.get(n) ?? 'f')} ${s} = ${u.kinds.get(n) === 'b' ? 'false' : '0.0'};`).join(' ');
+        const made = this.base.size;
+        this.gives = u.ret;
+        this.tail = [...u.retPre, { k: 'return' }];
+        this.lives = new Lives();
+        const to = { return: u.ret ? this.lives.of(u.ret) : 0n };
+        to.leave = this.lives.list(this.tail, 0n, to);
+        this.lives.list(u.body, to.leave, to);
+        const body = this.s([...u.body, ...this.tail]);
+        const own = [...this.base].slice(made).map(([n, s]) => `${this.typed(this.kind(n))} ${s} = ${this.kind(n) === 'b' ? 'false' : '0.0'};`).join(' ');
         this.main = true;
         return `${u.ret ? this.typed(u.ret.t) : 'void'} ${name}(${params.join(', ')}) {\n${own}\n${body}}\n`;
     }
@@ -1293,15 +1614,19 @@ class Writer {
     text() {
         const { loop } = this;
         const { book, unit } = loop;
-        this.names = new Map();
-        const mainNames = this.names;
+        const mainNames = new Map();
+        this.base = mainNames;
         for (const n of loop.names) if (n[0] !== 'g') this.name(n);
         // the functions it calls, those they call before them
         const order = [];
         const add = (f) => { if (order.includes(f)) return; const u = book.unit(f); for (const g of book.touched([...u.body, ...u.retPre], [u.ret]).called) add(g); order.push(f); };
         for (const f of loop.all.called) add(f);
         const functions = order.map((f) => this.func(f)).join('');
-        this.names = mainNames;
+        const kind = (n) => unit.kinds.get(n) ?? unit.kindOf(n);
+        this.base = mainNames;
+        this.names = null;
+        this.kind = kind;
+        this.fresh = 0;
         this.steps = []; // what is added in every round, told from outside: [level, n]
         let body = '';
         const levels = loop.levels;
@@ -1315,14 +1640,17 @@ class Writer {
             });
             body += level.lines ?? '';
             level.lines = undefined;
-            body += this.s(level.node.pre, '');
-            if (l < levels.length - 1) body += this.s(level.pre, '');
+            body += this.s(level.node.pre);
+            if (l < levels.length - 1) body += this.s(level.pre);
         });
         loop.stepPolys = this.steps;
-        const leaf = this.s(loop.leaf, '');
+        this.lives = new Lives();
+        let wanted = 0n;
+        for (const { n } of [...loop.sums, ...loop.lasts]) wanted |= this.lives.bit(n);
+        this.lives.list(loop.leaf, wanted, { break: wanted, continue: wanted });
+        const leaf = this.s(loop.leaf);
         const names = loop.names;
         const place = (k, name) => `${name}[${k >> 2}].${'xyzw'[k & 3]}`;
-        const kind = (n) => unit.kinds.get(n) ?? unit.kindOf(n);
         const globals = [...new Set([...names, ...[...mainNames.keys()]])];
         const isInput = new Set(names);
         const sums = this.sums;
@@ -1383,7 +1711,8 @@ uniform int first, wide, total;
 uniform uint seed;
 uniform float one;
 ${outs.join(' ')}
-float item(float i, ivec2 t) { int k = int(i); if (k < 1 || k > t.y || float(k) != i) return 0.0; k += t.x - 1; return texelFetch(D, ivec2(k & 4095, k >> 12), 0).x; }
+// (the item behind a list's last one is 0, and stands for all that are not there: gpu.js Atlas)
+float item(float i, ivec2 t) { int j = int(i); j = float(j) == i ? j - 1 : -1; int k = int(min(uint(j), uint(t.y))) + t.x; return texelFetch(D, ivec2(k & 4095, k >> 12), 0).x; }
 int rounds_; bool stuck_;
 ${helpers}
 ${declare}
@@ -1431,10 +1760,11 @@ export function findLoops(compiler, texts, scripts) {
         const why = [];
         const attempt = (node) => {
             const reasons = [];
-            const deep = Loop.depths(book, node);
+            const folded = new Folded(book, book.unit(fn.name), node);
+            const deep = Loop.depths(folded, folded.loop);
             for (let d = deep; d >= 1; d--) {
                 try {
-                    const loop = new Loop(book, book.unit(fn.name), node, d);
+                    const loop = new Loop(folded, d, node);
                     // (so that whatever is wrong shows now)
                     loop.source(new Map(loop.scratch.map((s) => [s.l, SCRATCH])));
                     for (const { node } of loop.levels) { if (node.c) loop.code(node.effect.count); for (const step of node.effect.steps.values()) loop.code(step); }
@@ -1446,7 +1776,7 @@ export function findLoops(compiler, texts, scripts) {
                     return true;
                 } catch (err) {
                     if (!(err instanceof Refused)) throw err;
-                    walk([node], (s) => { if (s.k === 'loop') s.effect = undefined; });
+                    walk([folded.loop], (s) => { if (s.k === 'loop') s.effect = undefined; });
                     reasons.push(err.message);
                 }
             }

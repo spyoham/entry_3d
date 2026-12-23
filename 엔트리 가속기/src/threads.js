@@ -46,6 +46,8 @@ const MAIL = 112; // messages sent to the workers
 const READY = 128; // answers to them
 const CLOCK = 144; // three floats: see Threads.setClock
 const FULL = 156; // a chunk had more to note than there was room (1), or it used more pages of long lists than a thread has frames for (2)
+const CROWD = 157; // workers with a higher number stand aside: see Threads.spare
+const ASIDE = 158; // changes when there may be something new for these
 const TABLE = 160; // for chunk c, at c % RING: where its record is, and the number of its loop
 const RING = 64;
 const CONTROL = TABLE + RING * 2;
@@ -1236,7 +1238,9 @@ function runner(memory, control, me, N, jitter = 0) {
         serve(mail) {
             for (;;) {
                 const wake = Atomics.load(I, control + N.WAKE);
+                const aside = Atomics.load(I, control + N.ASIDE);
                 if (Atomics.load(I, control + N.MAIL) !== mail) return;
+                if (me > Atomics.load(I, control + N.CROWD)) { Atomics.wait(I, control + N.ASIDE, aside); continue; }
                 const c = self.claim();
                 if (c > 0) { self.run(c); continue; }
                 // the next one is often there in a moment, and waking up takes longer than looking
@@ -1252,7 +1256,7 @@ function runner(memory, control, me, N, jitter = 0) {
     };
     return self;
 }
-const NAMES = { LIMIT, NEXT, CANCEL, COMMITTED, DONE, WAKE, SLEEP, MAIL, READY, CLOCK, TABLE, RING, HORIZON, TOOK };
+const NAMES = { LIMIT, NEXT, CANCEL, COMMITTED, DONE, WAKE, SLEEP, CROWD, ASIDE, MAIL, READY, CLOCK, TABLE, RING, HORIZON, TOOK };
 
 /** The program of a worker. scope: { post, listen } */
 function worker(runner, N, listen) {
@@ -1327,6 +1331,8 @@ export class Threads {
         this.controlAt = at;
         this.look();
         Atomics.store(this.I, this.control + NEXT, 1);
+        this.crowd = this.count; // how many threads may be at work: see spare
+        Atomics.store(this.I, this.control + CROWD, this.crowd);
         this.runner = runner(this.mem.memory, this.control, 0, NAMES);
         this.mail = 0;
         this.answers = 0;
@@ -1357,7 +1363,20 @@ export class Threads {
         this.send((me) => ({ memory: this.mem.memory, control: this.control, me, jitter: pool.eager ? 0.03 : 0 }));
     }
     /** How many threads are at work now (1: only the page's own). */
-    get active() { return !this.off && this.loops.some((L) => L.phase === 'run') ? this.count : 1; }
+    get active() { return !this.off && this.loops.some((L) => L.phase === 'run') ? this.crowd : 1; }
+    /**
+     * Something else needs the computer (the browser makes a large shader): two thirds of the threads stand aside until that is over.
+     * With all 12 of them at work it took 84 s, with 5 56 s, with 3 49 s, with none 38 s.
+     */
+    spare(on) {
+        const crowd = on && this.count > 3 ? this.pool.spared ?? Math.max(2, Math.round(this.count / 3)) : this.count;
+        if (crowd === this.crowd || this.off) return;
+        this.crowd = crowd;
+        Atomics.store(this.I, this.control + CROWD, crowd - 1); // (the page's own thread is one of them)
+        this.call();
+    }
+    /** To those who stand aside: look again. */
+    call() { Atomics.add(this.I, this.control + ASIDE, 1); Atomics.notify(this.I, this.control + ASIDE); }
     look() { this.I = new Int32Array(this.mem.memory.buffer); this.F = new Float64Array(this.mem.memory.buffer); }
     send(message) {
         this.mail++;
@@ -1379,6 +1398,7 @@ export class Threads {
         const { I, control } = this;
         Atomics.add(I, control + WAKE, 1);
         if (all || Atomics.load(I, control + SLEEP) > 0) Atomics.notify(I, control + WAKE, all ? Infinity : 1);
+        if (all) this.call();
     }
     get answered() { return Atomics.load(this.I, this.control + READY) === this.answers; }
     /** Whether no thread is at a chunk any more. */

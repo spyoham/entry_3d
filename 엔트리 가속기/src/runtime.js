@@ -596,6 +596,7 @@ export class Vm {
         }
         if (this.rafQueue.length) this.afterFrame();
         cloud.flush();
+        if (this.threads !== null && this.gpu) this.threads.spare(this.gpu.making);
         if (this.threads !== null) this.threads.afterTick(performance.now() - this.frameStart);
         if (this.pending) this.settle();
     }

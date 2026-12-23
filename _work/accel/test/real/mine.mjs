@@ -60,13 +60,14 @@ export function runInNode(project, ticks, opts = {}) {
 
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.css': 'text/css' };
 
-/** Serves the accelerator's folder to the browser (modules do not load from file:). */
-export function serveSources() {
+/** Serves the accelerator's folder (or another one) to the browser: modules do not load from file:. isolated: with the headers that threads need (window.crossOriginIsolated). */
+export function serveSources(from = root, { isolated = false } = {}) {
+    const more = isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {};
     const server = http.createServer((req, res) => {
         const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-        const file = path.join(root, rel);
-        if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
-        res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+        const file = path.join(from, rel);
+        if (!file.startsWith(path.resolve(from)) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
+        res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', ...more });
         fs.createReadStream(file).pipe(res);
     });
     return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));

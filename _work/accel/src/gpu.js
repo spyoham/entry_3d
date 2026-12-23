@@ -157,7 +157,7 @@ class Program {
     }
 }
 
-/** The lists the shaders read, in one texture. Every list has rows of its own. */
+/** The lists the shaders read, in one texture. Every list has rows of its own, and a 0 behind its last item: what a shader finds for one that is not there. */
 class Atlas {
     constructor(card) {
         this.card = card;
@@ -171,11 +171,11 @@ class Atlas {
         const { gl, maxSize } = this.card;
         const now = lists.map((l) => itemsOf(l));
         let need = false;
-        lists.forEach((l, i) => { const p = this.places.get(l); if (!p || p.rows * WIDE < now[i].length) need = true; });
+        lists.forEach((l, i) => { const p = this.places.get(l); if (!p || p.rows * WIDE <= now[i].length) need = true; });
         if (need) {
             lists.forEach((l, i) => {
                 const old = this.places.get(l);
-                const rows = Math.max(1, Math.ceil(now[i].length / WIDE));
+                const rows = Math.ceil((now[i].length + 1) / WIDE);
                 if (!old || old.rows < rows) this.places.set(l, { row: 0, rows: old ? Math.ceil(rows * 1.5) : rows, copy: null });
             });
             let row = 0;
@@ -199,7 +199,7 @@ class Atlas {
             const fresh = p.copy === null;
             if (fresh) p.copy = new Float32Array(p.rows * WIDE);
             const { copy } = p;
-            const rows = Math.ceil(n / WIDE);
+            const rows = Math.ceil((n + 1) / WIDE);
             let from = -1; // the first of the changed rows not sent yet
             const send = (to) => {
                 if (from < 0) return;
@@ -209,9 +209,11 @@ class Atlas {
             for (let r = 0; r < rows; r++) {
                 const end = Math.min(n, (r + 1) * WIDE);
                 let k = r * WIDE;
+                const last = n < (r + 1) * WIDE; // (the row with the 0)
                 if (!fresh) while (k < end && copy[k] === Math.fround(items[k])) k++;
-                if (k === end) { send(r); continue; }
+                if (k === end && !fresh && !(last && copy[n] !== 0)) { send(r); continue; }
                 for (; k < end; k++) copy[k] = items[k];
+                if (last) copy[n] = 0;
                 if (from < 0) from = r;
             }
             send(rows);
@@ -244,12 +246,14 @@ export class Gpu {
         this.card = card;
         this.refused = found.refused;
         this.atlas = null;
+        this.looked = -Infinity; // see making
+        this.busy = false;
         this.seed = (Math.random() * 2 ** 32) >>> 0;
         this.sums = []; // what the last run has added up, and what it has given the variables that not every round gives one
         this.lasts = [];
         this.loops = found.loops.map((loop) => ({
             loop, state: 'new', why: '', notes: [...loop.notes], key: null, program: null,
-            cpu: [], card: [], rate: 0, runs: 0, wait: 2000, until: 0, from: 0, hold: null, checks: 0, data: [], args: null,
+            cpu: [], card: [], rate: 0, runs: 0, wait: 2000, until: 0, size: 0, from: 0, hold: null, checks: 0, data: [], args: null,
         }));
         this.variable = vm.model.globals.findIndex((v) => v.name === '$GPU_STATE');
         for (const r of this.refused) this.say(r.name, r.some ? r.why : `CPU로 돌립니다: ${r.why}`);
@@ -287,6 +291,12 @@ export class Gpu {
             const job = this.job(s);
             if (job === null) return false;
             s.rounds = job.total + 1;
+            // (a time says nothing about a loop of a quite different length: a short one is mostly the way to the card and back)
+            if (job.total > s.size * 4 || job.total < s.size / 4) {
+                if (s.state === 'resting' && job.total > s.size) { this.become(s, 'on'); s.wait = 2000; }
+                s.card = [];
+                s.size = job.total;
+            }
             if (s.state === 'resting' && from >= s.until) this.become(s, 'on');
             if (!this.ready(s) || s.state === 'resting') { s.from = performance.now(); return false; }
             if (!this.draw(s, job)) return false;
@@ -322,6 +332,12 @@ export class Gpu {
         if (s.hold) this.compare(s);
     }
     become(s, state) { s.state = state; this.tell(); }
+    /** Whether the browser is making a shader now. (Asked after every frame, looked at four times a second.) */
+    get making() {
+        const now = performance.now();
+        if (now - this.looked > 250) { this.looked = now; this.busy = this.loops.some((s) => s.state === 'making' && s.program.look() === 'making'); }
+        return this.busy;
+    }
 
     /* ---- one run ---- */
 
@@ -516,8 +532,22 @@ export class Gpu {
             job, lists,
             pushed: loop.pushes.map((x) => ({ x, from: this.itemsOf(x.l).length })),
             sums: this.sumsOf(s, job),
+            last: loop.sums.length ? this.lastRound(s, job) : [],
+            all: loop.sums.map((x) => { const data = s.data[x.out >> 2]; let sum = 0; for (let i = 0, p = x.out & 3; i < job.total; i++, p += s.stride) sum += Math.abs(data[p]); return sum; }),
             old: loop.sums.map((x) => this.valueNow(s, x.n)),
         };
+    }
+    /** What the last round adds to the sums. It is the processor's, but its sum has it in it. (Right after draw: everything is still set.) */
+    lastRound(s, job) {
+        const { loop, program } = s;
+        const { gl } = this.card;
+        const target = this.card.target(loop.width, loop.targets, job.wide, job.rows);
+        gl.uniform1i(program.at.get('total'), job.total + 1);
+        gl.uniform1i(program.at.get('first'), job.total);
+        gl.viewport(0, 0, 1, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const round = Array.from({ length: loop.targets }, (_, t) => { const a = new Float32Array(4); gl.readBuffer(gl.COLOR_ATTACHMENT0 + t); gl.readPixels(0, 0, 1, 1, target.format, gl.FLOAT, a); return a; });
+        return loop.sums.map((x) => round[x.out >> 2][x.out & 3]);
     }
     valueNow(s, n) { return n[0] === 'g' ? Number(this.vm.globalGet[Number(n.slice(1))]()) : null; }
     compare(s) {
@@ -547,9 +577,9 @@ export class Gpu {
         }
         loop.sums.forEach((x, k) => {
             if (hold.old[k] === null) return;
-            const real = this.valueNow(s, x.n) - hold.old[k]; // (with the last round, which the card has left out)
-            const sum = hold.sums[k];
-            const slack = Math.max(0.02 * Math.abs(real), 1e-3) + (20 * Math.abs(sum)) / hold.job.total;
+            const real = this.valueNow(s, x.n) - hold.old[k];
+            const sum = hold.sums[k] + hold.last[k];
+            const slack = Math.max(0.02 * Math.abs(real), 1e-3) + 0.01 * hold.all[k] + (20 * Math.abs(sum)) / hold.job.total;
             if (!(Math.abs(real - sum) <= slack)) wrong = `변수 ‘${loop.nameOf(x.n)}’에 더한 값: GPU ${sum}, CPU ${real}`;
         });
         if (wrong) { this.off(s, `CPU와 답이 다릅니다 (${wrong})`); return; }
