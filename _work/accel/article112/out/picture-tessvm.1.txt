@@ -1,0 +1,1 @@
+tessvm 0.4.55: picture 905.5 s, script 902.0 s in 1935 frames (longest 4834 ms); equal to the right picture, number for number

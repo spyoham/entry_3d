@@ -1,0 +1,17 @@
+in Chrome/147.0.7727.15
+same 엔트리 레이트레이서 v1.3.1.ent (287 variables and lists) threads used 0 times [160 ms vs 1144 ms]
+same 이미지 생성 AI v1.0.ent (65 variables and lists) threads used 0 times [824 ms vs 1955 ms]
+same 엔트리 유체 시뮬레이터 v1.0.ent (281 variables and lists) threads used 96 times [716 ms vs 1493 ms]
+same 블록 월드 v3.5.ent (2439 variables and lists) threads used 0 times [485 ms vs 1380 ms]
+same 엔트리 복소함수 그래퍼 v2.1.1.ent (227 variables and lists) threads used 0 times [46 ms vs 342 ms]
+same F1 Online 3D v3.3.1.ent (1319 variables and lists) threads used 0 times [93 ms vs 484 ms]
+DIFF 엔트리 배틀로얄 3D v1.3.ent: frame 1: list CT[721]: "#284657" vs "#294657" threads used 0 times [43 ms vs 83 ms]
+same 3D v5.ent (381 variables and lists) threads used 0 times [20 ms vs 146 ms]
+DIFF 경계의 건축가 v1.0.ent: frame 12: var nFill: 44 vs 43 threads used 0 times [6 ms vs 23 ms]
+DIFF 엔트리 다양체 이징 v1.0.ent: frame 146: var fgGen: 147 vs 148; var h1$fgShown: 147 vs 148; var holdT: 0.016666666666666607 vs 0 threads used 0 times [17 ms vs 80 ms]
+DIFF 엔트리 3D 물리 시뮬레이터 v1.0.ent: frame 1: var topText: "젤리 큐브 낙하   ·   정확: 유한요소 + Verlet, 강체 RK4\nt 0.002 s   ·   간격 2.083 ms × 16 = 한 장 1/30 s   ·   한 장 계산 0 s (지금 6%)\n에너지 61.03 J (운동 0, 위치 61.03, 탄성 -8.19e-16)   처음과 차이 0%\n연체 1개 · 사면체 320 · 마디 125 · 강체 0개 · 연체끼리 닿은 마디 0 · 강체 접촉 0" vs "젤리 큐브 낙하   ·   정확: 유한요소 + Verlet, 강체 RK4\nt 0.002 s   ·   간격 2.083 ms × 16 = 한 장 1/30 s   ·   한 장 계산 0 s (지금 6%)\n에너지 61.03 J (운동 0, 위치 61.03, 탄성 9.18e-16)   처음과 차이 0%\n연체 1개 · 사면체 320 · 마디 125 · 강체 0개 · 연체끼리 닿은 마디 0 · 강체 접촉 0" threads used 0 times [15 ms vs 62 ms]
+same 3D 포탈 퍼즐 v2.ent (338 variables and lists) threads used 0 times [10 ms vs 41 ms]
+DIFF 엔트리 OBJ 렌더러 v1.0.ent: frame 1: list HX[1]: 0 vs "00" threads used 0 times [4 ms vs 8 ms]
+same DOOM (Freedoom E1M1).ent (424 variables and lists) threads used 0 times [5 ms vs 14 ms]
+same 엔트리 GMP v1.1.ent (190 variables and lists) threads used 0 times [2 ms vs 4 ms]
+10 same, 5 different

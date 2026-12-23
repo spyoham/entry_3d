@@ -353,3 +353,5 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 **1.12 소식 글 (`article112/`, 2026-12-23).** 1.6 뒤로 바뀐 것을 모은 둘째 글. 결과물은 `노하우 팁/엔트리 가속기 1.12/`(첨부할 `GPU 예제.ent` 포함).
 글은 `content.mjs`에 있고 숫자는 `엔트리 가속기/README.md`와 `유리 도시 v0.6 설명서.md`에서 옮겨 적은 것입니다(측정 파일에서 읽지 않음).
 `node article112/shots.mjs`(예제 실행 화면, 설정 창) → `build.mjs` → `boardcheck.mjs` → `build.mjs --no-shots`. 예행연습은 `_work/turbo/article/rehearse.mjs --helper`.
+5장(tessvm과 견주면)의 숫자만은 `article112/out/`의 측정 파일에서 읽습니다: `tessvm.mjs 1 2 3`(150프레임을 번갈아, `test/diff.mjs --browser`),
+`picture.mjs`·`picture-tessvm.mjs`(이미지 생성 AI로 그림 한 장, tessvm은 15분). 명령은 각 파일 머리에 있습니다. 다른 계산과 겹치지 않게 하나씩, 빠른 코어에 묶어 돌리세요.

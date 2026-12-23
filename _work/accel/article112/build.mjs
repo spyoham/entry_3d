@@ -26,6 +26,17 @@ img{display:block;border-radius:6px}
 img.wide{width:760px}
 .side{display:grid;grid-template-columns:470px 1fr;gap:24px;align-items:center}
 .side img{width:470px}
+.side.small{grid-template-columns:300px 1fr}
+.side.small img{width:300px}
+.legend{display:flex;gap:18px;font-size:14px;margin-bottom:6px}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:11px;height:11px;border-radius:50%}
+.legend .s1{background:#257de0} .legend .s3{background:#00b894}
+svg.chart{display:block;font-family:inherit}
+svg .t{fill:var(--ink)} svg .t2{fill:var(--ink2)} svg .lab{font-size:14px} svg .grp{font-size:14px;font-weight:600} svg .tick{font-size:12.5px}
+svg .num{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+svg .grid{stroke:var(--rule);stroke-width:1} svg .link{stroke:#b9bfc9;stroke-width:2}
+svg .s1{fill:#257de0} svg .s3{fill:#00b894} svg .ring{stroke:#fff;stroke-width:2}
 table{border-collapse:collapse;width:100%}
 th{font-size:13.5px;font-weight:600;color:var(--ink2);text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid #b9bfc9}
 td{padding:11px 10px 11px 0;border-bottom:1px solid var(--rule)}
@@ -76,7 +87,7 @@ const r = writeHelper(doc, DEST, {
     checked: passed ? `이 글과 제목은 엔트리 사이트의 금칙어, 금지 문자 검사를 통과했습니다(${rec.date} 확인).` : '엔트리 사이트의 금칙어 검사는 아직 돌리지 않았습니다(node article112/boardcheck.mjs).',
     choice: {
         heading: '받는 곳 주소',
-        intro: '글의 6장(받는 법과 업데이트)에 들어갈 주소입니다. 비워 두어도 글은 자연스럽게 이어집니다. 넣은 것은 이 브라우저가 기억합니다.',
+        intro: '글의 7장(받는 법과 업데이트)에 들어갈 주소입니다. 비워 두어도 글은 자연스럽게 이어집니다. 넣은 것은 이 브라우저가 기억합니다.',
         variants: VARIANTS,
         fields: [{ id: 'store', token: STORE, label: '크롬 웹스토어 주소', placeholder: 'https://chromewebstore.google.com/detail/...', help: '스토어에서 엔트리 가속기 페이지를 열었을 때 주소창에 보이는 주소입니다.',
             pattern: '^https://(chromewebstore\\.google\\.com|chrome\\.google\\.com/webstore)/', hint: '웹스토어 주소는 보통 https://chromewebstore.google.com/detail/ 로 시작합니다.' }],

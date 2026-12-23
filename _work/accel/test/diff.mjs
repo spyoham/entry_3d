@@ -1,5 +1,5 @@
 // Differential run: the accelerator against a reference runtime (tessvm 0.4.19), frame by frame.
-//   node test/diff.mjs [files.ent ...] [--frames 300] [--every 1] [--mode entry] [--ref <extension dir>] [--tol 1e-9] [--entry] [--src <dir>] [--ref-kernel] [--browser]
+//   node test/diff.mjs [files.ent ...] [--frames 300] [--every 1] [--mode entry] [--ref <extension dir>] [--tol 1e-9] [--entry] [--src <dir>] [--ref-kernel] [--browser [--threads 12]]
 // The accelerator runs with its tessvm setting on (--entry: off, to see what the setting is for).
 // --src: another copy of src/ to run in its place (an older one, to time it the same way).
 // --ref-kernel: the reference gets the kernel supply its extension gives it on playentry (one that answers null,
@@ -8,6 +8,7 @@
 // --browser: both run in one page of headless Chromium, where the two extensions really run (Node's V8 is another
 //   build; on 2026-12-19 it ran the accelerator's code at half the speed Chromium did). A page of its own for
 //   every work, cross-origin isolated so that its clock is fine enough to time single frames.
+// --threads (with --browser): the accelerator may share heavy loops among so many threads (JS mode), as it does on the site.
 // Both run headless with the same seeded Math.random and a clock that counts frames. After every
 // frame the variables, the lists and the state of each object are compared; the first frame that
 // differs is reported with what differs.
@@ -27,7 +28,7 @@ const frames = Number(opt('frames', 300));
 const every = Number(opt('every', 1));
 const mode = opt('mode', 'entry');
 const refDir = path.resolve(opt('ref', path.join(HERE, '../../tessvm/rel/0.4.19')));
-const valueOpts = new Set(['frames', 'every', 'mode', 'ref', 'tol', 'src']);
+const valueOpts = new Set(['frames', 'every', 'mode', 'ref', 'tol', 'src', 'threads']);
 const files = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && valueOpts.has(args[i - 1].slice(2))));
 const tol = Number(opt('tol', 0));
 
@@ -83,7 +84,7 @@ function core() {
         const out = new Map();
         const key = keyer();
         vm.model.globals.forEach((v, i) => out.set(key(false, '', v.name), { name: v.name, value: vm.globalGet[i]() }));
-        vm.model.lists.forEach((v, i) => out.set(key(true, '', v.name), { name: v.name, list: vm.lists[i] }));
+        vm.model.lists.forEach((v, i) => out.set(key(true, '', v.name), { name: v.name, list: vm.listItems ? vm.listItems(i) : vm.lists[i] })); // (vm.lists of a module are proxies: a second for the 11 million items of one work)
         vm.targets.forEach((t) => t.model.locals.forEach((v, k) => {
             const x = t.entity.v[k];
             out.set(key(v.isList, t.name, v.name), v.isList ? { name: `${t.name}.${v.name}`, list: x } : { name: `${t.name}.${v.name}`, value: x });
@@ -137,7 +138,7 @@ function core() {
             Math.random = seeded(7);
             ref = await makeRef(JSON.parse(JSON.stringify(project)), o.refKernel ? { kernel: () => null } : {});
             const rndMine = seeded(7);
-            mine = new Machine(project, o.entry ? { mode: o.mode, clock: 'frame', random: rndMine, tessvm: false } : { mode: o.mode, random: rndMine, tessvm: true });
+            mine = new Machine(project, o.entry ? { mode: o.mode, clock: 'frame', random: rndMine, tessvm: false } : { mode: o.mode, random: rndMine, tessvm: true, ...(o.pool ? { threads: o.pool } : {}) });
         } catch (err) {
             Math.random = realRandom;
             return { error: String(err.stack ?? err).split('\n').slice(0, 4).join(' | ') };
@@ -169,6 +170,8 @@ function core() {
                     if (diffs.length) report = `frame ${f}: ${diffs.slice(0, 4).join('; ')}${diffs.length > 4 ? ` (+${diffs.length - 4})` : ''}`;
                 }
                 if (mine.errors.length || (ref.errors?.length ?? 0)) break;
+                // (the browser starts the threads only when the page lets go for a moment, as a player does between frames)
+                if (o.pool) await new Promise((r) => setTimeout(r, 1));
             }
         } catch (err) {
             report = `threw: ${String(err.stack ?? err).split('\n').slice(0, 3).join(' | ')}`;
@@ -178,12 +181,13 @@ function core() {
         const errs = [];
         if (mine.errors.length) errs.push(`mine: ${mine.errors[0].message}`);
         if (ref.errors?.length) errs.push(`ref: ${JSON.stringify(ref.errors[0]).slice(0, 120)}`);
-        return { report, compared, tMine, tRef, errs, unknown: mine.unknown.map((u) => u[0]) };
+        if (mine.threads?.error || mine.threadsError) errs.push(`mine, threads: ${(mine.threads?.error ?? mine.threadsError).message}`);
+        return { report, compared, tMine, tRef, errs, shared: mine.threads ? mine.threads.stats.regions : null, unknown: mine.unknown.map((u) => u[0]) };
     }
     return { runPair };
 }
 
-const o = { frames, every, mode, tol, entry: flag('entry'), refKernel: flag('ref-kernel') };
+const o = { frames, every, mode, tol, entry: flag('entry'), refKernel: flag('ref-kernel'), threads: Number(opt('threads', 0)) };
 let runWork;        // (project) => what runPair gives
 let closeAll = async () => {};
 
@@ -224,7 +228,8 @@ if (flag('browser')) {
                 };
                 // eslint-disable-next-line no-new-func
                 const { runPair } = new Function('return ' + src)()();
-                const r = await runPair(Vm, makeRef, project, o);
+                const pool = o.threads > 1 ? new (await import('/mine/threads.js')).Pool(o.threads - 1) : null;
+                const r = await runPair(Vm, makeRef, project, { ...o, pool });
                 r.where = `${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] ?? navigator.userAgent}${crossOriginIsolated ? '' : ', clock coarse (not isolated)'}`;
                 return r;
             }, { src: core.toString(), project, o });
@@ -257,7 +262,7 @@ for (const file of files) {
     if (r.error) { console.log(`ERROR ${label}: ${r.error}`); fail++; continue; }
     const errs = r.errs ?? [];
     const unknown = r.unknown.length ? ` unknown ${r.unknown.join(',').slice(0, 120)}` : '';
-    const speed = ` [${r.tMine.toFixed(0)} ms vs ${r.tRef.toFixed(0)} ms]`;
+    const speed = `${r.shared === null || r.shared === undefined ? '' : ` threads used ${r.shared} times`} [${r.tMine.toFixed(0)} ms vs ${r.tRef.toFixed(0)} ms]`;
     if (r.report) { fail++; console.log(`DIFF ${label}: ${r.report}${errs.length ? ' | ' + errs.join(' | ') : ''}${unknown}${speed}`); }
     else { pass++; console.log(`same ${label} (${r.compared} variables and lists)${errs.length ? ' | ' + errs.join(' | ') : ''}${unknown}${speed}`); }
 }

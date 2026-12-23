@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plain, boardPieces } from '../../turbo/article/board.mjs';
+import { dumbbell, times } from '../../turbo/article/charts.mjs';
+import { TESSVM, FRAMES, tessvmRuns, pictureRuns } from './tessvm.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, '..', '..', '..');
@@ -19,6 +21,8 @@ const shots = JSON.parse(fs.readFileSync(path.join(HERE, 'shots', 'shots.json'),
 
 const data = (...p) => `data:image/png;base64,${fs.readFileSync(path.join(...p)).toString('base64')}`;
 const table = (head, rows, cls = '') => `<table class="${cls}"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i && i === r.length - 1 ? ' class="best"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+const short = (name) => name.replace(/^엔트리 /, '').replace(/ v\d+\.[\d.]+$/, '').replace(/ \(.*\)$/, '');
 // blocks written as words: [kind, text, inner blocks, remark]
 const blocks = (list) => `<div class="blocks">${list.map(([kind, text, inner, remark]) => `<div class="b ${kind}"><div class="line"><span>${text}</span>${remark ? `<em>${remark}</em>` : ''}</div>${inner ? blocks(inner) : ''}</div>`).join('')}</div>`;
 
@@ -38,7 +42,8 @@ export function makeDoc() {
         '1.9: 저장. 작품이 맵, 기록, 설정을 보는 사람의 브라우저에 저장하고 다음에 이어서 씁니다.',
         '1.8: 숫자를 많이 다루는 함수와 반복이 빨라졌습니다(WebAssembly).',
         '1.7: 키보드의 모든 키와 마우스 단추 하나하나를 작품이 알 수 있습니다.',
-        '고친 것: 안 나오던 그림과 소리, 표(데이터 분석) 블록, 긴 글상자 때문에 멈추던 문제 등(5장).');
+        '고친 것: 안 나오던 그림과 소리, 표(데이터 분석) 블록, 긴 글상자 때문에 멈추던 문제 등(6장).',
+        `tessvm과의 비교: 지금의 tessvm ${TESSVM}와 같은 작품을 돌려 다시 쟀습니다(5장).`);
     p('그래픽 카드, 여러 스레드, 1.8의 속도 개선은 계산 방식이 "JS 연산"일 때만 쓰입니다. 처음 설정은 "엔트리 연산"이니, 계산이 많은 작품은 화면 아래 막대에서 "JS 연산"으로 바꿔 보세요. JS 연산은 소수의 끝자리가 엔트리와 다를 수 있습니다.');
 
     // ---------- 1 ----------
@@ -125,8 +130,39 @@ export function makeDoc() {
             return `<div class="popup" style="width:${s.w * k}px;height:${(s.h - top) * k}px"><img src="${data(HERE, 'shots', 'popup.png')}" alt="설정 창" style="width:${s.w * k}px;margin-top:${-top * k}px">${[s.threads, s.webgl, { ...s.saves, x: 19, w: 290 }].map(mark).join('')}</div>`;
         })() });
 
-    // ---------- 5 ----------
-    h2('5. 고친 것');
+    // ---------- 5: against tessvm (tessvm.mjs, picture.mjs) ----------
+    h2('5. tessvm과 견주면');
+    const tv = tessvmRuns();
+    const TV_MIN = 50;      // ms on tessvm's side: below it the accelerator's side is a few ms, mostly warm-up
+    const rowsOf = (mode) => tv.filter((w) => w[mode].same && middle(w[mode].runs.map((r) => r.ref)) >= TV_MIN)
+        .map((w) => ({ label: short(w.name), now: middle(w[mode].runs.map((r) => r.ref)), next: middle(w[mode].runs.map((r) => r.mine)), ratio: Math.min(...w[mode].runs.map((r) => r.ref / r.mine)) }))
+        .sort((a, b) => b.now - a.now);
+    const tvE = rowsOf('entry'), tvJ = rowsOf('js');
+    const runs = Math.min(...tv.flatMap((w) => [w.entry.runs.length, w.js.runs.length]));
+    if (tvE.length < 8 || tvJ.length < 6 || runs < 3) throw new Error(`too little measured against tessvm: ${tvE.length} and ${tvJ.length} works, ${runs} runs`);
+    const said = (rows) => { const r = rows.map((x) => x.ratio); return `${times(Math.min(...r))}에서 ${times(Math.max(...r))}`; };
+    const sharing = tv.filter((w) => tvJ.some((r) => r.label === short(w.name)) && w.js.runs.some((r) => r.shared > 0)).map((w) => short(w.name));
+    if (sharing.length !== 1) throw new Error('the note names one work that uses threads: ' + sharing);
+    const pic = pictureRuns();
+    const secs = (list) => { const s = Math.round(middle(list)); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
+    p(`엔트리 작품을 빨리 돌려 주는 확장 프로그램으로는 tessvm이 먼저 나와 있습니다. 가속기 1.6 때는 tessvm 0.4.39와 견주었는데, 그 뒤로 둘 다 바뀌었습니다. 특히 tessvm은 $TESSVM 변수를 둔 작품에만 쓰던 빠른 방식을 이제 모든 작품에 씁니다. 그래서 지금 웹스토어에 있는 tessvm ${TESSVM}와 다시 쟀습니다(2026년 12월 23일).`);
+    fig({ key: 'tessvm', name: 'tessvm과 견준 것', title: `같은 ${FRAMES}프레임을 계산하는 데 든 시간`, sub: '단위 ms. 가로축은 한 칸에 10배씩 커지는 눈금입니다. 왼쪽일수록 빠릅니다',
+        body: `<div class="legend"><span><i class="s3"></i>tessvm ${TESSVM}</span><span><i class="s1"></i>엔트리 가속기 ${VERSION}</span></div>${dumbbell({ groups: [
+            { title: '엔트리 연산 (가속기의 처음 설정)', rows: tvE },
+            { title: 'JS 연산 (스레드 12개까지)', rows: tvJ },
+        ], domain: [10, 10000 ** (Math.max(...tvE.map((r) => r.now)) > 3000 ? 1 : 0.875)], unit: 'ms', label: '작품별 계산 시간: tessvm과 가속기', labelW: 170, nowName: `tessvm ${TESSVM}`, nextName: '가속기', nowCls: 's3' })}`,
+        note: `두 실행기를 크롬의 한 페이지에서 한 프레임씩 번갈아 돌리면서, 프레임마다 변수와 리스트가 모두 같은지 확인했습니다. ${runs}번 돌려서 시간은 가운데 값을, 배수는 가장 낮은 값을 적었습니다. 화면을 그리는 시간은 양쪽 모두 뺐습니다. 작품 ${tv.length}개 가운데 값이 끝까지 같고(소수는 10억분의 1까지) tessvm에서 ${TV_MIN} ms 넘게 걸린 것만 그렸습니다. 이 150프레임 동안 스레드를 나눠 쓴 작품은 ${sharing.join(', ')}뿐입니다.` });
+    p(`처음 설정인 엔트리 연산으로 ${said(tvE)}, JS 연산으로 ${said(tvJ)} 빨랐습니다. 견준 작품은 제가 만든 것이 대부분이라 다른 작품에서는 다를 수 있습니다. 계산이 적은 작품은 둘 다 넉넉히 빨라서 차이가 보이지 않습니다.`);
+    fig({ key: 'elephant', name: '이미지 생성 AI로 견준 것', title: '이미지 생성 AI v1.0으로 512x512 그림 한 장을 끝까지 그린 시간', sub: '같은 말("#385")과 같은 씨앗으로 그렸습니다. 세 가지 모두 그림이 점 하나까지 같습니다',
+        body: `<div class="side small"><img src="${data(HERE, 'shots', 'elephant.png')}" alt="작품이 그린 코끼리 그림">${table(['무엇으로', '시간'], [[`tessvm ${TESSVM}`, secs(pic.tessvm)], ['가속기, 엔트리 연산', secs(pic.entry)], ['<b>가속기, JS 연산 (스레드 12개)</b>', `<b>${secs(pic.js)}</b>`]], 'times')}</div>` });
+    p(`이 작품은 차이가 유난히 큰 경우입니다. 위의 ${FRAMES}프레임은 자료를 푸는 시작 부분이라 차이가 작지만, 그림을 그리는 동안에는 아주 큰 계산이 이어집니다. JS 연산은 그것을 스레드 12개로 나눠서 합니다. tessvm과 엔트리 연산은 한 번씩, JS 연산은 두 번 쟀습니다.`);
+    p('빠르기 말고 다른 점도 있습니다.');
+    ul('tessvm이 나은 것: 번역, 읽어주기, 음성 인식 블록이 됩니다. 가속기에서는 읽어주기는 소리가 나지 않고, 번역은 원문을 그대로 돌려주고, 음성 인식은 아직 없습니다. 이런 블록을 쓰는 작품은 tessvm으로 보세요.',
+        '가속기에만 있는 것: 여러 스레드, 그래픽 카드 계산($GPU), 점마다 색을 정해 그리는 화면($SCREEN).',
+        '둘 다 되는 것: 저장(3장), 마우스 잠금, 클립보드 같은 특별한 변수. tessvm에 맞춰 만든 작품도 가속기에서 돕니다.');
+
+    // ---------- 6 ----------
+    h2('6. 고친 것');
     ul('사이트의 작품에서 벡터 그림이 안 나왔습니다(1.6.1). 인기 작품 10개를 살펴보니 그림과 소리 1,453개 가운데 442개가 빠져 있었습니다. 고친 뒤에는 공개 작품 60개의 그림과 소리 16,896개를 모두 불러왔습니다.',
         '오래된 작품의 일부 소리가 안 났습니다(1.6.1).',
         '아주 긴 글을 담은 글상자가 한꺼번에 여럿 나타나면 페이지가 몇 초씩 멈췄습니다(1.7.2). 시험한 작품에서 가장 긴 멈춤이 12초에서 0.05초로 줄었습니다.',
@@ -134,8 +170,8 @@ export function makeDoc() {
         '표에서 값을 찾는 블록이 약 7배 빨라졌습니다(1.9.2). 숫자가 든 칸에서 글자를 찾을 때의 이야기입니다.',
         '프레임 하나를 계산하는 데 아주 오래 걸리는 작품에서 페이지가 아예 답하지 않던 문제를 고쳤습니다(1.11).');
 
-    // ---------- 6 ----------
-    h2('6. 받는 법과 업데이트');
+    // ---------- 7 ----------
+    h2('7. 받는 법과 업데이트');
     p('크롬 웹스토어에서 받습니다.', ['S', 'SG']);
     add({ t: 'addr', url: STORE, only: ['S', 'SG'] });
     ul('웹스토어에서 이미 설치했다면 크롬이 알아서 업데이트합니다. 바로 받으려면 주소창에 chrome://extensions 를 넣어 열고, 오른쪽 위의 "개발자 모드"를 켠 뒤 "업데이트"를 누르세요.',

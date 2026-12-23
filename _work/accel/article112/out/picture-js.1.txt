@@ -1,0 +1,1 @@
+accelerator, js, 12 threads: picture 25.2 s, script 25.1 s in 148 frames (longest 709 ms); equal to the right picture, number for number
