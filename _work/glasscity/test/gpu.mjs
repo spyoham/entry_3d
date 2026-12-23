@@ -37,7 +37,7 @@ await page.evaluate(() => {
     window.L = (n) => vm.listItems(vm.model.lists.findIndex((v) => v.name === n));
 });
 await page.click('.ea-cover button');
-await page.waitForFunction(() => String(G('tipT')).includes('도 시') && G('$SCREEN_W') > 0, null, { timeout: 60000 });
+await page.waitForFunction(() => L('TIL').join(' ').includes('도 시') && G('$SCREEN_W') > 0, null, { timeout: 60000 });
 const get = (...names) => page.evaluate((names) => Object.fromEntries(names.map((n) => [n, G(n)])), names);
 const set = (o) => page.evaluate((o) => S(o), o);
 const press = async (k) => { await page.keyboard.down(k); await page.waitForTimeout(60); await page.keyboard.up(k); await page.waitForTimeout(60); };

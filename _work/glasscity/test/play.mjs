@@ -270,9 +270,9 @@ const tests = {
         w.tap(77); w.frames(3);
         check(w.get('gMode') === 1, 'back from the map');
         w.tap(72); w.frames(2);
-        check(String(w.get('tipT')).includes('조작'), 'the help shows');
+        check(w.list('TIL').join(' ').includes('조작'), 'the help shows');
         w.tap(72); w.frames(2);
-        check(w.get('tipT') === '' || w.get('tipT') === 0, 'the help is gone');
+        check(w.list('TIL').length === 0, 'the help is gone');
         w.board(1);
         for (let v = 0; v < 3; v++) { w.tap(86); w.secs(0.3); }
         w.set('tFix', 0);

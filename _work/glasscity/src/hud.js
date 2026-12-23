@@ -4,8 +4,8 @@
 // ============================================================
 // top left: money and the hour (A1), health or the car, and the police (A2); bottom: the job (B1) and
 // its clock (B2); the middle: what has just happened (C1, C2: jobs.js); bottom right: the speed (D);
-// the panel in the middle: the title and the help (tipT; its lines: TIL; tipN changes when it is another one).
-let tA1 = '', tA2 = '', tB1 = '', tB2 = '', tD = '', tipT = '', tipN = 0, TIL = [];
+// the panel in the middle: the title and the help (its lines: TIL; tipN changes when it is another one).
+let tA1 = '', tA2 = '', tB1 = '', tB2 = '', tD = '', tipN = 0, tipS = 0, TIL = [];
 let hudT = 0, helpOn = 0;
 // (v0.6: one object for everything. A clone cannot be given another alignment, so all are centred, and those that are to
 // stand at the stage's edge are moved by half their width, which follows from their "size": half of width + height.)
@@ -22,13 +22,19 @@ function hudLine(ak) {
   else if (k == 6) s = tC2;
   return s;
 }
-// the panel: away with the old one; a line more; shown (a clone for the panel itself, one for each line)
-function tipOff() { tipT = ''; tipN++; while (TIL.length > 0) TIL.removeAt(1); }
-function tipAdd(s) { TIL.push(s); tipT = str(tipT, s); }
-function tipShow() {
-  let k = 0;
-  while (k <= TIL.length) { main$me = 10 + k; cloneSelf(); k++; }
-}
+// the panel: away with the old one; a line more. tipS = 1 shows it: the object's script makes a clone for the panel
+// itself and one for each line. (Not a function: what a clone is, is a variable of the object. The editor gives those
+// new ids in a copy of the object and changes them in its scripts, but not in the functions: see test/site.mjs.)
+function tipOff() { tipN++; while (TIL.length > 0) TIL.removeAt(1); }
+function tipAdd(s) { TIL.push(s); }
+on('start', 'main', function () {
+  for (;;) {
+    while (tipS > 0) {
+      main$me = 9 + tipS; cloneSelf();
+      if (tipS > TIL.length) tipS = 0; else tipS++;
+    }
+  }
+});
 on('clone', 'main', function () {
   let k = 0, z = 0, line = '';
   if (main$me >= 10) {
@@ -268,7 +274,7 @@ function helpText() {
   tipAdd('일(빛기둥): 노랑 배달 · 주황 택시 · 하늘 경주 · 빨강 따돌리기 · 분홍 회수 · 초록 정비소(수리, 수배 풀기)');
   tipAdd('도시 밖의 일: 묘기 공원(남동쪽) · 서킷 경주(남쪽) · 비행장(동쪽 끝) · 보트 선착장(남쪽 바닷가)');
   tipAdd('지도의 회색 점은 서 있는 비행기·헬기·보트·지프·경주차');
-  tipShow();
+  tipS = 1;
 }
 
 // the lines of text, a few times a second

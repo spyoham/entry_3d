@@ -12,6 +12,7 @@ import zlib from 'node:zlib';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
 import { HERE } from './lib.mjs';
+import { makeVm } from '../../accel/test/harness.mjs';
 
 const args = process.argv.slice(2);
 const headed = args.includes('--headed');
@@ -117,6 +118,20 @@ if (up.status === 200) {
     const kept = new Set(); let twice = 0, four = 0;
     for (const f of orig.functions) for (const m of f.content.matchAll(/"id":"([^"]+)"/g)) { if (kept.has(m[1])) twice++; kept.add(m[1]); if (m[1].length === 4) four++; }
     check(twice === 0 && four === 0, `ids kept in the file: ${kept.size.toLocaleString()} (the local-variable blocks'), none twice, none of 4 letters`);
+    // the object copied and the first one deleted (so does one who puts it into a work of theirs): the editor gives the
+    // object's own variables new ids and changes them in its scripts, not in the functions
+    const lost = async () => {
+        const n = await page.evaluate(() => (window.__copy = JSON.stringify(Entry.exportProject({}))).length);
+        let text = '';
+        for (let i = 0; i < n; i += 4e6) text += await page.evaluate((i) => window.__copy.slice(i, i + 4e6), i);
+        return makeVm(JSON.parse(text), { mode: 'js' }).unknown.map(([what]) => what);
+    };
+    const asIs = await lost();
+    check(asIs.length === 0, `the accelerator knows every block and variable of what comes back${asIs.length ? ': not ' + asIs.slice(0, 6) : ''}`);
+    await page.evaluate(() => { const first = Entry.container.getAllObjects()[0]; Entry.container.addCloneObject(first); Entry.container.removeObject(first); });
+    await page.waitForTimeout(2000);
+    const copied = await lost();
+    check(copied.length === 0, `and of a copy of the object, the first one deleted${copied.length ? ': not ' + copied.slice(0, 6) : ''}`);
     check(problems.length === 0, `no errors in the page${problems.length ? ': ' + problems.slice(0, 3).join(' | ') : ''}`);
     // 4. saving: the editor sends what it writes back
     console.log(`     saved from the editor as it is, the work is ${mb(out.bytes)} (the site's limit: about ${mb(LIMIT)})`);

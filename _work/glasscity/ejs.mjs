@@ -145,6 +145,9 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
         } else if (scope.hlocals && scope.hlocals.has(name)) {
             return { kind: 'global', id: scope.hlocals.get(name) };
         }
+        // (an object's own variable gets a new id in a copy of the object, and the editor changes it in the
+        // object's scripts only: a function would go on with the old one, which is gone when the first object is)
+        if (scope.fn && globals.get(name)?.object) throw new Error(`${scope.fn.name}: a function uses ${name}, a variable of an object`);
         if (globals.has(name)) return { kind: 'global', id: globals.get(name).id };
         return null;
     }

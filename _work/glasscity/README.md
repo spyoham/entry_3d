@@ -72,7 +72,7 @@ node test/types.mjs out/city.ent  # 가속기가 수로 못 알아본 것 ($SCRE
 node test/sizes.mjs out/city.ent  # 시작할 때 5,000칸을 넘는 리스트가 없는지, 묶어 둔 리스트가 시작한 뒤 빌드의 수와 같은지
 node build.mjs out/walk.ent --tie; node build.mjs out/brute.ent --brute --tie; node test/brute.mjs    # 격자와 모두 검사의 그림이 같은지 (--views 1,2: 나눠서 함께)
 node test/web.mjs                 # 실제 재생 화면(Chromium). --ext 확장 폴더의 재생기, --mode entry 엔트리 연산
-node test/site.mjs                # 실제 엔트리 사이트(로그인 없이, 저장 안 함): 불러오기 주소가 파일을 받는지, 편집기에 넣었다 꺼낸 블록이 같은지, 저장할 때 보낼 크기
+node test/site.mjs                # 실제 엔트리 사이트(로그인 없이, 저장 안 함): 불러오기 주소가 파일을 받는지, 편집기에 넣었다 꺼낸 블록과 변수가 같은지, 오브젝트를 복사하고 원래 것을 지워도 없는 변수가 생기지 않는지, 저장할 때 보낼 크기
 node test/pics6.mjs               # v0.6 설명서의 그림과 표(CPU, 카드)를 pic/에 (--table: 표만)
 node test/pics5.mjs               # v0.5 설명서의 그림(게임 화면 960×540)을 pic/에 (--only map,bolt --out test/shots)
 node test/pics4.mjs               # v0.4 설명서의 그림(사진 모드)을 pic/에 (--only leap,race --out test/shots)
@@ -82,6 +82,8 @@ node test/pics3.mjs               # v0.3 설명서의 그림(게임 화면 960×
 그림 보기: `node test/_pic.mjs 이름 x y z yaw pitch [시각] [크기]`(사진 모드의 카메라를 아무 데나 놓고 한 장, `test/shots/이름.png`), `node test/shot.mjs --only street,plaza --samples 16 --hour 18 --wet 1 --cloud 1 --tag _x`(사진 모드의 그림), 게임 화면은 `test/speed.mjs`와 `test/web.mjs`가 `test/shots/`에 남긴다.
 
 어디서 시간이 드는지: `node --cpu-prof --cpu-prof-dir=out/prof test/speed.mjs --secs 5` 뒤 `node test/prof.mjs out/prof`(함수별), `node test/proflines.mjs out/prof f18`(그 함수의 줄별). 손잡이를 바꿔 재기: `node test/speed.mjs --set userD=0,nearC=60`.
+
+함수는 오브젝트의 변수(`main$me` 같은 이름)를 쓰지 않는다(`ejs.mjs`가 막는다): 편집기는 오브젝트를 복사할 때 그 변수에 새 id를 주고 오브젝트의 스크립트만 고친다. 함수에는 옛 id가 남아, 원래 오브젝트를 지우면 없는 변수가 되고 가속기 막대에 "지원하지 않는 블록 1종: variable:…"이 뜬다.
 
 시험이 쓰는 손잡이(작품 안의 변수): `lvFix`(그림 크기 고정, 16×9의 배수), `tFix`(시계 멈춤), `wxFix`(날씨 멈춤) + `cloud`·`rain`·`wet`, `todH`, `redo`·`stMax`(사진 모드), `gTMin`·`gFar`·`nearC`·`hTol`(그림의 문턱값), `FRAME`(그림 한 장에 쓰는 초), `gStp`(칸의 간격 고정), `refM`(1이면 물려받지 않음: `truth.mjs`의 기준 그림).
 

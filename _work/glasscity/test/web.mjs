@@ -52,10 +52,12 @@ const setVars = (o) => page.evaluate((o) => {
     for (const [n, v] of Object.entries(o)) vm.globalSet[vm.model.globals.findIndex((g) => g.name === n)](v);
 }, o);
 const listItem = (name, i) => page.evaluate(([name, i]) => { const vm = window.player.vm; return vm.lists[vm.model.lists.findIndex((v) => v.name === name)][i]; }, [name, i]);
+const tip = `(() => { const vm = window.player.vm; return [...vm.listItems(vm.model.lists.findIndex((v) => v.name === 'TIL'))].join(' '); })()`; // the panel's lines
 const state = (name) => `(() => { const vm = window.player.vm; return vm.globalGet[vm.model.globals.findIndex((v) => v.name === '${name}')](); })()`;
+const said = () => page.evaluate(() => window.player.vm.displayList.filter((x) => x.kind === 'entity' && x.type === 'textBox' && x.visible && String(x.text).trim() !== '').map((x) => String(x.text)));
 const until = (fn, timeout = 120000) => page.waitForFunction(fn, null, { timeout });
 const shot = (name) => page.locator('.ea-player').screenshot({ path: path.join(shots, `web_${name}.${mode}.png`) });
-const NAMES = ['gMode', '$SCREEN_W', '$SCREEN_H', 'userD', 'todH', 'exact', 'plX', 'plZ', 'plCar', 'tgX', 'tgZ', 'yaw', 'tA1', 'tA2', 'tB1', 'tB2', 'tC1', 'tD', 'tipT', 'money', 'lvNow', 'stepMs', '$M_LOCK', 'stW', 'stPhase', 'stN',
+const NAMES = ['gMode', '$SCREEN_W', '$SCREEN_H', 'userD', 'todH', 'exact', 'plX', 'plZ', 'plCar', 'tgX', 'tgZ', 'yaw', 'tA1', 'tA2', 'tB1', 'tB2', 'tC1', 'tD', 'money', 'lvNow', 'stepMs', '$M_LOCK', 'stW', 'stPhase', 'stN',
     'plY', 'plHP', 'wpn', 'stShots', 'plGnd', 'useI', 'msKind', 'qual', 'rateNow', 'cafT', 'nRm'];
 
 try {
@@ -68,14 +70,14 @@ try {
     await page.click('.ea-cover button');
 
     // ---- the title
-    await until(`String(${state('tipT')}).includes('도 시') && ${state('$SCREEN_W')} > 0`);
+    await until(`${tip}.includes('도 시') && ${state('$SCREEN_W')} > 0`);
     let v = await vars(NAMES);
     check(v.errors.length === 0 && v.gMode === 0, `the title shows ${((Date.now() - t0) / 1000).toFixed(1)} s after the start (${v.$SCREEN_W}x${v.$SCREEN_H})${v.errors.length ? ' | ' + v.errors[0] : ''}`);
     check(v.exact === (mode === 'entry' ? 1 : 0), `the work knows the arithmetic it runs with (exact ${v.exact})`);
     await page.waitForTimeout(1500);
     console.log('     the title\'s pictures: ' + (await vars(NAMES)).$SCREEN_W + ' wide');
     await shot('title');
-    if (mode === 'entry') check(String(v.tipT).includes('JS 연산'), 'with Entry arithmetic the title asks for the other arithmetic');
+    if (mode === 'entry') check((await page.evaluate(tip)).includes('JS 연산'), 'with Entry arithmetic the title asks for the other arithmetic');
 
     // ---- the game begins
     await page.keyboard.press('Enter');
@@ -175,7 +177,7 @@ try {
     await page.keyboard.press('h');
     await page.waitForTimeout(500);
     v = await vars(NAMES);
-    check(String(v.tipT).includes('조작'), 'H: the help');
+    check((await page.evaluate(tip)).includes('조작') && (await said()).some((t) => t.includes('조작')), `H: the help (${(await said()).length} lines of text on the stage)`);
     await shot('help');
     await page.keyboard.press('h');
     await page.keyboard.press('p');
@@ -360,7 +362,7 @@ try {
     await setVars({ yaw: 90 });
     await page.keyboard.down('w');
     let topY = 0;
-    for (let i = 0; i < 40; i++) { await page.waitForTimeout(150); topY = Math.max(topY, await listItem('VY', 0)); if (topY > 6.1) break; }
+    for (let i = 0; i < 40; i++) { await page.waitForTimeout(150); topY = Math.max(topY, await listItem('VY', 0)); if (topY > 6.15) break; }
     await page.waitForTimeout(600);
     await page.keyboard.up('w');
     await shot('over');

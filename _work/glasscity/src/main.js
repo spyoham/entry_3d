@@ -431,7 +431,7 @@ function titleText() {
   tipAdd('K L 화질   ·   U 그래픽 카드로 그리기 (그림이 훨씬 크고 세밀해집니다)'); tipAdd(' ');
   if (exact == 1) tipAdd('※ 지금은 "엔트리 연산"이라 매우 느립니다. 가속기 막대에서 "JS 연산"을 골라 주세요.');
   tipAdd('Enter 키를 누르거나 화면을 누르면 시작합니다');
-  tipShow();
+  tipS = 1;
 }
 
 // what the bottom lines say while the game waits
@@ -453,7 +453,7 @@ on('start', 'main', function () {
   if ($ACCEL != 1) {
     tipAdd('이 작품은 크롬 확장 프로그램 "엔트리 가속기"에서만 움직입니다.');
     tipAdd('화소마다 광선을 쏘아 그리는 게임이라, 엔트리만으로는 너무 느립니다.');
-    tipShow();
+    tipS = 1;
   } else {
     if (pA + pB == 0.3) exact = 1;
     timerStart();

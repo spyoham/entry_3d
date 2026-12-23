@@ -39,7 +39,7 @@ await page.evaluate(() => {
     window.shot = () => { const w = G('$SCREEN_W'), h = G('$SCREEN_H'), a = L('$SCREEN'); return { w, h, a: Array.from({ length: w * h }, (_, i) => Number(a[i])) }; };
 });
 await page.click('.ea-cover button');
-await page.waitForFunction(() => String(G('tipT')).includes('도 시') && G('$SCREEN_W') > 0, null, { timeout: 60000 });
+await page.waitForFunction(() => L('TIL').join(' ').includes('도 시') && G('$SCREEN_W') > 0, null, { timeout: 60000 });
 const press = async (k) => { await page.keyboard.down(k); await page.waitForTimeout(60); await page.keyboard.up(k); await page.waitForTimeout(60); };
 const go = async (o) => { await page.evaluate((o) => S({ ...o, plY: 0.08, plVX: 0, plVZ: 0, plVY: 0, plGnd: 1, tFix: 1, wxFix: 1 }), o); };
 const write = async (name) => {
