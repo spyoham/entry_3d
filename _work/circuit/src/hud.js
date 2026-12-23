@@ -41,7 +41,7 @@ function rect(ax, ay, aw, ah, aa, ar, ag, ab) {
   while (y < y1) { x = x0; i = y * sW + x + 1; while (x < x1) { M_MIX(i, a, r, g, b); i++; x++; } y++; }
 }
 // the dial's pixels: how far from its middle, the angle there (0 .. 1 round the scale, -1: below it), made once for a size
-let DLR = 0, DLI = [], DLA = [], DLK = [], MPX = [], MPY = [], MPS = 0;
+let DLR = 0, DLI = [], DLA = [], DLK = [], MPX = [], MPY = [], mpS = 0;
 function dialMake() {
   let r = Math.floor(sH * 0.135), x = 0, y = 0, d = 0, a = 0;
   if (DLR != r) {
@@ -75,8 +75,8 @@ function dial(acx, acy, arpm, ared, amax) {
 // the map: the middle line's places in it, for its height in pixels
 function mapMake() {
   let i = 0, h = Math.floor(sH * 0.27), x0 = 1000000, x1 = 0, z0 = 1000000, z1 = 0, x = 0, z = 0, s = 0;
-  if (MPS != h) {
-    MPS = h; MPX = []; MPY = []; while (i < NLINE) { x = $GPU_K[i * TKN + 1]; z = $GPU_K[i * TKN + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; i++; }
+  if (mpS != h) {
+    mpS = h; MPX = []; MPY = []; while (i < NLINE) { x = $GPU_K[i * TKN + 1]; z = $GPU_K[i * TKN + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; i++; }
     mpX = (x0 + x1) / 2; mpZ = (z0 + z1) / 2; s = z1 - z0; if (x1 - x0 > s) s = x1 - x0; mpK = h / s;
   }
 }

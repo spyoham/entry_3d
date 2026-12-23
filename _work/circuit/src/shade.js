@@ -14,13 +14,16 @@ let lampF = 0;
 let OBL = [], OBR = [], OBG = [], OBU = [], OBK = [];
 let IB1 = 0, IB2 = 0, IB3 = 0, IBT = 0;
 
-// The picture that begins after item `ab` of $GPU_C, w x h pixels, at (u, v) in pixels of the whole, its half number l; it repeats.
+// The picture that begins after item `ab` of $GPU_C (below nothing: after -1 - ab of $GPU_M: the card's numbers know whole ones up to 2^24 only,
+// and the pictures are more), w x h pixels, at (u, v) in pixels of the whole, its half number l; it repeats.
 function texel(ab, aw, ah, au, av, al) {
-  let w = aw * 1, h = ah * 1, l = al * 1, k = 1, u = 0, v = 0, b = ab * 1, x = 0, y = 0, x1 = 0, y1 = 0, a = 0, c = 0, d = 0, e = 0, r = 0, g = 0;
-  while (l >= 1 && w > 4 && h > 4) { b += w * h; w = w / 2; h = h / 2; k = k * 0.5; l = l - 1; }
+  let w = aw * 1, h = ah * 1, l = al * 1, k = 1, u = 0, v = 0, b = ab * 1, o = 1, x = 0, y = 0, x1 = 0, y1 = 0, a = 0, c = 0, d = 0, e = 0, r = 0, g = 0;
+  while (l >= 1 && w > 4 && h > 4) { o += w * h; w = w / 2; h = h / 2; k = k * 0.5; l = l - 1; }
   u = au * k - 0.5; v = av * k - 0.5; x = Math.floor(u); y = Math.floor(v); u = u - x; v = v - y;
   x = x - Math.floor(x / w) * w; y = y - Math.floor(y / h) * h; x1 = x + 1; if (x1 >= w) x1 = 0; y1 = y + 1; if (y1 >= h) y1 = 0;
-  a = $GPU_C[b + y * w + x + 1]; c = $GPU_C[b + y * w + x1 + 1]; d = $GPU_C[b + y1 * w + x + 1]; e = $GPU_C[b + y1 * w + x1 + 1];
+  y = y * w + o; y1 = y1 * w + o;
+  if (b >= 0) { a = $GPU_C[b + y + x]; c = $GPU_C[b + y + x1]; d = $GPU_C[b + y1 + x]; e = $GPU_C[b + y1 + x1]; }
+  else { b = 0 - 1 - b; a = $GPU_M[b + y + x]; c = $GPU_M[b + y + x1]; d = $GPU_M[b + y1 + x]; e = $GPU_M[b + y1 + x1]; }
   k = u * v; h = u - k; w = v - k; u = 1 - h - w - k;
   // (the three parts of each number)
   r = Math.floor(a / 65536); g = Math.floor(a / 256) - r * 256; tR = r * u; tG = g * u; tB = (a - r * 65536 - g * 256) * u;
@@ -79,7 +82,7 @@ function asphalt(ala, as, agr, al) {
 }
 function surface() {
   // (a picture is looked up at one place for the sky, the ground, the land beyond and all things: a program for the card grows with every place)
-  let ask = 0, tb = 0, tl = 0;
+  let ask = 0, tb = 0, tl = 0, rv = 0;
   let a = 0, b = 0, c = 0, k = 0, q = 0, x = 0, z = 0, al = 0, la = 0, eo = 0, sd = 0, f = 0, m = 0, w = 0, u = 0, v = 0, s = 0, kd = 0, fp = hT * pixA, l = 0, bx = 0, bz = 0, ck = 0, tw = 0, ed = 0, e = 0, mu = 0, ax = 0, az = 0, ex = 0, ez = 0, r = 0, g = 0, d = 0, mb = 0, mw = 1, mh = 1, tu = 0, tv = 0, gr = 0, fac = 0, qq = 1, bw = 1;
   pX = ox + dx * hT; pY = oy + dy * hT; pZ = oz + dz * hT; sMe = 0; sCo = 0; sAO = 1; emR = 0; emG = 0; emB = 0; sTh = 0; sRo = 0.95; aR = 1; aG = 1; aB = 1; nX = 0; nY = 1; nZ = 0;
   if (hK == 0) {
@@ -101,19 +104,21 @@ function surface() {
     fac = Math.abs(nX * dx + nY * dy + nZ * dz); if (fac < 0.05) fac = 0.05; l = fp / Math.sqrt(fac);
     if (hK == 2) { M_LOD(tl, l / 8); ask = 1; tb = IB2; mw = 1536; mh = 1536; tu = (pX + 5120) / 8; tv = (pZ + 5120) / 8; }
     else {
-      q = $GPU_I[Math.floor(z + 0.5) * 1024 + Math.floor(x + 0.5) + 1]; k = q - Math.floor(q / 2048) * 2048;
-      a = Math.floor(z + nz0); b = Math.floor(x + nz1); q = Math.floor($GPU_I[a * 1024 + b + 1] / 2048); w = Math.floor(q / 64); q = q - w * 64;
+      q = $GPU_I[Math.floor(z + 0.5) * 1024 + Math.floor(x + 0.5) + 1]; k = q - Math.floor(q / 4096) * 4096;
+      a = Math.floor(z + nz0); b = Math.floor(x + nz1); q = Math.floor($GPU_I[a * 1024 + b + 1] / 4096); w = Math.floor(q / 64); q = q - w * 64;
       // (which kind of ground: by chance, as often as there is of it)
       f = nz0 * 7.7 + nz1 * 3.1; f = (f - Math.floor(f)) * 63; kd = 2; if (f < q + w) kd = 1; if (f < q) kd = 0;
       ax = pX; az = pZ; eo = 99; ck = 0; tw = 0; mu = 0;
       if (k < NOLINE) {
         c = k * TKN; ex = $GPU_K[c + 3]; ez = $GPU_K[c + 4]; u = pX - $GPU_K[c + 1]; v = pZ - $GPU_K[c + 2]; al = u * ex + v * ez; la = v * ex - u * ez; la = la - 0.5 * $GPU_K[c + 7] * al * al;
+        // (how far along the middle line that is: inside a bend a metre beside it is more of it, outside less)
+        f = 1 - $GPU_K[c + 7] * la; if (f < 0.25) f = 0.25; al = al / f; if (al > LSTEP) al = LSTEP; if (al < 0 - LSTEP) al = 0 - LSTEP;
         m = k + 1; if (al < 0) m = k - 1; if (m < 0) m = NLINE - 1; if (m >= NLINE) m = 0; m = m * TKN;
         f = Math.abs(al) / LSTEP; if (f > 1) f = 1; s = k * LSTEP + al;
         a = $GPU_K[c + 8]; b = $GPU_K[m + 8]; q = Math.floor(a / 4096); r = Math.floor(b / 4096); a = a - q * 4096; b = b - r * 4096;
         // (out from the edge)
         sd = 1; ed = (a + (b - a) * f) / 100; eo = la - ed; if (la < 0) { sd = -1; ed = (q + (r - q) * f) / 100; eo = 0 - la - ed; }
-        a = $GPU_K[c + 9]; b = $GPU_K[m + 9]; q = Math.floor(a / 4096); r = Math.floor(b / 4096); tw = (a - q * 4096 + (b - r * 4096 - a + q * 4096) * f) / 100; if (sd < 0) tw = (q + (r - q) * f) / 100;
+        a = $GPU_K[c + 9]; b = $GPU_K[m + 9]; q = Math.floor(a / 4096); r = Math.floor(b / 4096); a = a - q * 4096; b = b - r * 4096; if (sd < 0) { a = q; b = r; } rv = 0; if (a >= 2048) { a = a - 2048; rv = 1; } if (b >= 2048) b = b - 2048; tw = (a + (b - a) * f) / 100;
         q = $GPU_K[c + 10]; ck = Math.floor(q / 4); if (sd > 0) ck = q - ck * 4;
         gr = la - $GPU_K[c + 11] - ($GPU_K[m + 11] - $GPU_K[c + 11]) * f;
         // (the picture from the air is blurred across the lines and kerbs: its colour is taken a little away from them)
@@ -144,7 +149,7 @@ function surface() {
     // ---- a tree
     k = $GPU_T[hP * 10 + 6]; q = $GPU_F[hU]; q = q - Math.floor(q / 65536) * 65536; u = Math.floor(q / 2048); q = q - u * 2048; v = Math.floor(q / 64); q = q - v * 64;
     c = $GPU_C[IBT + hU]; r = Math.floor(c / 65536); g = Math.floor(c / 256) - r * 256; b = c - r * 65536 - g * 256; f = $GPU_T[hP * 10 + 8] * 0.0000067;
-    aR = r * r * f; aG = g * g * f; aB = b * b * f;
+    if (k == 3) { aR = r * r * f * lcR; aG = g * g * f * lcG; aB = b * b * f * lcB; } else { aR = r * r * f * ltR; aG = g * g * f * ltG; aB = b * b * f * ltB; }
     u = u / 15.5 - 1; v = v / 15.5 - 1; w = 1 - u * u - v * v; if (w < 0.01) w = 0.01; w = Math.sqrt(w); f = 1 / Math.sqrt(dx * dx + dz * dz + 0.000001);
     v = v + 0.35; ex = 0 - dz * f; ez = dx * f; nX = ex * u - dx * f * w; nY = v; nZ = ez * u - dz * f * w; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;
     sAO = q / 63 * 1.7 + 0.08; if (sAO > 1) sAO = 1; sTh = 1; sRo = 0.9;
@@ -156,12 +161,10 @@ function surface() {
     if (c > 0.99) { f = 0.0006 / (1.0006 - c); f = f * f * 0.12; if (c > 0.999985) f = f + 25; cR += suR * f; cG += suG * f; cB += suB * f; }
   } else if (hK == 1) {
     aR = tR; aG = tG; aB = tB;
-      // (asphalt is grey: what colour the photograph has there comes from cars and kerbs; the circuit's own is nearly even)
-      if (kd == 0) { q = 0.3 * aR + 0.59 * aG + 0.11 * aB; aR = q * 1.02 + (aR - q) * 0.2; aG = q + (aG - q) * 0.2; aB = q * 0.97 + (aB - q) * 0.2; if (eo < 0.25) { u = (0.13 + 0.45 * q) / (q + 0.001) * 0.72; u = u * (1 - 0.3 / (1 + gr * gr * 0.6)); aR = aR * u; aG = aG * u; aB = aB * u; asphalt(la, s, gr, l); aR = aR * hU; aG = aG * hU; aB = aB * hU; } else { aR = aR * 0.74; aG = aG * 0.72; aB = aB * 0.68; } }
-      // (the gravel and the dry grass there are the colour of straw, the photograph has them under a winter's haze)
-      if (kd == 1) { aR = aR * 0.93; aG = aG * 0.82; aB = aB * 0.64; } if (kd == 2) { aR = aR * 0.95; aG = aG * 0.88; aB = aB * 0.7; }
+      // (the circuit's own asphalt is grey and nearly even; everything else is as light and as coloured as bake/surface.py has made it)
+      if (kd == 0 && eo < 0.25) { q = (0.3 * aR + 0.59 * aG + 0.11 * aB) * asQ; u = (0.13 + 0.45 * q) * 0.72 * (1 - 0.3 / (1 + gr * gr * 0.6)); aR = u * 1.02; aG = u; aB = u * 0.97; asphalt(la, s, gr, l); aR = aR * hU; aG = aG * hU; aB = aB * hU; }
       // the grain of that kind of ground, close by
-      c = IB3; m = 1024; q = 300; r = 0; if (kd == 1) { c = IMB[IASP + 1]; m = 512; q = 200; r = 349524; } if (kd == 2) { c = IMB[IASP + 2]; m = 512; q = 170; r = 699048; }
+      c = IB3; m = 1024; q = 300; r = 0; if (kd == 1) { c = IMB[IASP + 1]; m = 512; q = 200; r = 349524; } if (kd == 2) { c = grI; m = 512; q = 170; r = grD; }
       // (farther off the same grain four, sixteen ... times as large: there is something to see at every distance. On the circuit it is drawn out
       // along the way it is driven)
       f = Math.log(l * q + 0.0001) * 1.442695; b = 0; if (f > 1.4) b = Math.floor((f - 1.4) / 2 + nz1); if (b > 5) b = 5; k = 1; if (b == 1) k = 0.25; if (b == 2) k = 0.0625; if (b == 3) k = 0.015625; if (b == 4) k = 0.0039; if (b == 5) k = 0.00098;
@@ -183,10 +186,10 @@ function surface() {
         mu = aR * 3 + 0.35; if (mu > 1) mu = 1;
         q = 0.05 + l * 0.35; f = (q + 0.085 - Math.abs(eo)) / (2 * q); if (f > 1) f = 1; if (f < 0) f = 0; f = f * 0.85;
         // (the line across, and the places on the grid)
-        a = s; if (a > 1800) a = a - LSTEP * NLINE;
+        a = s; if (a > NLINE * LSTEP / 2) a = a - LSTEP * NLINE;
         if (eo < 0) { if (Math.abs(a) < 0.25 + l) f = 0.85; if (a < -4 && a > -132) { u = 0 - a - 4; v = Math.floor(u / 8); u = u - v * 8; b = la + 2.6; if (v - Math.floor(v / 2) * 2 == 1) b = la - 2.6; if (u < 0.14 + l && Math.abs(b) < 1.3) f = 0.8; if (u < 1.6 && Math.abs(Math.abs(b) - 1.3) < 0.07 + l * 0.5) f = 0.8; } }
         aR += (0.72 * mu - aR) * f; aG += (0.71 * mu - aG) * f; aB += (0.68 * mu - aB) * f;
-        if (tw > 0.3 && eo > 0.1 && eo < tw) { aR = 0.045 * mu; aG = 0.30 * mu; aB = 0.29 * mu; sRo = 0.6; kd = 0; }
+        if (tw > 0.3 && eo > 0.1 && eo < tw) { aR = stR * mu; aG = stG * mu; aB = stB * mu; if (rv == 1) { aR = 0.42 * mu; aG = 0.045 * mu; aB = 0.04 * mu; } sRo = 0.6; kd = 0; }
         q = 1.0; if (ck == 3) q = 1.7;
         if (ck > 0 && eo > 0.1 && eo < q) {
           sRo = 0.5; bx = bx * 0.5; bz = bz * 0.5; r = 0.60; g = 0.59; b = 0.56;
@@ -198,7 +201,7 @@ function surface() {
         }
       }
       nX += bx; nZ += bz; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;
-  } else if (hK == 2) { aR = tR * 0.97; aG = tG * 0.89; aB = tB * 0.74; }
+  } else if (hK == 2) { aR = tR; aG = tG; aB = tB; }
   else if (hK == 3) {
     if (ask == 1) { aR = aR * tR; aG = aG * tG; aB = aB * tB; }
     if (mb == 3) {

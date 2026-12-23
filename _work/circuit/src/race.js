@@ -5,6 +5,8 @@
 // (lnU: how the road bends up (> 0, a dip) or down (< 0, a brow), 1/m: over a brow a car is light)
 let lnX = [], lnZ = [], lnK = [], lnL = [], lnV = [], lnU = [];
 function lineMake() {
+  lnX = []; lnZ = []; lnK = []; lnL = []; lnV = []; lnU = []; mpS = 0;
+  let q = 1; while (q <= 5) { LNB[q] = -1; q++; }
   let i = 0, a = 0, b = 0, c = 0, x1 = 0, z1 = 0, x2 = 0, z2 = 0, r = 0, g = 0;
   while (i < NLINE) { lnX.push($GPU_K[i * TKN + 1] - $GPU_K[i * TKN + 4] * LGR[i + 1]); lnZ.push($GPU_K[i * TKN + 2] + $GPU_K[i * TKN + 3] * LGR[i + 1]); lnK.push(0); lnL.push(0); i++; }
   r = 0;
@@ -70,6 +72,8 @@ function autoDrive(adt, afast) {
   t = atand(2 * n * a / d) * (1 + vU * vU * 0.00028); t += (t - inS) * 0;
   a = 260 * adt; if (t > inS + a) t = inS + a; if (t < inS - a) t = inS - a; inS = t; if (inS > 32) inS = 32; if (inS < -32) inS = -32;
   j = mod(auI + Math.floor(vU * 0.06) - 1, NLINE) + 1; v = lnV[LNB[vK] + j] * afast;
+  // (beside the line it slides or has been pushed: slower until it is back, or it would go on sliding with its foot down)
+  d = Math.sqrt(best); if (d > 1.6) { d = 1 - (d - 1.6) * 0.07; if (d < 0.6) d = 0.6; v = v * d; }
   inT = 0; inB = 0; if (vU < v) { inT = (v - vU) * 0.9; if (inT > 1) inT = 1; } else { inB = (vU - v - 0.2) * 0.5; if (inB < 0) inB = 0; if (inB > 1) inB = 1; }
 }
 // where kind k's speeds begin in lnV (-1: not worked out yet)
@@ -182,7 +186,7 @@ function gridSet(anum, acars) {
     // (the places are painted on the asphalt: 8 m apart, left and right in turn)
     s = 0 - 6.4 - 8 * n; la = -2.6; if (mod(n, 2) == 1) la = 2.6; k = Math.floor(s / LSTEP + 0.5);
     if (n + 1 == anum) carReset(vK, k, la);
-    else { c = i; aiNew(CKN[c], 0.9 + 0.012 * (acars - n)); aiI[c] = mod(k + NLINE, NLINE) + 1; aiO[c] = la - LGR[aiI[c]]; aiG[c] = aiO[c]; aiL[c] = 0; i++; }
+    else { c = i; aiNew(CKN[c], (0.9 + 0.012 * (acars - n)) * MPS[mapN * MPN - MPN + 20]); aiI[c] = mod(k + NLINE, NLINE) + 1; aiO[c] = la - LGR[aiI[c]]; aiG[c] = aiO[c]; aiL[c] = 0; i++; }
     n++;
   }
   raT = 0; pLap = -1; pHalf = 0; pT0 = 0; pLast = 0; pPos = anum; pPrev = NLINE - 3; bad = 0; offT = 0; wrongT = 0; aiStep(0.001, 0); lapStep(0.001);

@@ -216,6 +216,7 @@ function eyeKeep() {
 }
 
 // ---- which sky: 1 clouds and sun, 2 late afternoon, 3 sunset, 4 overcast
+function M_TURN(z, x, xy, yz, xz, d) { dx = x; x = dx * l + z * i; z = z * l - dx * i; dx = xy; xy = dx * l + yz * i; yz = yz * l - dx * i; dx = xz; xz = dx * (l * l - i * i) - 4 * d * l * i; d = d * (l * l - i * i) + dx * l * i; }
 function skySet(ak) {
   let k = ak * 1, b = (k - 1) * SKN, i = 0, l = 0;
   suX = SKY[b + 1]; suY = SKY[b + 2]; suZ = SKY[b + 3]; suR = SKY[b + 4]; suG = SKY[b + 5]; suB = SKY[b + 6]; skT = SKY[b + 7]; skI = IMB[SKY[b + 8]];
@@ -223,6 +224,9 @@ function skySet(ak) {
   hr1 = SKY[b + 1]; hg1 = SKY[b + 2]; hb1 = SKY[b + 3]; hr2 = SKY[b + 4]; hg2 = SKY[b + 5]; hb2 = SKY[b + 6]; hr3 = SKY[b + 7]; hg3 = SKY[b + 8]; hb3 = SKY[b + 9]; b += 9;
   hr4 = SKY[b + 1]; hg4 = SKY[b + 2]; hb4 = SKY[b + 3]; hr5 = SKY[b + 4]; hg5 = SKY[b + 5]; hb5 = SKY[b + 6]; hr6 = SKY[b + 7]; hg6 = SKY[b + 8]; hb6 = SKY[b + 9]; b += 9;
   hr7 = SKY[b + 1]; hg7 = SKY[b + 2]; hb7 = SKY[b + 3]; hr8 = SKY[b + 4]; hg8 = SKY[b + 5]; hb8 = SKY[b + 6]; hr9 = SKY[b + 7]; hg9 = SKY[b + 8]; hb9 = SKY[b + 9];
+  // (every circuit has it turned another way: with it turn the sun and the nine numbers)
+  skTurn = MPS[mapN * MPN - MPN + 15 + ak]; l = cosd(skTurn); i = sind(skTurn); dx = suX; suX = dx * l + suZ * i; suZ = suZ * l - dx * i;
+  M_TURN(hr3, hr4, hr5, hr6, hr8, hr9); M_TURN(hg3, hg4, hg5, hg6, hg8, hg9); M_TURN(hb3, hb4, hb5, hb6, hb8, hb9); i = 0;
   l = 1 / Math.sqrt(suX * suX + suZ * suZ + 0.000001); sAX = 0 - suZ * l; sAZ = suX * l;
   // the haze has the colour of the sky low down
   hzR = 0; hzG = 0; hzB = 0; l = suR; b = suG; k = suB; suR = 0; suG = 0; suB = 0;

@@ -1,7 +1,7 @@
 # Which way to turn each sky so that its sun reaches as much of the circuit as it can (the hills stand in a low sun's way) -> prints it; sky.py's TURN has it
 from common import *
 G = np.fromfile(os.path.join(OUT, 'ground.f32'), np.float32).reshape(1024, 1024); far = geo()['far']; L = np.load(os.path.join(OUT, 'track.npz')); P = L['p'] if 'p' in L else np.stack([L['x'], L['z']], 1); y0 = bil(G, P[:, 0], P[:, 1], 2.0, 0) + 0.6
-for s in json.load(open(os.path.join(OUT, 'sky.json'))):
+for s in json.load(open(os.path.join(SH, 'sky.json'))):
     el = np.arcsin(s['sun'][1]); a0 = np.degrees(np.arctan2(s['sun'][2], s['sun'][0])); best = []
     for az in range(-180, 180, 10):
         c, t = np.cos(np.radians(az)), np.sin(np.radians(az)); lit = np.ones(len(P), bool)

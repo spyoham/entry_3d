@@ -1,7 +1,7 @@
 # The pictures on walls and houses, made from Poly Haven's surfaces (CC0) and drawn by hand here -> out/wt/<name>.png
 from common import *
 from PIL import ImageDraw, ImageFont, ImageFilter
-D = os.path.join(OUT, 'wt'); os.makedirs(D, exist_ok=True); rng = np.random.default_rng(5)
+D = os.path.join(SH, 'wt'); os.makedirs(D, exist_ok=True); rng = np.random.default_rng(5)
 S = 2 # (all sizes and places below are those of pictures half as large)
 ph = lambda n, s: Image.open(os.path.join(RAW, 'tex', n, 'Diffuse.jpg')).convert('RGB').resize((s * S, s * S), Image.LANCZOS)
 F = lambda s: ImageFont.truetype('C:/Windows/Fonts/malgunbd.ttf', s * S)
@@ -45,7 +45,7 @@ save('metal', toned(ph('corrugated_iron_02', 256), (206, 207, 205), 0.55)); save
 # rows of seats: aluminium benches, 2 m x 0.8 m (from above and in front)
 im = Image.new('RGB', (128 * S, 64 * S), (96, 98, 100)); d = Pen(im); d.rectangle((0, 4, 128, 24), fill=(182, 185, 188)); d.line((0, 14, 128, 14), fill=(150, 153, 156)); d.rectangle((0, 24, 128, 28), fill=(60, 62, 64)); d.rectangle((0, 44, 128, 56), fill=(150, 153, 155)); save('bench', im)
 # boards: six of 256 x 64
-B = [('광선 서킷', (18, 52, 110), (255, 255, 255)), ('ENTRY 가속기', (0, 150, 105), (255, 255, 255)), ('RAY CIRCUIT', (200, 26, 30), (255, 255, 255)), ('엔트리', (0, 184, 148), (255, 255, 255)), ('3.6 km · 11 코너', (240, 196, 20), (20, 20, 20)), ('WebGL2 RAY TRACING', (24, 24, 28), (240, 240, 240))]
+B = [('광선 서킷', (18, 52, 110), (255, 255, 255)), ('ENTRY 가속기', (0, 150, 105), (255, 255, 255)), ('RAY CIRCUIT', (200, 26, 30), (255, 255, 255)), ('엔트리', (0, 184, 148), (255, 255, 255)), ('광선 추적 레이싱', (240, 196, 20), (20, 20, 20)), ('WebGL2 RAY TRACING', (24, 24, 28), (240, 240, 240))]
 S = 4; im = Image.new('RGB', (256 * S, 384 * S))
 for i, (t, bg, fg) in enumerate(B):
     d = Pen(im); d.rectangle((0, i * 64, 256, i * 64 + 64), fill=bg); s = 40
@@ -74,4 +74,4 @@ for n in L:
     i = Image.open(os.path.join(D, n))
     if x + i.width > 1280: x = 0; y += h + 4; h = 0
     s.paste(i, (x, y)); x += i.width + 4; h = max(h, i.height)
-s.save(os.path.join(OUT, 'v8.png')); print(len(L), 'pictures')
+s.save(os.path.join(SH, 'v8.png')); print(len(L), 'pictures')

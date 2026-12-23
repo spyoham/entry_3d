@@ -3,9 +3,8 @@
 from common import *
 g = geo(); dem = g['dem']; far = g['far']
 T = np.load(os.path.join(OUT, 'track.npz')); p = T['p']; w = T['w']; n = len(p)
-START = 712                                  # the line, on the pit straight
-p = np.roll(p, -START, 0); w = np.roll(w, -START)
-p2, L = resample_closed(np.column_stack([p, w]), n=1802); w = p2[:, 2]; p = p2[:, :2]; n = len(p); step = L / n
+START = CFG.get('startIndex', CFG.get('start'))                                  # the line, on the pit straight
+p2, L = resample_closed(np.roll(np.column_stack([p, w, T['eL'], T['eR']]) if 'eL' in T else np.column_stack([p, w, w / 2, w / 2]), -START, 0), n=CFG['points']); eL, eR = p2[:, 3], p2[:, 4]; w = p2[:, 2]; p = p2[:, :2]; n = len(p); step = L / n
 t = np.roll(p, -1, 0) - np.roll(p, 1, 0); t /= np.hypot(*t.T)[:, None]; r = np.stack([-t[:, 1], t[:, 0]], 1)
 lat = np.arange(-6, 6.01, 0.5)
 Y = bil(dem, p[:, None, 0] + r[:, None, 0] * lat, p[:, None, 1] + r[:, None, 1] * lat)
@@ -38,10 +37,10 @@ M = 512; F = blur(far, 0.8); fx, fz = np.meshgrid(np.arange(M) * 32.0 - 7168, np
 ins = (fx >= 0) & (fx <= 2046) & (fz >= 0) & (fz <= 2046); rim = ins & ((fx < 40) | (fx > 1990) | (fz < 40) | (fz > 1990))
 off = bil(G, np.clip(fx[rim], 0, 2046), np.clip(fz[rim], 0, 2046), 2.0, 0) - FG[rim]; print('rim: far heights off by', off.mean().round(2), off.std().round(2))
 print('grid', G.min().round(1), G.max().round(1), 'far', FG.min().round(1), FG.max().round(1))
-np.savez_compressed(os.path.join(OUT, 'terrain.npz'), G=G.astype(np.float32), F=FG.astype(np.float32), p=p, w=w, y=y0, bank=bank, kap=kap, yaw=yaw, t=t, r=r, L=L, step=step, dist=np.sqrt(best), I=I)
+np.savez_compressed(os.path.join(OUT, 'terrain.npz'), G=G.astype(np.float32), F=FG.astype(np.float32), p=p, w=w, y=y0, bank=bank, kap=kap, yaw=yaw, t=t, r=r, L=L, step=step, dist=np.sqrt(best), I=I, eL=eL, eR=eR)
 from PIL import ImageDraw
-im = Image.new('RGB', (1802, 420), 'white'); d = ImageDraw.Draw(im)
-for v, c in ((raw, 'red'), (y0, 'black')): d.line([(i, 400 - (v[i] - 215) * 5) for i in range(n)], fill=c)
+low, big = y0.min() - 4, min(5, 320 / (y0.max() - y0.min())); im = Image.new('RGB', (n, 420), 'white'); d = ImageDraw.Draw(im)
+for v, c in ((raw, 'red'), (y0, 'black')): d.line([(i, 400 - (v[i] - low) * big) for i in range(n)], fill=c)
 d.line([(i, 60 - bank[i] * 300) for i in range(n)], fill='blue'); d.line([(i, 60 - kap[i] * 600) for i in range(n)], fill='green')
 for i in range(0, n, 100): d.text((i, 405), str(int(i * step)), fill='gray')
 im.save(os.path.join(OUT, 'profile.png'))

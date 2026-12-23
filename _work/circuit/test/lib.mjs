@@ -22,6 +22,7 @@ export async function start(file, { mode = 'js', ...opts } = {}) {
     const li = (name) => { const i = vm.model.lists.findIndex((v) => v.name === name); if (i < 0) throw new Error('no list ' + name); return i; };
     const FR = Math.max(1, Math.round((vm.fps || 30) / 30));
     const fail = () => { if (vm.errors.length) throw new Error('the work stopped: ' + vm.errors.map((e) => e.message).join('; ')); };
+    if (process.env.MAPN) { const i = vm.model.globals.findIndex((v) => v.name === 'mapN'); if (i >= 0) { vm.tick(); vm.globalSet[i](+process.env.MAPN); } }
     const w = {
         vm, fail,
         get: (name) => vm.globalGet[gi(name)](),

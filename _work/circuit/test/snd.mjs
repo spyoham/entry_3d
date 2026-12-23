@@ -1,7 +1,7 @@
 // What is to be heard: records the page's sound for some seconds of driving -> out/snd/play_<car>.wav; are there holes, is it too loud, does its pitch follow the engine: node test/snd.mjs work.ent [car 5]
 import fs from 'node:fs'; import { open } from './page.mjs'; import { wav } from '../sounds.mjs';
 const [file, car = 5] = process.argv.slice(2), g = await open(file, { quiet: true }), p = g.page, press = async (k) => { await p.keyboard.down(k); await p.waitForTimeout(70); await p.keyboard.up(k); await p.waitForTimeout(60); };
-await p.waitForFunction(() => G('state') > 0 && G('gpS') >= 2, null, { timeout: 90000 }); await p.waitForTimeout(400); await p.evaluate((k) => S({ chK: k % 5 + 1 }), +car); await press('ArrowLeft'); await press('Enter');
+await p.waitForFunction(() => G('state') > 0 && G('gpS') >= 2, null, { timeout: 90000 }); await p.waitForTimeout(400); await p.evaluate((k) => S({ chK: k % 5 + 1 }), +car); await press('ArrowDown'); await press('ArrowLeft'); await press('Enter');
 const r = await p.evaluate(async () => {
     const a = window.player.audio ?? window.player.vm.host?.audio, ctx = a.context(); a.resume(); const node = ctx.createScriptProcessor(1024, 1, 1), out = [], rpm = [], thr = []; let n = 0; const count = {}, start = a.start; a.start = function (s, o) { count[s.name] = (count[s.name] ?? 0) + 1; return start.call(this, s, o); };
     node.onaudioprocess = (e) => { out.push(Float32Array.from(e.inputBuffer.getChannelData(0))); rpm.push(G('eN')); thr.push(G('inT')); }; a.gain.connect(node); node.connect(ctx.destination); await new Promise((q) => setTimeout(q, 3500)); S({ tsAuto: 1 }); await new Promise((q) => setTimeout(q, 14000)); node.disconnect();

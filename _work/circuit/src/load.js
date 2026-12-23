@@ -7,10 +7,12 @@
 let $GPU_H = [];
 // which way it faces there: (nx, nz) in 12 bits each
 let $GPU_N = [];
-// for every 2 m: the nearest point of the circuit's middle line (NOLINE: none within 26 m), how much of the ground is paved and is sand (0 .. 63)
+// for every 2 m: the nearest point of the circuit's middle line (NOLINE: none within 26 m) + 4096 (64 how much of the ground is sand + how much is paved, 0 .. 63)
 let $GPU_I = [];
 // the pictures' colours (the roots of the light, 8 bits each), every picture followed by its halves
 let $GPU_C = [];
+// (the same of the things on the circuits, the ground and the land beyond)
+let $GPU_M = [];
 // the bumps of the three kinds of ground, 512 x 512 each with their halves: (nx, nz) in 8 bits each
 let $GPU_D = [];
 // trees: how full (8 bits), which way it faces (5, 5), the sky's light (6)
@@ -27,7 +29,7 @@ let $GPU_K = [];
 let LEL = [], LER = [], LKL = [], LKR = [], LTL = [], LTR = [], LGR = [];
 // the walls: x0, z0, x1, z1
 let WLL = [];
-let IMB = [], MRT = [], MIN = [];
+let IMB = [], MRT = [];
 let ldJ = 1, ldS = 0, ldR = 0, ldDone = 0, ldA = 0, ldB = 0, ldC = 0, ldD = 0, ldE = 0, ldF = 0, ldW = 0, ldH = 0, ldG = 0;
 let LL = [], VX = [], VY = [], VZ = [], VN = [], VU = [], VV = [], LS = [], SHP = [], STB = [], PFI = [], TMP = [];
 
@@ -37,6 +39,13 @@ function clip8(av) {
   if (v > 255) v = 255;
   return v;
 }
+// ---- the text ap (1 what all circuits share, then one for each) from its beginning: its jobs, its letters, odds that know nothing yet
+function ldBegin(ap) {
+  let n = NODDS, p = ap * 1;
+  PKO = []; while (n > 0) { PKO.push(2048); n--; }
+  pkC = 0; pkR = TOP; pkT = PKP[p]; pkQ = 2; ldP = p; ldJ = JBS[p]; ldS = 0; ldR = 0; ldDone = 0; pkOpen();
+}
+let ldP = 1;
 // ---- one step of the job ldJ (JB: 9 numbers each)
 function loadStep() {
   let b = 9 * ldJ - 9, k = JB[b + 1];
@@ -48,6 +57,10 @@ function loadStep() {
   if (k == 6) ldMesh(b);
   if (k == 7) ldWalls(JB[b + 3], JB[b + 8]);
   if (k == 8) ldGround();
+  if (k == 9) ldParts(JB[b + 2], JB[b + 4], JB[b + 8]);
+  if (k == 10) ldTrees(JB[b + 2], JB[b + 8]);
+  if (k == 11) ldTree2();
+  if (k == 12) ldClear();
   if (k == 0) ldDone = 1;
 }
 function ldNext() { ldJ++; ldS = 0; ldR = 0; }
@@ -103,9 +116,9 @@ function ldOne(aw, aW, aH, aq, aslope, ac) {
 // ---- a picture in colour, then its halves
 function ldImage(ab) {
   let b = ab * 1, w = JB[b + 3], h = JB[b + 4], i = 0, j = 0, x = 0, l = 0, p = 0, q = 0, o = 0, e = 0, r2 = 0, b2 = 0, g2 = 0, v1 = 0, v2 = 0;
-  if (ldS == 0) { IMB.push($GPU_C.length); planeStart(JB[b + 8], w, h, JB[b + 5], JB[b + 7], 0); ldS = 1; }
-  else if (ldS == 1) { planeRow(); if (plY >= h / 8) { ldS = 2; planeStart(JB[b + 9], w / 2, h / 2, JB[b + 6], JB[b + 7], w * h); } }
-  else if (ldS == 2) { planeRow(); if (plY >= h / 16) { ldS = 3; planeStart(JB[b + 9], w / 2, h / 2, JB[b + 6], JB[b + 7], w * h * 1.25); } }
+  if (ldS == 0) { ldF = $GPU_C.length; if (JB[b + 2] == 1) IMB.push(0 - 1 - $GPU_M.length); else IMB.push(ldF); planeStart(JB[b + 8], w, h, JB[b + 5], JB[b + 7], 0); ldS = 1; }
+  else if (ldS == 1) { planeRow(); if (plY >= h / 8) { ldS = 2; planeStart(JB[b + 9], w / 2, h / 2, JB[b + 6], JB[b + 7] / (1 + JB[b + 2]), w * h); } }
+  else if (ldS == 2) { planeRow(); if (plY >= h / 16) { ldS = 3; planeStart(JB[b + 9], w / 2, h / 2, JB[b + 6], JB[b + 7] / (1 + JB[b + 2]), w * h * 1.25); } }
   else if (ldS == 3) { planeRow(); if (plY >= h / 16) { ldS = 4; ldR = 0; } }
   else if (ldS == 4) {
     e = 0;
@@ -120,9 +133,16 @@ function ldImage(ab) {
       }
       ldR++; e++;
     }
-    if (ldR >= h) { ldS = 5; ldR = 0; ldW = w / 2; ldH = h / 2; ldA = IMB[IMB.length]; }
+    if (ldR >= h) { ldS = 5; ldR = 0; ldW = w / 2; ldH = h / 2; ldA = ldF; }
+  } else if (ldS == 6) {
+    // (one for the other list: it moves there)
+    e = 0; while (e < 20000 && ldF + ldR < $GPU_C.length) { ldR++; $GPU_M.push($GPU_C[ldF + ldR]); e++; }
+    if (ldF + ldR >= $GPU_C.length) { ldS = 7; }
+  } else if (ldS == 7) {
+    e = 0; while (e < 40000 && $GPU_C.length > ldF) { $GPU_C.removeAt($GPU_C.length); e++; }
+    if ($GPU_C.length <= ldF) ldNext();
   } else {
-    if (ldW < 2 || ldH < 2) ldNext();
+    if (ldW < 2 || ldH < 2) { if (JB[b + 2] == 1) { ldS = 6; ldR = 0; } else ldNext(); }
     else {
       // (the next half: from the list itself)
       e = 0;
@@ -211,7 +231,7 @@ function ldMesh(ab) {
     SHP = []; VX = []; VY = []; VZ = []; VN = []; VU = []; VV = []; LS = []; STB = []; PFI = [];
     while (i < 16) { LS.push(0); i++; }
     ldA = $GPU_T.length / 10; ldB = $GPU_B.length / 14; ldM = 0; ldS = 1; ldR = 0; ldE = 0;
-    MRT.push(ldB + 1); MIN.push(ldA + 1);
+    MRT.push(ldB + 1);
   } else if (ldS == 1) {
     n = 0;
     while (n < 4000 && ldR < ns) {
@@ -224,28 +244,22 @@ function ldMesh(ab) {
     n = 0;
     while (n < 600 && ldR < np) {
       ldM += rdS(cM);
-      if (ldM < 0) {
-        i = 1; while (i <= 8) { k = rdS(cRR + 48 * (i - 1)); if (i <= 3) k += LS[8 + i]; LS[8 + i] = k; i++; }
-        $GPU_T.push(100000 + LS[9] / 10); $GPU_T.push(LS[10] / 10); $GPU_T.push(LS[11] / 10); $GPU_T.push(LS[12] / 10); $GPU_T.push(LS[13] / 10); $GPU_T.push(LS[14]); $GPU_T.push(LS[15]); $GPU_T.push(LS[16] / 10); $GPU_T.push(0); $GPU_T.push(0);
-        i = 0; while (i < 9) { $GPU_A.push(0); i++; }
-      } else {
-        k = 0;
-        while (k < 3) {
-          j = rdN(cI + 48 * k);
-          if (j == 0) {
-            c = cV; if (k > 0) c = cV + 384;
-            i = 1; while (i <= 8) { LS[i] = LS[i] + rdS(c + 48 * (i - 1)); i++; }
-            VX.push(LS[1] * sc); VY.push(LS[2] * sc); VZ.push(LS[3] * sc); VN.push((LS[8] * 256 + LS[4]) * 256 + LS[5]); VU.push(LS[6]); VV.push(LS[7]); j = VX.length;
-          } else j = VX.length + 1 - j;
-          if (k == 0) t = j; if (k == 1) a = j;
-          k++;
-        }
-        x0 = VX[t]; y0 = VY[t]; z0 = VZ[t]; m = 256; if (sc < 0.005) m = 1024;
-        $GPU_T.push(x0); $GPU_T.push(y0); $GPU_T.push(z0); $GPU_T.push(VX[a] - x0); $GPU_T.push(VY[a] - y0); $GPU_T.push(VZ[a] - z0); $GPU_T.push(VX[j] - x0); $GPU_T.push(VY[j] - y0); $GPU_T.push(VZ[j] - z0);
-        k = MT[16 * ldM - 15]; if (k != 2 && k != 4) k = 0;
-        $GPU_T.push(ldM + 1000 * k);
-        $GPU_A.push(VN[t]); $GPU_A.push(VN[a]); $GPU_A.push(VN[j]); $GPU_A.push(VU[t] / m); $GPU_A.push(VV[t] / m); $GPU_A.push(VU[a] / m); $GPU_A.push(VV[a] / m); $GPU_A.push(VU[j] / m); $GPU_A.push(VV[j] / m);
+      k = 0;
+      while (k < 3) {
+        j = rdN(cI + 48 * k);
+        if (j == 0) {
+          c = cV; if (k > 0) c = cV + 384;
+          i = 1; while (i <= 8) { LS[i] = LS[i] + rdS(c + 48 * (i - 1)); i++; }
+          VX.push(LS[1] * sc); VY.push(LS[2] * sc); VZ.push(LS[3] * sc); VN.push((LS[8] * 256 + LS[4]) * 256 + LS[5]); VU.push(LS[6]); VV.push(LS[7]); j = VX.length;
+        } else j = VX.length + 1 - j;
+        if (k == 0) t = j; if (k == 1) a = j;
+        k++;
       }
+      x0 = VX[t]; y0 = VY[t]; z0 = VZ[t]; m = 256; if (sc < 0.005) m = 1024;
+      $GPU_T.push(x0); $GPU_T.push(y0); $GPU_T.push(z0); $GPU_T.push(VX[a] - x0); $GPU_T.push(VY[a] - y0); $GPU_T.push(VZ[a] - z0); $GPU_T.push(VX[j] - x0); $GPU_T.push(VY[j] - y0); $GPU_T.push(VZ[j] - z0);
+      k = MT[16 * ldM - 15]; if (k != 2 && k != 4) k = 0;
+      $GPU_T.push(ldM + 1000 * k);
+      $GPU_A.push(VN[t]); $GPU_A.push(VN[a]); $GPU_A.push(VN[j]); $GPU_A.push(VU[t] / m); $GPU_A.push(VV[t] / m); $GPU_A.push(VU[a] / m); $GPU_A.push(VV[a] / m); $GPU_A.push(VU[j] / m); $GPU_A.push(VV[j] / m);
       ldR++; n++;
     }
     if (ldR >= np) { ldS = 3; ldR = ns; ldE = $GPU_B.length / 14; }
@@ -262,12 +276,7 @@ function ldMesh(ab) {
         while (m < k) {
           a = (ldA + PFI[ldR] + m) * 10; i = 1;
           while (i <= 3) {
-            if ($GPU_T[a + 1] > 90000) {
-              c = $GPU_T[a + i]; x0 = c; y0 = c; if (i == 1) { x0 = c - 100000; y0 = x0; }
-              if (i == 2) y0 = c + $GPU_T[a + 5]; else { x0 -= $GPU_T[a + 4]; y0 += $GPU_T[a + 4]; }
-            } else {
-              c = $GPU_T[a + i]; x0 = c; y0 = c; t = c + $GPU_T[a + 3 + i]; if (t < x0) x0 = t; if (t > y0) y0 = t; t = c + $GPU_T[a + 6 + i]; if (t < x0) x0 = t; if (t > y0) y0 = t;
-            }
+            c = $GPU_T[a + i]; x0 = c; y0 = c; t = c + $GPU_T[a + 3 + i]; if (t < x0) x0 = t; if (t > y0) y0 = t; t = c + $GPU_T[a + 6 + i]; if (t < x0) x0 = t; if (t > y0) y0 = t;
             if (x0 < STB[j + i]) STB[j + i] = x0; if (y0 > STB[j + 3 + i]) STB[j + 3 + i] = y0;
             i++;
           }
@@ -330,7 +339,7 @@ function ldGround() {
           $GPU_H[q] = $GPU_H[q] * d + y * (1 - d);
         }
         a = VX[w + Math.floor(i / 2)] / 4; b = VY[w + Math.floor(i / 2)] / 4; if (a < 0) a = 0; if (a > 63) a = 63; if (b < 0) b = 0; if (b > 63) b = 63;
-        $GPU_I[q] = (Math.floor(b) * 64 + Math.floor(a)) * 2048 + k;
+        $GPU_I[q] = (Math.floor(b) * 64 + Math.floor(a)) * 4096 + k;
         i++; q++;
       }
       ldR++; n++;

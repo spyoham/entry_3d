@@ -3,7 +3,7 @@ import { open } from './page.mjs';
 const [file, car = '5', sky = '1'] = process.argv.slice(2), g = await open(file, { w: 1600, h: 1000 }), p = g.page;
 await p.waitForFunction(() => G('gpS') >= 2, null, { timeout: 90000 }); await p.waitForTimeout(1500);
 await p.evaluate(([k, s]) => S({ chK: k, chS: s }), [+car, +sky]); const press = async (k) => { await p.keyboard.down(k); await p.waitForTimeout(80); await p.keyboard.up(k); await p.waitForTimeout(80); };
-await press('ArrowDown'); await press('ArrowDown'); await press('ArrowRight'); await press('ArrowLeft'); await press('Enter'); await p.waitForTimeout(3800); await press('x'); await p.waitForTimeout(4000);
+await press('ArrowDown'); await press('ArrowDown'); await press('ArrowDown'); await press('ArrowRight'); await press('ArrowLeft'); await press('Enter'); await p.waitForTimeout(3800); await press('x'); await p.waitForTimeout(4000);
 await p.evaluate(() => { const vm = window.player.vm; window.T = []; for (const n of ['tick', 'step', 'frame', 'run']) if (typeof vm[n] === 'function') { const f = vm[n]; vm[n] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { T.push(performance.now() - t); } }; window.timed = n; break; } });
 for (const q of [2, 3, 4, 5]) {
     await p.evaluate((q) => S({ qA: q, qR: q * 2 - 2 }), q); await p.waitForTimeout(2500);

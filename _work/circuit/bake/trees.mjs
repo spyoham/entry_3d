@@ -2,13 +2,15 @@
 // -> out/trees.rgba8 parts: out/tree_<k>.bin (Float32: r g b a nx ny nz ao, 8 views of S x S), out/trees.png to look at
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { createRequire } from 'node:module'; import { HERE } from './carlib.mjs';
 const { chromium } = createRequire(path.join(HERE, '../../entry-vibe-coding/package.json'))('playwright');
-const KINDS = [{ n: 'jacaranda_tree' }, { n: 'island_tree_02' }, { n: 'searsia_lucida' }, { n: 'grass_medium_01' }], ONLY = process.argv[2] === undefined ? -1 : +process.argv[2], S = 256;
+const KINDS = [{ n: 'jacaranda_tree' }, { n: 'island_tree_02' }, { n: 'searsia_lucida' }, { n: 'grass_medium_01' }, { n: 'fir_sapling_medium' }], ONLY = process.argv[2] === undefined ? -1 : +process.argv[2], S = 256;
 const html = `<!doctype html><body><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">
 import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 window.go = async (id, S, k) => {
  const R = 4 * S, r = new THREE.WebGLRenderer({ antialias: false, alpha: true, premultipliedAlpha: false }); r.setSize(R, R, false); r.shadowMap.enabled = true; r.shadowMap.type = THREE.BasicShadowMap; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setClearColor(0, 0);
  const g = (await new GLTFLoader().loadAsync('/raw/tex/' + id + '/' + id + '.gltf')).scene; g.updateMatrixWorld(true);
  let all = []; g.traverse((o) => { if (o.isMesh) all.push(o); });
+ // (three spruces in a row: the first one, three times turned into itself, as thick as an old one)
+ if (id.startsWith('fir_')) { const of = (o) => { while (o && !/_LOD0$/.test(o.name)) o = o.parent; return o ? o.name : ''; }; const keep = all.filter((o) => of(o).includes('_a_')); for (const o of all) if (!keep.includes(o)) o.removeFromParent(); all = [...keep]; for (const [t, q] of [[2.1, 0.93], [4.2, 0.84]]) { const w = new THREE.Group(); w.rotation.y = t; w.scale.set(0.96, q, 0.96); for (const o of keep) { const c = o.clone(); w.add(c); all.push(c); } g.add(w); } g.updateMatrixWorld(true); }
  // (grass: the tufts of the model, which stand in a row, put together as one clump)
  if (id.startsWith('grass')) { const keep = all.filter((o) => /large|mid|tall/.test(o.name) || /large|mid|tall/.test(o.parent.name)); for (const o of all) if (!keep.includes(o)) o.visible = false; all = keep; all.forEach((o, i) => { const e = i * 2.4, q = 0.05 + 0.028 * i; (/large|mid|tall/.test(o.name) ? o : o.parent).position.set(Math.cos(e) * q, 0, Math.sin(e) * q); }); g.updateMatrixWorld(true); } const s = new THREE.Scene(); s.add(g);
  // (a bush model that is several bushes in a row: only the highest one, cut out)

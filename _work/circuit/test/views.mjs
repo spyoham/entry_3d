@@ -1,9 +1,9 @@
-// Pictures by the card: node test/views.mjs work.ent out.png "t0,0,1.6,0,-3,70;…" [--size 1600x900] [--rays 1600x900] [--n 24] [--sky 1] [--cars "t10,-3,1;t20,3,2"] [--fresh]
+// Pictures by the card: node test/views.mjs work.ent out.png "t0,0,1.6,0,-3,70;…" [--size 1600x900] [--rays 1600x900] [--n 24] [--sky 1] [--cars "t10,-3,1;t20,3,2"] [--fresh] [--map 2]
 import path from 'node:path'; import { open } from './page.mjs';
 const args = process.argv.slice(2), opt = (n, d) => (args.includes('--' + n) ? args[args.indexOf('--' + n) + 1] : d), [file, out, view] = args;
 const [w, h] = opt('size', '1600x900').split('x').map(Number), [tw, th] = opt('rays', `${w}x${h}`).split('x').map(Number), n = +opt('n', 24);
 let t = Date.now(); const g = await open(file, { fresh: args.includes('--fresh') }), sec = () => ((Date.now() - t) / 1000).toFixed(1);
-await g.page.waitForFunction(() => G('state') > 0 || window.player.vm.errors.length); await g.set({ tsN: 1 }); console.log(`loaded in ${sec()} s`, await g.errors()); t = Date.now();
+if (opt('map')) await g.set({ mapN: +opt('map') }); await g.page.waitForFunction(() => G('state') > 0 || window.player.vm.errors.length); await g.set({ tsN: 1 }); console.log(`loaded in ${sec()} s`, await g.errors()); t = Date.now();
 if (opt('sky')) await g.page.evaluate((k) => S({ tsS: k }), +opt('sky'));
 // the programs: asked for with a tiny picture until all are there
 await g.set({ tW: 16, tH: 9, sW: 16, sH: 9 }); let c = 0;
@@ -12,7 +12,7 @@ console.log(await g.errors());
 const cars = opt('cars');
 for (const [i, v] of view.split(';').entries()) {
     const r = await g.page.evaluate(async ({ v, w, h, tw, th, n, cars }) => {
-        const K = L('$GPU_K'), at = (s) => { const k = ((Math.round(s / 2) % 1802) + 1802) % 1802; return Array.from({ length: 11 }, (_, i) => Number(K[k * 11 + i])); }, deg = 180 / Math.PI;
+        let NL = 1802; try { NL = G('NLINE'); } catch { /* v0.1 */ } const K = L('$GPU_K'), at = (s) => { const k = ((Math.round(s / 2) % NL) + NL) % NL; return Array.from({ length: 11 }, (_, i) => Number(K[k * 11 + i])); }, deg = 180 / Math.PI;
         if (cars) { for (const [i, q] of cars.split(';').entries()) { const [s, la, kind, turn = 0] = q.slice(1).split(',').map(Number), a = at(s); S({ tsK: kind, tsX: a[0] - a[3] * la, tsZ: a[1] + a[2] * la, tsA: Math.atan2(a[2], a[3]) * deg + turn, tsC: i + 1 }); while (G('tsC')) await frame(); } }
         let [x, y, z, yaw, pitch, fov = 60] = v.slice(v[0] === 't' ? 1 : 0).split(',').map(Number);
         if (v[0] === 't') { const [s, la, up, turn, p2, f2] = [x, y, z, yaw, pitch, fov], a = at(s); x = a[0] - a[3] * la; y = a[4] + a[5] * la + up; z = a[1] + a[2] * la; yaw = Math.atan2(a[2], a[3]) * deg + turn; pitch = p2; fov = f2; }

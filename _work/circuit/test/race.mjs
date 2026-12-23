@@ -9,7 +9,7 @@ const t0 = Date.now(); let ms = 0;
 for (let n = 0; g.get('raT') < +secs; n++) {
     const a = performance.now(); g.one(); ms += performance.now() - a; const T = g.get('raT'), x = L('CPX'), z = L('CPZ'), pr = L('PRG').slice(0, N), v = L('aiV'), l = L('aiL'), o = pr.map((p, i) => [p, i]).sort((p, q) => q[0] - p[0]).map((p) => p[1] + 1).join('');
     if (o !== order) { if (T > 1) console.log(T.toFixed(1), 'order', o.split('').map((c) => names[kinds[c - 1] - 1] + (c === '1' ? '*' : '')).join(' ')); order = o; }
-    if (px) for (let c = 0; c < N; c++) { const d = Math.hypot(x[c] - px[0][c], z[c] - px[1][c]) * 20, sp = c ? v[c] : Math.abs(g.get('vU')); if (Math.abs(d - sp) > 9) { jumps++; if (jumps < 9) console.log(T.toFixed(1), 'car', c + 1, 'moves', d.toFixed(1), 'm/s but goes', sp.toFixed(1)); } if (sp < 3 && T > 6) stand[c] += 0.05; }
+    if (px) for (let c = 0; c < N; c++) { const d = Math.hypot(x[c] - px[0][c], z[c] - px[1][c]) * 20, sp = c ? v[c] : Math.hypot(g.get('vU'), g.get('vV')); if (Math.abs(d - sp) > 9) { jumps++; if (jumps < 9) console.log(T.toFixed(1), 'car', c + 1, 'moves', d.toFixed(1), 'm/s but goes', sp.toFixed(1)); } if (sp < 3 && T > 6) stand[c] += 0.05; }
     px = [x, z]; for (let c = 0; c < N; c++) for (let d = c + 1; d < N; d++) near = Math.min(near, Math.hypot(x[c] - x[d], z[c] - z[d]));
     const h = g.get('hitV'); if (h > 0.5) { hits++; worst = Math.max(worst, h); if (hits < 12) console.log(T.toFixed(1), 'a knock of', h.toFixed(1), 'm/s at', g.get('rdK')); g.set('hitV', 0); }
     for (let c = 1; c < N; c++) if (l[c] > last[c]) done[c].push(T); last = l; if (g.get('pLap') > done[0].length - 1) done[0].push(T); if (done[0].length === 4) { console.log('the player is done at', tm(T), 'place', g.get('pPos')); break; }

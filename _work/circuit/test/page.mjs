@@ -15,7 +15,7 @@ export async function open(work, { ext = false, threads = 0, fresh = false, w = 
         window.G = (n) => vm.globalGet[gi(n)](); window.S = (o) => { for (const [n, v] of Object.entries(o)) vm.globalSet[gi(n)](v); }; window.L = (n) => vm.listItems(vm.model.lists.findIndex((v) => v.name === n));
         window.frame = () => new Promise((r) => requestAnimationFrame(r));
     });
-    await page.click('.ea-cover button');
+    await page.click('.ea-cover button'); if (process.env.MAPN) await page.evaluate((m) => { S({ mapN: m }); }, +process.env.MAPN);
     const me = {
         page, get: (n) => page.evaluate((n) => G(n), n), set: (o) => page.evaluate((o) => S(o), o),
         errors: () => page.evaluate(() => window.player.vm.errors.map((e) => e.message)),

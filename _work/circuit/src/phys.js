@@ -22,7 +22,7 @@ let rdK = 0, rdL = 0, rdE = 0, rdT = 0, rdH = 0, rdA = 0;
 function roadAt(ax, az) {
   let x = ax * 1, z = az * 1, i = Math.floor(x / 2 + 0.5), j = Math.floor(z / 2 + 0.5), q = 0, k = 0, c = 0, p = 0, s = 0, u = 0, v = 0, e = 0, t = 0, r = 0;
   if (i < 0) i = 0; if (j < 0) j = 0; if (i > 1023) i = 1023; if (j > 1023) j = 1023;
-  q = $GPU_I[j * 1024 + i + 1]; k = q - Math.floor(q / 2048) * 2048; q = Math.floor(q / 2048); s = Math.floor(q / 64); p = q - s * 64;
+  q = $GPU_I[j * 1024 + i + 1]; k = q - Math.floor(q / 4096) * 4096; q = Math.floor(q / 4096); s = Math.floor(q / 64); p = q - s * 64;
   rdT = 3; if (s > 20) rdT = 2; if (p > 28) rdT = 4; rdH = 0; rdE = 50;
   if (k < NOLINE) {
     c = k * TKN; u = x - $GPU_K[c + 1]; v = z - $GPU_K[c + 2]; rdA = u * $GPU_K[c + 3] + v * $GPU_K[c + 4]; rdL = v * $GPU_K[c + 3] - u * $GPU_K[c + 4]; rdL -= 0.5 * $GPU_K[c + 7] * rdA * rdA; rdK = k;

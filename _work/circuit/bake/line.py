@@ -1,21 +1,16 @@
-# The driving line: from edge to edge of the asphalt so that it bends as little as it can (and is not much longer for it) -> out/line.npz (la: metres to the right of the middle line)
+# The driving line: from edge to edge of the asphalt so that it bends as little as it can -> out/<map>/line.npz (la: metres to the right of the middle line)
 from common import *
-import torch
-T = np.load(os.path.join(OUT, 'terrain.npz')); E = np.load(os.path.join(OUT, 'edges.npz')); torch.set_num_threads(4)
-p = torch.tensor(T['p'], dtype=torch.float64); r = torch.tensor(T['r'], dtype=torch.float64); n = len(p); K = 4 # a number for every fourth point (8 m), cubic between them
-lo = torch.tensor(-E['eL'] + 1.35, dtype=torch.float64); hi = torch.tensor(E['eR'] - 1.35, dtype=torch.float64)
-low = lambda a, w: np.min([np.roll(a, k) for k in range(-w, w + 1)], 0); lo = -torch.tensor(low(-lo.numpy(), 3)); hi = torch.tensor(low(hi.numpy(), 3)); m = n // K
-q = torch.zeros(m, dtype=torch.float64, requires_grad=True); s = torch.arange(n, dtype=torch.float64) / n * m; i = s.floor().long(); f = s - i
-def curve(c):
-    a, b, d, e = c[(i - 1) % m], c[i % m], c[(i + 1) % m], c[(i + 2) % m]; return ((1 - f) ** 3 * a + (3 * f ** 3 - 6 * f ** 2 + 4) * b + (-3 * f ** 3 + 3 * f ** 2 + 3 * f + 1) * d + f ** 3 * e) / 6
-def cost(c, W):
-    u = torch.sigmoid(curve(c)); la = lo + (hi - lo) * u; g = p + r * la[:, None]; d1 = torch.roll(g, -1, 0) - g; L = d1.norm(dim=1); h = 3; a = g - torch.roll(g, h, 0); b = torch.roll(g, -h, 0) - g
-    k = (a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / (a.norm(dim=1) * b.norm(dim=1) * (a.norm(dim=1) + b.norm(dim=1)) / 2)
-    # (how long it takes: as fast as 1.1 g allow, at most 65 m/s, evened over the way there and back)
-    v = torch.sqrt(10.8 / (k.abs() + 10.8 / 65 ** 2)); return (L / v).sum() * W + (k ** 2).sum() * 60 + ((k - torch.roll(k, 1)) ** 2).sum() * 2000, la, k, (L / v).sum(), L.sum()
-for lr, N, W in ((0.15, 500, 0.3), (0.05, 700, 1.0), (0.015, 500, 1.0)):
-    o = torch.optim.Adam([q], lr=lr)
-    for _ in range(N): o.zero_grad(); J = cost(q, W); J[0].backward(); o.step()
-    print(f'{float(J[3]):.2f} s at 1.1 g, {float(J[4]):.1f} m long, sharpest {1 / float(J[2].abs().max()):.1f} m')
-la = J[1].detach().numpy(); np.savez(os.path.join(OUT, 'line.npz'), la=la); print('steepest move sideways', np.abs(np.diff(la)).max() / 2)
-for k in range(0, n, 90): print(k * 2, 'edges', round(-E['eL'][k], 1), round(E['eR'][k], 1), 'photo', round(E['groove'][k], 1), 'line', round(la[k], 1), 'radius', round(1 / float(J[2][k]) if abs(float(J[2][k])) > 1e-4 else 9999))
+T = np.load(os.path.join(OUT, 'terrain.npz')); E = np.load(os.path.join(OUT, 'edges.npz')); p, r = T['p'].astype(np.float64), T['r'].astype(np.float64); n = len(p)
+low = lambda a, w: np.min([np.roll(a, k) for k in range(-w, w + 1)], 0); lo, hi = -low(E['eL'] - 1.35, 3).astype(np.float64), low(E['eR'] - 1.35, 3).astype(np.float64)
+la = np.zeros(n); I1 = np.eye(n); H = 2; D = np.roll(I1, -H, 0) - 2 * I1 + np.roll(I1, H, 0); D3 = np.roll(I1, -1, 0) - I1
+# How much a line bends is a linear thing of how far each of its points lies to the side, once it is known which way the line goes there and how
+# far apart its points are: both from the last round. Least squares between the edges: by turns (ADMM). A little for the length as well.
+for it in range(6):
+    g = p + r * la[:, None]; t = np.roll(g, -H, 0) - np.roll(g, H, 0); ds = np.maximum(0.4, np.hypot(*t.T) / 2); t /= np.hypot(*t.T)[:, None]; N = np.stack([-t[:, 1], t[:, 0]], 1); w = ds ** -1.5
+    A = (D * r[:, 0][None] * N[:, :1] + D * r[:, 1][None] * N[:, 1:]) * w[:, None]; y = -((D @ p) * N).sum(1) * w
+    # (and its bend changes slowly)
+    A2 = D3 @ A * 1.5; y2 = D3 @ y * 1.5; e = 0.0006; Lx, Ly = (D3 * r[:, 0][None]) * e, (D3 * r[:, 1][None]) * e; lp = -(D3 @ p) * e
+    M = np.concatenate([A, A2, Lx, Ly]).astype(np.float64); Y = np.concatenate([y, y2, lp[:, 0], lp[:, 1]]); Q = M.T @ M; b = M.T @ Y; rho = 3e-3 * np.trace(Q) / n; J = np.linalg.inv(Q + rho * I1); z = np.clip(la, lo, hi); u = np.zeros(n)
+    for _ in range(700): x = J @ (b + rho * (z - u)); z = np.clip(x + u, lo, hi); u += x - z
+    print(f'round {it}: moved by at most {np.abs(z - la).max():.2f} m, out of the edges by {np.abs(x - z).max():.3f} m'); la = la + (z - la) * (1 if it < 2 else 0.7)
+la = np.clip(smooth_closed(la[:, None], 1.2)[:, 0], lo, hi); np.savez(os.path.join(OUT, 'line.npz'), la=la); print('steepest move sideways', np.abs(np.diff(la)).max() / 2, 'length', np.hypot(*(np.roll(p + r * la[:, None], -1, 0) - p - r * la[:, None]).T).sum().round(1))

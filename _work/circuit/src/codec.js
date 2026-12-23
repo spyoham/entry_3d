@@ -11,12 +11,6 @@ function pkOpen() {
   let i = 0;
   while (i < 6) { pkNext(); i++; }
 }
-// room for n more odds; -> the place of the first
-function odds(an) {
-  let n = an * 1, p = PKO.length + 1;
-  while (n > 0) { PKO.push(2048); n--; }
-  return p;
-}
 // one choice: 0 or 1
 function M_BIT(o, C) {
   pC = C; pP = PKO[pC]; pB = Math.floor(pkR / 4096) * pP;

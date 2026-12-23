@@ -25,7 +25,7 @@ function trace(atm) {
   M_INV(ix, dx); M_INV(iy, dy); M_INV(iz, dz);
   ep = 0.002 / (Math.abs(dx) + Math.abs(dz) + 0.0001);
   // (nothing is higher than this)
-  if (dy >= 0 && oy > 603) run = 0;
+  if (dy >= 0 && oy > topH) run = 0;
   while (run == 1 && n < 220) {
     n++;
     i = Math.floor((ox + dx * t - og) / (cs * S)); j = Math.floor((oz + dz * t - og) / (cs * S));
@@ -74,7 +74,7 @@ function trace(atm) {
         if (t >= tm) run = 0;
         if (cs < 64) { cs = cs * 2; cw = cw / 2; }
         // (above everything and on its way up)
-        if (dy >= 0 && y1 > 603) run = 0;
+        if (dy >= 0 && y1 > topH) run = 0;
       }
     }
   }
@@ -83,7 +83,7 @@ function trace(atm) {
 
 // the boxes; aix ..: 1 / the ray's direction
 function things(aix, aiy, aiz) {
-  let lx = ox, ly = oy, lz = oz, ex = dx, ey = dy, ez = dz, ix = aix * 1, iy = aiy * 1, iz = aiz * 1, nd = 1, sp = 0, ob = 0, n = 0, a = 0, b = 0, sx = 0, sy = 0, sz = 0, t0 = 0, t1 = 0, tn = 0, tf = 0, un = 0, uf = 0, go = 1;
+  let lx = ox, ly = oy, lz = oz, ex = dx, ey = dy, ez = dz, ix = aix * 1, iy = aiy * 1, iz = aiz * 1, nd = wRt, sp = 0, ob = 0, n = 0, a = 0, b = 0, sx = 0, sy = 0, sz = 0, t0 = 0, t1 = 0, tn = 0, tf = 0, un = 0, uf = 0, go = 1;
   let q = 0, c = 0, k = 0, m = 0, e1x = 0, e1y = 0, e1z = 0, e2x = 0, e2y = 0, e2z = 0, px = 0, py = 0, pz = 0, det = 0, wx = 0, wy = 0, wz = 0, u = 0, v = 0, t = 0;
   if (ix < 0) sx = 3; if (iy < 0) sy = 3; if (iz < 0) sz = 3;
   while (go == 1 && n < 700) {

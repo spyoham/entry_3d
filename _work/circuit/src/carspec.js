@@ -35,7 +35,7 @@ function carsPlace() {
   while (c <= NC) {
     o = c * 80 - 80; b = c * 9 - 9; lx = CRO[b + 1]; ly = CRO[b + 2]; lz = CRO[b + 3]; ux = CRO[b + 4]; uy = CRO[b + 5]; uz = CRO[b + 6]; fx = CRO[b + 7]; fy = CRO[b + 8]; fz = CRO[b + 9]; k = CKN[c];
     OBJ[o + 1] = lx; OBJ[o + 2] = ly; OBJ[o + 3] = lz; OBJ[o + 4] = ux; OBJ[o + 5] = uy; OBJ[o + 6] = uz; OBJ[o + 7] = fx; OBJ[o + 8] = fy; OBJ[o + 9] = fz; OBJ[o + 10] = CPX[c]; OBJ[o + 11] = CPY[c]; OBJ[o + 12] = CPZ[c];
-    OBJ[o + 13] = MRT[3 * k - 1]; OBJ[o + 14] = 1; OBJ[o + 15] = 2.75; OBJ[o + 16] = 4;
+    OBJ[o + 13] = MRT[3 * k - 2]; OBJ[o + 14] = 1; OBJ[o + 15] = 2.75; OBJ[o + 16] = 4;
     w = 0;
     while (w < 4) {
       o += 16; q = c * 4 - 3 + w; i = (k - 1) * 10; if (w > 1) i += 5; m = 1; if (mod(w, 2) == 1) m = -1;
@@ -45,7 +45,7 @@ function carsPlace() {
       OBJ[o + 1] = lx * d - fx * s; OBJ[o + 2] = ly * d - fy * s; OBJ[o + 3] = lz * d - fz * s;
       a = WRO[q]; s = sind(a); d = cosd(a);
       OBJ[o + 4] = ux * d + gx * s; OBJ[o + 5] = uy * d + gy * s; OBJ[o + 6] = uz * d + gz * s; OBJ[o + 7] = gx * d - ux * s; OBJ[o + 8] = gy * d - uy * s; OBJ[o + 9] = gz * d - uz * s;
-      OBJ[o + 13] = MRT[3 * k]; if (w > 1) OBJ[o + 13] = MRT[3 * k + 1]; OBJ[o + 14] = m; OBJ[o + 15] = 0; OBJ[o + 16] = 0;
+      OBJ[o + 13] = MRT[3 * k - 1]; if (w > 1) OBJ[o + 13] = MRT[3 * k]; OBJ[o + 14] = m; OBJ[o + 15] = 0; OBJ[o + 16] = 0;
       w++;
     }
     i = c * 5 - 4; while (i <= c * 5) { OBK[i] = CBL[c]; i++; }

@@ -1,15 +1,16 @@
 # 광선 서킷 — 만드는 곳
 
-실제 서킷(라구나 세카, 캘리포니아)을 실존 차로 달리는 레이싱 게임. 유리 도시와 같은 방식으로 광선을 쏘아 그린다: 엔트리 가속기의 `$GPU` 함수(WebGL)가 그리고,
+실제 서킷 셋(라구나 세카, COTA, 레드불 링)을 실존 차로 달리는 레이싱 게임. 유리 도시와 같은 방식으로 광선을 쏘아 그린다: 엔트리 가속기의 `$GPU` 함수(WebGL)가 그리고,
 그래픽 카드가 준비되기 전이나 없을 때는 같은 함수를 여러 스레드가 돌린다. **가속기 v1.13이 있어야 한다**(그래픽 카드에만 두는 리스트).
 
 ## 자료 (raw/ 는 깃에 넣지 않음, 다시 받는 법)
 
 | 무엇 | 어디서 | 저작권 |
 |---|---|---|
-| 땅의 높이 1 m 간격(2048 m 사방), 16 m 간격(16 km) | USGS 3DEP (`tools/fetch_geo.py`) | 미국 정부 자료, 저작권 없음 |
+| 땅의 높이 1 m 간격(2048 m 사방), 16 m 간격(16 km) | USGS 3DEP (`tools/fetch_geo.py <맵>`) | 미국 정부 자료, 저작권 없음 |
+| 오스트리아: 땅과 그 위의 것의 높이 1 m, 항공사진 0.25 m, 근적외선 | BEV의 공개 파일 (`tools/fetch_at.py <맵>`, rasterio 필요) | CC BY 4.0 (BEV를 밝혀야 함) |
 | 항공사진 0.5 m, 근적외선 1 m, 멀리 4 m | USDA NAIP (`tools/fetch_geo.py`) | 저작권 없음 |
-| 길·방호벽·건물·다리의 자리 | OpenStreetMap | ODbL (이름을 밝혀야 함) |
+| 길·방호벽·건물·다리의 자리 | OpenStreetMap (`tools/fetch_osm.py <맵>`) | ODbL (이름을 밝혀야 함) |
 | 차 모델 | Objaverse에 있는 Sketchfab 모델 (`tools/objsearch.py`, `tools/objget.py`) | CC BY 4.0 (만든이를 밝혀야 함) |
 | 텍스처·하늘·식물 | Poly Haven | CC0 |
 
@@ -18,26 +19,33 @@ Chevrolet Corvette C8(Hari31, 790c40cc). 다른 게임에서 꺼낸 것으로 �
 
 ## 좌표
 
-x 동쪽, z 남쪽, y 위, 단위 m. 원점은 2048 m 상자의 북서쪽 모서리(UTM 10N 610496, 4050544).
+x 동쪽, z 남쪽, y 위, 단위 m. 원점은 2048 m 상자의 북서쪽 모서리(상자의 가운데가 `maps/<맵>.json`의 `cx`, `cy`, UTM).
 길의 자리는 s(m, 결승선에서 달리는 쪽으로)와 la(m, 가운데 선에서 오른쪽으로)로도 적는다.
 
 ## 만들기
 
 ```
 npm install                                             # three, meshoptimizer(tools/car_export.mjs, bake/cars.mjs에서만 씀)
-node build.mjs                                          # data/pack.json + src/*.js → ../../광선 서킷 v0.1.ent
+node build.mjs                                          # data/pack.json + src/*.js → ../../광선 서킷 v0.2.ent
 node build.mjs out/r.ent                                # 시험용
 ```
 
-`data/pack.json`(맵·차·텍스처·하늘·소리를 한 글로 압축한 것)이 깃에 있으므로 게임만 고칠 때는 여기까지면 된다. 맵이나 차를 고칠 때는 처음부터(파이썬은 `py -3`, numpy·PIL 필요). OpenStreetMap은 스크립트가 없다: Overpass에서 상자 안의 `highway·barrier·building·leisure·man_made·bridge`를 `out geom`으로 받아 `raw/osm/o1.json`에 둔다.
+`data/pack.json`(맵·차·텍스처·하늘·소리를 한 글로 압축한 것)이 깃에 있으므로 게임만 고칠 때는 여기까지면 된다. 맵이나 차를 고칠 때는 처음부터(파이썬은 `py -3`, numpy·PIL 필요).
 
 ```
-py -3 tools/fetch_geo.py; py -3 tools/geo.py; py -3 tools/fetch_ph.py; py -3 tools/fetch_ph2.py     # 받기 → raw/, out/
+# 모든 맵이 함께 쓰는 것 (→ out/)
+py -3 tools/fetch_ph.py; py -3 tools/fetch_ph2.py; py -3 tools/fetch_ph3.py
 py -3 tools/objget.py d805bec0 8568d9d1 8fa21fe9 8810e677 790c40cc; node tools/car_export.mjs d805bec0 8568d9d1 8fa21fe9 8810e677 790c40cc
-cd bake; py -3 track.py; py -3 surface.py; py -3 terrain.py; py -3 edges.py; py -3 line.py; py -3 world_dump.py; py -3 tufts.py; py -3 worldtex.py; py -3 sky.py; cd ..
-node bake/trees.mjs; node bake/world.mjs; node bake/cars.mjs; cd bake; py -3 planes.py; cd ..; node bake/data.mjs     # → data/pack.json
+py -3 bake/worldtex.py; py -3 bake/sky.py; node bake/trees.mjs; node bake/cars.mjs; py -3 bake/planes.py
+# 맵 하나 (→ out/<맵>/). 오스트리아는 fetch_geo 대신 fetch_at
+py -3 tools/fetch_osm.py cota; py -3 tools/fetch_geo.py cota; py -3 tools/geo.py cota
+sh bake/map.sh cota                                     # 길 → 땅 → 주행선 → 색 → 물건 (1분쯤). 중간부터: sh bake/map.sh cota surface
+node bake/data.mjs                                      # 모두 묶기 → data/pack.json
 ```
 
+- **맵을 더할 때**: `maps/<이름>.json`을 만들고 `bake/data.mjs`의 `MAPS`에 넣는다. `look`은 게임이 읽는 것(풀 그림, 나무·풀·띠의 색, 아스팔트의 밝기, 하늘마다 돌릴 각도, 상대의 빠르기 `rivals`)이다. 하늘의 각도는 `MAP=이름 py -3 bake/sunturn.py`로 찾는다. 맵 하나가 압축해서 1.4~1.55 M 글자다. 지금 저장 크기가 15.1 MB라 **넷째 맵은 이대로는 안 들어간다**(한도 약 16.1 MB, 우리 기준 15.5 MB).
+- 라구나 세카의 길·땅·주행선은 v0.1의 것을 그대로 쓴다. `map.sh laguna`는 `surface`부터 돌릴 것.
+- **맵의 물건**은 삼각형이 아니라 부품(상자, 네모, 세모, 바퀴, 나무)으로 적는다(`bake/ops.mjs`). 게임이 불러올 때 삼각형과 상자 나무를 만든다(`src/world.js`). 14만 삼각형이 25만 글자다.
 - **길**: OSM의 선을 항공사진에서 보이는 아스팔트의 가운데로 옮기고(`track.py`), 양쪽 가장자리·연석·청록색 띠를 사진에서 2 m마다 읽는다(`edges.py`).
 - **땅**: 1 m 측량에서 2 m 격자로. 아스팔트는 가로로 반듯하고 세로로 매끈하게(`terrain.py`). 코크스크루의 낙차도 측량한 그대로다. 먼 산은 32 m 격자.
 - **색**: 항공사진에서 그림자를 덜어 낸 것(1 m)에 가까이에서는 Poly Haven의 결을 얹는다. 무엇이 덮였는지(포장·모래·마른풀)는 근적외선 사진으로 가른다(`surface.py`).
@@ -52,6 +60,7 @@ node bake/trees.mjs; node bake/world.mjs; node bake/cars.mjs; cd bake; py -3 pla
 - `$GPU` 함수 안에서 쓰는 전역 변수는 화소마다 `M_CLEAR()`로 비운다. 안 비우면 "앞 바퀴에서 이어진다"고 거절당한다.
 - 그림 읽기는 `surface()` 안의 `texel()` **한 곳**에서만 한다. 자리가 늘면 셰이더가 길어지고 컴파일이 느려진다.
 - 움직이는 것의 화소에는 표시가 있어(`$GPU_PU`에 100, `$GPU_NB`에 4를 더함) 앞 그림에서 다른 것의 색을 가져오지 않는다. 빼면 차 옆에 색 띠가 끌린다.
+- **`$GPU` 리스트 하나는 2^24(1677만) 칸을 넘으면 안 된다.** 자리 번호가 32비트 소수라서 그 뒤의 칸은 이웃 칸이 읽힌다. v0.1은 그림이 2800만 칸이라 광고판의 글자가 깨졌다. 그래서 그림이 `$GPU_C`(함께 쓰는 것)와 `$GPU_M`(맵의 것) 둘로 나뉜다. 넘으면 `data.mjs`가 멈춘다.
 - 난수(`M_RND`)는 2^24보다 작은 정수로만 셈한다. 카드가 32비트라서 그보다 크면 CPU와 다른 무늬가 된다.
 - **윈도의 셰이더 컴파일러가 이 프로그램을 틀리게 만든다**(까만 그림, 벽이 사라짐). 가속기 v1.13이 알아채고 다른 꼴로 다시 만든다. 자세한 것은 `_work/accel/README.md`의 "윈도의 컴파일러가 틀리는 것". 셰이딩을 고친 뒤에는 `test/cmp.mjs`로 꼭 확인할 것.
 
@@ -66,8 +75,11 @@ node bake/trees.mjs; node bake/world.mjs; node bake/cars.mjs; cd bake; py -3 pla
 모두 `node test/이름.mjs out/r.ent …`. 그래픽 카드가 있어야 한다. 여럿을 함께 돌릴 때는 `PROFILE=이름`을 서로 다르게 준다(브라우저 프로필). 속도는 혼자, 빠른 코어에 묶어 잰다:
 `cmd //c "start /b /wait /affinity FFF node test/speed.mjs out/r.ent"`.
 
+맵은 환경 변수로 고른다: `MAPN=2 node test/lap.mjs …` (1 라구나 세카, 2 COTA, 3 레드불 링). `views.mjs`는 `--map 2`.
+
 | 시험 | 보는 것 |
 |---|---|
+| `world.mjs [2,3,1]` | 게임이 만든 삼각형이 `ops.mjs`의 것과 같은지, 상자 나무가 옳은지, 맵을 차례로 바꿔도 남는 것이 없는지 |
 | `cmp.mjs` | 같은 그림을 카드와 CPU로 그려 화소마다 견줌 (철망 가장자리에서 1~2 %까지는 정상) |
 | `speed.mjs` | 광선 수마다 fps와 단계별 시간 |
 | `inrace.mjs [차] [하늘]` | 차 6대의 진짜 레이스 중에 광선 수마다 fps와 한 프레임의 시간 (설명서의 표) |
@@ -81,4 +93,4 @@ node bake/trees.mjs; node bake/world.mjs; node bake/cars.mjs; cd bake; py -3 pla
 | `codec.mjs`, `cpu.mjs` | 압축을 풀면 그대로인지 / 카드 없이 도는지 |
 | `dump.mjs`, `dbg.mjs`, `dbg2.mjs`+`ways.mjs`, `fxc.py`, `fxcvar.py` | 셰이더가 이상할 때: 브라우저가 컴파일하는 글, 카드 안의 변수, 글을 바꿔 돌리기, 같은 컴파일러를 밖에서 |
 
-사이트와 tessvm은 유리 도시의 것을 쓴다: `node ../glasscity/test/site.mjs "../../광선 서킷 v0.1.ent"`, `node ../glasscity/test/tess.mjs …`.
+사이트와 tessvm은 유리 도시의 것을 쓴다: `node ../glasscity/test/site.mjs "../../광선 서킷 v0.2.ent"`, `node ../glasscity/test/tess.mjs …`.

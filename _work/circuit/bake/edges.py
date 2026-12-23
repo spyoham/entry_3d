@@ -1,12 +1,12 @@
 # What lies along both edges of the asphalt, every 2 m, read off the aerial picture: the edge's own place, white concrete, red and white kerbs,
-# the turquoise strips outside. -> out/edges.npz; out/strip.png to look at
+# the turquoise strips outside (COTA: red ones, kept as their width + 20.48 m). -> out/edges.npz; out/strip.png to look at
 from common import *
 T = np.load(os.path.join(OUT, 'terrain.npz')); p, r, t, w, step = T['p'], T['r'], T['t'], T['w'], float(T['step']); n = len(p)
-naip = np.asarray(Image.open(os.path.join(OUT, 'naip.png'))).astype(np.float32) / 255
+img, RES = photo(); naip = img.astype(np.float32) / 255
 lat = np.arange(-20, 20.01, 0.25); sub = 4
 k = np.arange(n * sub) / sub; f = lambda v: np.stack([np.interp(k, np.arange(n + 1), np.append(v[:, c], v[0, c])) for c in range(2)], 1)
 P, R = f(p), f(r)
-C = bil(naip, P[:, None, 0] + R[:, None, 0] * lat, P[:, None, 1] + R[:, None, 1] * lat, 0.5)      # (n sub, lat, 3)
+C = bil(naip, P[:, None, 0] + R[:, None, 0] * lat, P[:, None, 1] + R[:, None, 1] * lat, RES)      # (n sub, lat, 3)
 r_, g_, b_ = C[..., 0], C[..., 1], C[..., 2]; lum = C.mean(-1)
 teal = np.clip(((g_ + b_) / 2 - r_ - 0.075) / 0.05, 0, 1); red = np.clip((r_ - g_ - 0.03) / 0.04, 0, 1) * (lum > 0.5); white = np.clip((lum - 0.70) / 0.05, 0, 1) * (np.abs(r_ - b_) < 0.10)
 yel = np.clip((r_ - b_ - 0.24) / 0.05, 0, 1) * (lum > 0.5) * (r_ > 0.72)
@@ -17,6 +17,34 @@ def show(a, name):
         x = a[:, q:q + m]; x = np.pad(x, ((0, 6), (0, m - x.shape[1]), (0, 0))); rows.append(x)
     Image.fromarray((np.concatenate(rows) * 255).astype(np.uint8)).save(os.path.join(OUT, name))
 show(S, 'strip.png')
+if CFG['finder'] == 'lines':
+    # (the lines are known from track.py; what lies outside them, from the line to 4 m out)
+    med = lambda v, m: np.median(np.stack([np.roll(v, d) for d in range(-m, m + 1)]), 0); res = {}
+    eL, eR = (smooth_closed(T[k], 0.8) for k in ('eL', 'eR')); o = np.arange(-0.5, 5.01, 0.125)
+    for side, sg, e in (('L', -1, eL), ('R', 1, eR)):
+        q = np.stack([np.interp(np.arange(n * sub) / sub, np.arange(n + 1), np.append(v, v[0])) for v in (e,)])[0]
+        X = P[:, None, 0] + R[:, None, 0] * sg * (q[:, None] + o); Z = P[:, None, 1] + R[:, None, 1] * sg * (q[:, None] + o); c = bil(naip, X, Z, RES); lu = c.mean(-1)
+        rd = (c[..., 0] - np.maximum(c[..., 1], c[..., 2])) / (lu + .05); te = (np.minimum(c[..., 1], c[..., 2]) - c[..., 0]) / (lu + .05); each = lambda a, f: np.stack([f(a[(np.arange(n) * sub + d) % (n * sub)]) for d in range(-6, 7)])
+        # a kerb: red and white by turns along the way: how much the redness (and the light) changes within three metres
+        near = (o > 0.2) & (o < 1.2); bl = lu[:, near].mean(1); rr = rd[:, near].mean(1); w1 = each(bl, lambda v: v); w2 = each(rr, lambda v: v); beat = w1.std(0) / (w1.mean(0) + .05) + 0.6 * w2.std(0)
+        tealv = each(te, lambda v: v).mean(0); redv = each(rd, lambda v: v).mean(0); lum0 = each(lu, lambda v: v).mean(0)
+        cfg = CFG.get('kerb', {}); kerb = med(((beat > cfg.get('beat', 0.075)) & (w2.std(0) > cfg.get('redbeat', 0.035))).astype(float), 4) > 0
+        # (a bridge's shadow is no kerb: runs shorter than 16 m are left out)
+        lab = np.nonzero(kerb & ~np.roll(kerb, 1))[0]
+        for a in lab:
+            m_ = 0
+            while kerb[(a + m_) % n] and m_ < n: m_ += 1
+            if m_ * step < 16: kerb[(a + np.arange(m_)) % n] = False
+        width = lambda m: np.where(m.any(1), o[np.where(m.any(1), m.shape[1] - 1 - m[:, ::-1].argmax(1), 0)] + 0.06, 0)
+        tw, rw = width((tealv > cfg.get('teal', 0.10)) & (o > 0.1)), width((redv > cfg.get('red', 0.22)) & (o > 0.1) & (o < 3.4)); tw = med(tw, 3); rw = med(rw, 3)
+        strip = np.where(tw > 0.35, np.clip(tw, 0.6, 3.5), 0); strip = np.where(kerb & (strip == 0) & CFG.get('kerbStrip', False), 1.6, strip)
+        if CFG.get('verge') == 'red': red_ = ~kerb & (rw > 0.5) & (tw < 0.5); strip = np.where(red_, 20.48 + np.clip(med(rw, 6), 1.2, 2.4), strip)
+        res[side] = (np.where(kerb, 2, 0), strip); print(side, 'kerbs', int(kerb.sum() * step), 'm, strips outside', int((strip > 0).sum() * step), 'm, of them red', int((strip > 20).sum() * step), 'm; beat', np.percentile(beat, [10, 30, 50, 70, 90]).round(3))
+    np.savez(os.path.join(OUT, 'edges.npz'), eL=eL, eR=eR, groove=np.zeros(n), kL=res['L'][0], kR=res['R'][0], tL=res['L'][1], tR=res['R'][1])
+    from strips import draw
+    Q = lambda v: np.interp(np.arange(round(n * step)) / step, np.arange(n + 1), np.append(v, v[0])); J = (np.arange(round(n * step)) / step).round().astype(int) % n; pp = np.stack([Q(p[:, 0]), Q(p[:, 1])], 1); L_ = [(-eL[J], 'magenta'), (eR[J], 'blue')]
+    for sg, k, e in ((-1, 'L', eL), (1, 'R', eR)): kd, st = res[k]; L_ += [(np.where(kd[J] > 0, sg * (e[J] + 5), np.nan), 'red'), (np.where((st[J] > 0) & (st[J] < 20), sg * (e[J] + st[J]), np.nan), 'cyan'), (np.where(st[J] > 20, sg * (e[J] + st[J] - 20.48), np.nan), 'orange')]
+    draw(pp, L_, 'strip2.png'); sys.exit()
 hw = w / 2; out = {}
 for side, sg in (('L', -1), ('R', 1)):
     # (the lateral distance outward from the middle line)
