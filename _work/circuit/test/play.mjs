@@ -1,0 +1,13 @@
+// The game as it is played, on the card: title, race, each camera; pictures of the whole page with its text -> test/shots/play_*.png
+//   node test/play.mjs work.ent [--sky 2] [--car 1] [--sec 12] [--mode 1] [--ext] [--fresh]
+import path from 'node:path'; import { open } from './page.mjs'; import { HERE } from './lib.mjs';
+const args = process.argv.slice(2), opt = (n, d) => (args.includes('--' + n) ? args[args.indexOf('--' + n) + 1] : d), pre = opt('pre', 'play');
+let t = Date.now(); const g = await open(args[0], { w: 1600, h: 1000, ext: args.includes('--ext'), fresh: args.includes('--fresh') }), sec = () => ((Date.now() - t) / 1000).toFixed(1), p = g.page;
+const shot = async (n) => { await p.locator('.ea-stage, canvas').first().screenshot({ path: path.join(HERE, 'shots', `${pre}_${n}.png`) }); }, press = async (k, ms = 70) => { await p.keyboard.down(k); await p.waitForTimeout(ms); await p.keyboard.up(k); await p.waitForTimeout(60); };
+const look = async (l) => { const f = await p.evaluate(async () => { const a = G('$SCREEN_FRAME'), t = performance.now(); await new Promise((r) => setTimeout(r, 1000)); return { fps: (G('$SCREEN_FRAME') - a) / (performance.now() - t) * 1000, rays: G('tW'), screen: G('$SCREEN_W'), state: G('state'), gpS: G('gpS'), kmh: G('vU') * 3.6, pos: G('pPos'), lap: G('pLap'), k: G('rdK'), errors: window.player.vm.errors.map((e) => e.message) }; }); console.log(l, sec(), JSON.stringify(f, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v))); return f; };
+await p.waitForFunction(() => G('state') > 0 || window.player.vm.errors.length); console.log('loaded', sec());
+await p.waitForFunction(() => G('gpS') >= 2 || window.player.vm.errors.length, null, { timeout: 90000 }); console.log('card', sec()); await p.waitForTimeout(2500);
+await p.evaluate(([k, s, m]) => { S({ chK: k, chS: s }); if (m !== G('chM')) S({ chM: m }); }, [+opt('car', 5), +opt('sky', 1), +opt('mode', 1)]); await press('ArrowDown'); await press('ArrowDown'); await press('ArrowRight'); await press('ArrowLeft'); await press('ArrowUp'); await press('ArrowRight'); await press('ArrowLeft'); await p.waitForTimeout(600);
+await look('title'); await shot('title'); await press('Enter'); await p.waitForTimeout(1500); await shot('lights'); await p.waitForTimeout(2300); await press('x'); await p.waitForTimeout(3000); await look('start'); await shot('start');
+const n = +opt('sec', 9); for (let i = 0; i < 3; i++) { await p.waitForTimeout(n * 1000 / 3); await look('drive'); await shot('drive' + i); if (i < 2) await press('c'); }
+await press('c'); await p.waitForTimeout(1500); await shot('tv'); console.log(await g.errors(), JSON.stringify((await g.loops()).map((x) => [x.name, x.state, x.why]))); await g.close();
