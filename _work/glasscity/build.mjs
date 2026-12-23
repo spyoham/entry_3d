@@ -100,8 +100,8 @@ function pkBit(ac) {
   return r;
 }
 function pkTree(aat, an) {
-  let at = aat - 1, n = an * 1, m = 1;
-  while (m < n) m = m * 2 + pkBit(at + m);
+  let ap = aat - 1, n = an * 1, m = 1;
+  while (m < n) m = m * 2 + pkBit(ap + m);
   return m - n;
 }
 function pkNum(aat, an, ab) {

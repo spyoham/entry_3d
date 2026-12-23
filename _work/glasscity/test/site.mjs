@@ -8,11 +8,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import url from 'node:url';
 import zlib from 'node:zlib';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
 import { HERE } from './lib.mjs';
 import { makeVm } from '../../accel/test/harness.mjs';
+import { tessRef } from './tess.mjs';
 
 const args = process.argv.slice(2);
 const headed = args.includes('--headed');
@@ -124,14 +126,23 @@ if (up.status === 200) {
         const n = await page.evaluate(() => (window.__copy = JSON.stringify(Entry.exportProject({}))).length);
         let text = '';
         for (let i = 0; i < n; i += 4e6) text += await page.evaluate((i) => window.__copy.slice(i, i + 4e6), i);
-        return makeVm(JSON.parse(text), { mode: 'js' }).unknown.map(([what]) => what);
+        const work = JSON.parse(text);
+        // (what is on the site is what the editor wrote: tessvm must be able to turn that into its text as well)
+        let tess = 'not looked at: no tessvm in _work/tessvm/rel';
+        if (toTess) { try { toTess({ ...work, id: 'local' }); tess = ''; } catch (e) { tess = e.message; } }
+        return { unknown: makeVm(work, { mode: 'js' }).unknown.map(([what]) => what), tess };
     };
+    const toTess = tessRef() && (await import(url.pathToFileURL(path.join(tessRef(), 'page/tess-project.js')).href)).toTessProject;
     const asIs = await lost();
-    check(asIs.length === 0, `the accelerator knows every block and variable of what comes back${asIs.length ? ': not ' + asIs.slice(0, 6) : ''}`);
+    const knows = (r) => { const n = r.unknown.length; return n ? ': not ' + r.unknown.slice(0, 6) : ''; };
+    const reads = (r) => { if (!toTess) console.log('     tessvm ' + r.tess); else check(r.tess === '', `and tessvm can read it${r.tess ? ': ' + r.tess : ''}`); };
+    check(asIs.unknown.length === 0, `the accelerator knows every block and variable of what comes back${knows(asIs)}`);
+    reads(asIs);
     await page.evaluate(() => { const first = Entry.container.getAllObjects()[0]; Entry.container.addCloneObject(first); Entry.container.removeObject(first); });
     await page.waitForTimeout(2000);
     const copied = await lost();
-    check(copied.length === 0, `and of a copy of the object, the first one deleted${copied.length ? ': not ' + copied.slice(0, 6) : ''}`);
+    check(copied.unknown.length === 0, `the same of a copy of the object, the first one deleted${knows(copied)}`);
+    reads(copied);
     check(problems.length === 0, `no errors in the page${problems.length ? ': ' + problems.slice(0, 3).join(' | ') : ''}`);
     // 4. saving: the editor sends what it writes back
     console.log(`     saved from the editor as it is, the work is ${mb(out.bytes)} (the site's limit: about ${mb(LIMIT)})`);

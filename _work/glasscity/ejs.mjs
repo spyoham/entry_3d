@@ -581,6 +581,13 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
         (objectScripts[h.object] ||= []).push([hat, ...body]);
     });
 
+    // tessvm writes the work out as text and reads it back. "var a = 0" may go on there with "at 10 20", "from 0 100"
+    // or "visible", on the next line too: a function whose first statement sets a variable of such a name stops the
+    // whole work with "작품을 옮기지 못했습니다 (…: 여기서 시작할 수 있는 문법이 없습니다)"
+    const clause = (n) => n === 'at' || n === 'from' || n === 'visible';
+    for (const f of outFunctions) for (const v of f.localVariables) if (clause(v.name)) throw new Error(`${[...funcs.values()].find((x) => x.id === f.id)?.name ?? f.id}: a variable named ${v.name} cannot be read back by tessvm`);
+    for (const name of globals.keys()) if (clause(name)) throw new Error(`a variable named ${name} cannot be read back by tessvm`);
+
     const variables = [];
     // v2.0.0 (F1 Online 3D): a global or list named SY_* is an Entry Sync one.
     // Entry Sync (a Chrome extension) shares and stores every plain variable

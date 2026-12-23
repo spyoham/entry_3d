@@ -273,18 +273,18 @@ function msStart(akind) {
 }
 
 function msStep(adt) {
-  let dt = adt * 1, k = 1, dx = 0, dz = 0, d2 = 0, pay = 0, tip = 0, i = 0, t = 0, at = 0;
+  let dt = adt * 1, k = 1, dx = 0, dz = 0, d2 = 0, pay = 0, tip = 0, i = 0, t = 0, jb = 0;
   if (msCool > 0) msCool -= dt;
   if (msKind == 0) {
     // free: into a beacon to take its job
     while (k <= 11) {
       dx = tgX - JX[k]; dz = tgZ - JZ[k];
-      if (k < 6 || k > 7) { if (dx * dx + dz * dz < 16 && plY < roadY(JX[k], JZ[k], 0) + 3) at = k; }
+      if (k < 6 || k > 7) { if (dx * dx + dz * dz < 16 && plY < roadY(JX[k], JZ[k], 0) + 3) jb = k; }
       k++;
     }
-    if (at > 7) at++;
-    if (at == 0) msArm = 1;
-    else if (msArm == 1 && msCool <= 0 && tgSp < 5) msStart(at);
+    if (jb > 7) jb++;
+    if (jb == 0) msArm = 1;
+    else if (msArm == 1 && msCool <= 0 && tgSp < 5) msStart(jb);
   } else {
     msClock += dt;
     if (msFreeze > 0) { msFreeze -= dt; msClock = 0; if (msFreeze <= 0) say('출발!', 1.2); }
