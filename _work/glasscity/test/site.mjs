@@ -89,7 +89,7 @@ if (up.status === 200) {
             bytes: new Blob([JSON.stringify(p)]).size,
             functions: p.functions.map((f) => ({ id: f.id, content: f.content, locals: (f.localVariables || []).map((v) => v.id) })),
             scripts: p.objects.map((o) => ({ id: o.id, script: o.script })),
-            variables: p.variables.map((v) => ({ name: v.name, type: v.variableType, value: v.value, n: v.array ? v.array.length : -1, sum: v.array ? v.array.reduce((a, x) => a + (typeof x.data === 'number' ? x.data : String(x.data).length), 0) : 0 })),
+            variables: p.variables.map((v) => ({ id: v.id, object: v.object || null, name: v.name, type: v.variableType, value: v.value, n: v.array ? v.array.length : -1, sum: v.array ? v.array.reduce((a, x) => a + (typeof x.data === 'number' ? x.data : String(x.data).length), 0) : 0 })),
         };
     });
     const byId = new Map(out.functions.map((f) => [f.id, f]));
@@ -106,7 +106,8 @@ if (up.status === 200) {
     for (const o of scripts.slice(0, 1)) { const g = out.scripts.find((x) => x.id === o.id); const x = JSON.stringify(norm(JSON.parse(o.script))), y = g ? JSON.stringify(norm(JSON.parse(g.script))) : ''; let i = 0; while (i < x.length && x[i] === y[i]) i++; console.log(`     ${o.id}: …${x.slice(Math.max(0, i - 120), i + 120)}\n       |  …${y.slice(Math.max(0, i - 120), i + 120)}`); }
     const vars = orig.variables.filter((v) => {
         const g = out.variables.find((x) => x.name === v.name && x.type === v.variableType);
-        if (!g) return true;
+        // (a block finds its variable by the id, and one of an object's own by the object's id too)
+        if (!g || g.id !== v.id || g.object !== (v.object || null)) return true;
         if (!v.array) return false;
         return g.n !== v.array.length || Math.abs(g.sum - v.array.reduce((a, x) => a + (typeof x.data === 'number' ? x.data : String(x.data).length), 0)) > 1e-6;
     });
