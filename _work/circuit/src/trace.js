@@ -143,7 +143,7 @@ function things(aix, aiy, aiz) {
                 if (m == 2) { b = 0; if (t < gT) { gT = t; gP = c; gU = u; gV = v; gO = ob; } }
                 if (m == 4) {
                   // wire netting: its wires close by, by chance farther off
-                  a = c * 9; det = $GPU_A[a + 4] * (1 - u - v) + $GPU_A[a + 6] * u + $GPU_A[a + 8] * v; wy = $GPU_A[a + 5] * (1 - u - v) + $GPU_A[a + 7] * u + $GPU_A[a + 9] * v;
+                  a = c * 9 - CTN * 3; det = $GPU_A[a + 4] * (1 - u - v) + $GPU_A[a + 6] * u + $GPU_A[a + 8] * v; wy = $GPU_A[a + 5] * (1 - u - v) + $GPU_A[a + 7] * u + $GPU_A[a + 9] * v;
                   wx = (det + wy) * 14.14; wz = (det - wy) * 14.14; wx = Math.abs(wx - Math.floor(wx) - 0.5); wz = Math.abs(wz - Math.floor(wz) - 0.5); det = t * pixA * 14.14; b = 0;
                   if (det > 0.35) { e2y = nz0 + c * 0.618; if (e2y - Math.floor(e2y) < 0.13) b = 1; }
                   else if (wx < 0.035 + det * 0.3 || wz < 0.035 + det * 0.3) { b = 1; if (nz0 * (0.035 + det * 0.3) > 0.045) b = 0; }

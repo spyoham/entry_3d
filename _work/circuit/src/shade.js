@@ -35,16 +35,18 @@ function texel(ab, aw, ah, au, av, al) {
 
 // which way a corner of a triangle faces (packed: the sky's light, then two numbers of an octahedron), times w -> added to nX nY nZ sAO
 function M_CORNER(I, w) {
-  q = I; g = Math.floor(q / 65536); q = q - g * 65536; r = Math.floor(q / 256); q = (q - r * 256) / 127 - 1; r = r / 127 - 1;
+  q = I; g = Math.floor(q / 65536); q = q - g * 65536; r = Math.floor(g / 16); g = g - r * 16; sDn += r * w; r = Math.floor(q / 256); q = (q - r * 256) / 127 - 1; r = r / 127 - 1;
   // (r: along x, q: along y)
   c = 1 - Math.abs(r) - Math.abs(q);
   if (c < 0) { b = r; if (b >= 0) r = 1 - Math.abs(q); else r = Math.abs(q) - 1; if (q >= 0) q = 1 - Math.abs(b); else q = Math.abs(b) - 1; }
   b = 1 / Math.sqrt(r * r + q * q + c * c) * w; nX += r * b; nY += q * b; nZ += c * b; sAO += g * w;
 }
+let sDn = 0;
+// (sDn: how much it has been knocked about, 0 .. 15)
 // the direction of triangle ap at (au, av) of the object ao -> nX nY nZ (towards the ray), sAO
 function facing(ap, au, av, ao) {
-  let a = ap * 9, u = au * 1, v = av * 1, o = ao * 16 - 16, q = 0, g = 0, r = 0, b = 0, c = 0, x = 0, y = 0, z = 0;
-  nX = 0; nY = 0; nZ = 0; sAO = 0;
+  let a = ap * 9 - CTN * 3, u = au * 1, v = av * 1, o = ao * 16 - 16, q = 0, g = 0, r = 0, b = 0, c = 0, x = 0, y = 0, z = 0;
+  nX = 0; nY = 0; nZ = 0; sAO = 0; sDn = 0; if (ap < CTN) a = ap * 6;
   M_CORNER($GPU_A[a + 1], (1 - u - v)); M_CORNER($GPU_A[a + 2], u); M_CORNER($GPU_A[a + 3], v);
   if (o >= 0) {
     x = nX * OBJ[o + 14]; y = nY; z = nZ;
@@ -131,13 +133,18 @@ function surface() {
     }
   } else if (hK == 3) {
     facing(hP, hU, hV, hO);
-    a = hP * 10; q = $GPU_T[a + 10]; q = q - Math.floor(q / 1000) * 1000; b = q * 16 - 16; k = MT[b + 1];
+    a = hP * 10; q = $GPU_T[a + 10]; q = q - Math.floor(q / 1000) * 1000; b = q * 12 - 12; k = MT[b + 1];
     aR = -1; if (hO > 0) { c = OBL[hO]; if (MPT[c] == q) { aR = OBR[hO]; aG = OBG[hO]; aB = OBU[hO]; } }
     if (aR < 0) { aR = MT[b + 6]; aG = MT[b + 7]; aB = MT[b + 8]; }
     sRo = MT[b + 3]; sMe = MT[b + 4]; sCo = MT[b + 5];
+    // (dents: paint comes off in flakes, what is left of it is dull)
+    if (sDn > 0.5) { M_RND(f, hP); if (f * 34 < sDn - 5) { aR = 0.19; aG = 0.185; aB = 0.18; sMe = 0.5; sCo = 0; } f = 1 - sDn * 0.025; aR = aR * f; aG = aG * f; aB = aB * f; sRo += (0.5 - sRo) * sDn / 15; if (sDn > 9) sCo = 0; }
     if (MT[b + 9] > 0) {
-      c = hP * 9; f = 1 - hU - hV; mw = MT[b + 11]; mh = MT[b + 12];
-      tu = $GPU_A[c + 4]; tv = $GPU_A[c + 5]; ax = $GPU_A[c + 6] - tu; az = $GPU_A[c + 7] - tv; ex = $GPU_A[c + 8] - tu; ez = $GPU_A[c + 9] - tv;
+      c = hP * 9 - CTN * 3; f = 1 - hU - hV; mw = MT[b + 11]; mh = MT[b + 12];
+      if (hP < CTN) {
+        // (a car's: two in one number, in 1/1024)
+        c = hP * 6; q = $GPU_A[c + 4]; tu = Math.floor(q / 4096); tv = (q - tu * 4096) / 1024; tu = tu / 1024; q = $GPU_A[c + 5]; ax = Math.floor(q / 4096); az = (q - ax * 4096) / 1024 - tv; ax = ax / 1024 - tu; q = $GPU_A[c + 6]; ex = Math.floor(q / 4096); ez = (q - ex * 4096) / 1024 - tv; ex = ex / 1024 - tu;
+      } else { tu = $GPU_A[c + 4]; tv = $GPU_A[c + 5]; ax = $GPU_A[c + 6] - tu; az = $GPU_A[c + 7] - tv; ex = $GPU_A[c + 8] - tu; ez = $GPU_A[c + 9] - tv; }
       // (how large its pixels are there: the triangle's size in the picture and in the world)
       u = $GPU_T[a + 5] * $GPU_T[a + 9] - $GPU_T[a + 6] * $GPU_T[a + 8]; v = $GPU_T[a + 6] * $GPU_T[a + 7] - $GPU_T[a + 4] * $GPU_T[a + 9]; w = $GPU_T[a + 4] * $GPU_T[a + 8] - $GPU_T[a + 5] * $GPU_T[a + 7];
       w = Math.sqrt(u * u + v * v + w * w) + 0.0000001; q = Math.abs(ax * ez - az * ex) * mw * mh / w;

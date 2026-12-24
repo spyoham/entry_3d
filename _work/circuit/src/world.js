@@ -24,7 +24,7 @@ function ldClear() {
     while (IMB.length > kI) IMB.removeAt(IMB.length);
     b = mapN * MPN - MPN; NLINE = MPS[b + 1]; LSTEP = MPS[b + 2]; topH = MPS[b + 3]; grI = IMB[IASP + MPS[b + 4]]; grD = MPS[b + 5]; ltR = MPS[b + 6]; ltG = MPS[b + 7]; ltB = MPS[b + 8]; lcR = MPS[b + 9]; lcG = MPS[b + 10]; lcB = MPS[b + 11]; asQ = MPS[b + 12]; stR = MPS[b + 13]; stG = MPS[b + 14]; stB = MPS[b + 15];
     i = 0; while (i < 70) { WS.push(0); i++; }
-    ldS = 1;
+    ldS = 1; slE1 = 0; slE2 = 0; slE3 = 0;
   } else {
     while (n < 100000 && $GPU_M.length > kM) { $GPU_M.removeAt($GPU_M.length); n++; }
     while (n < 100000 && $GPU_T.length > kT) { $GPU_T.removeAt($GPU_T.length); n++; }
@@ -43,7 +43,7 @@ function wPut(am, aa, ab, ac, u1, v1, u2, v2, u3, v3, l1, l2, l3) {
     if (nz < 0) { t = 1 - Math.abs(w); if (u < 0) t = 0 - t; s = 1 - Math.abs(u); if (w < 0) s = 0 - s; u = t; w = s; }
     t = Math.floor((u + 1) * 127 + 0.5) * 256 + Math.floor((w + 1) * 127 + 0.5);
     WT.push(x); WT.push(y); WT.push(z); WT.push(ex); WT.push(ey); WT.push(ez); WT.push(fx); WT.push(fy); WT.push(fz);
-    i = MT[16 * m - 15]; if (i != 2 && i != 4) i = 0; WT.push(m + 1000 * i);
+    i = MT[12 * m - 11]; if (i != 2 && i != 4) i = 0; WT.push(m + 1000 * i);
     WA.push(l1 * 65536 + t); WA.push(l2 * 65536 + t); WA.push(l3 * 65536 + t); WA.push(u1); WA.push(1 - v1); WA.push(u2); WA.push(1 - v2); WA.push(u3); WA.push(1 - v3);
     // (the box round it)
     i = 1; while (i <= 3) { p = QC[a + i]; q = QC[b + i]; r = QC[c + i]; if (q < p) p = q; if (r < p) p = r; WB.push(p); i++; }
@@ -110,7 +110,7 @@ function ldTrees(an, ac) {
   while (k < 400 && ldR < n) {
     d = 0; if (WS[3] == 3) d = 48; d = rdN(c + 3168 + d); WS[1] += rdS(c + 3072); WS[2] += rdS(c + 3120); WS[3] = d; x = WS[1] / 10; z = WS[2] / 10;
     if (d == 3) { w = rdN(c + 3264) / 10; h = w * 1.127; } else { w = rdN(c + 3312) / 10; h = (rdS(c + 3360) + 24) / 8 * w; }
-    y = groundAt(x, z) - 0.15; if (d == 3) y += 0.11;
+    y = gUp(x, z) - 0.15; if (d == 3) y += 0.11;
     WT.push(100000 + x); WT.push(y); WT.push(z); WT.push(w); WT.push(h); WT.push(d); M_RND(r, ldR * 7 + 3); WT.push(Math.floor(r * 8)); M_RND(r, ldR * 5 + 1); WT.push(Math.floor(8 + r * 4.99) / 10); WT.push(0); WT.push(0);
     d = 0; while (d < 9) { WA.push(0); d++; }
     WB.push(x - w); WB.push(y); WB.push(z - w); WB.push(x + w); WB.push(y + h); WB.push(z + w);
@@ -120,12 +120,21 @@ function ldTrees(an, ac) {
 }
 // ---- the tree of boxes over all of it: every time cut in two where the two halves' boxes are smallest for what is in them (up to 16 places on each axis).
 // Its records come in the order in which a ray goes down: a box, all of its first half, all of its second
+// (atri, anode: the numbers - 1 of its first triangle and of its first box; acar 1: into the places of the six cars, where the lists have room already.
+// trS 3: done; trR: its first box)
+let trS = 0, trA = 0, trB = 0, trR = 1, trX = 0, trN = 0, trQ = 0;
+function trBegin(atri, anode, acar) {
+  let i = 1, n = WB.length / 6;
+  WOR = []; while (i <= n) { WOR.push(i); i++; } NS = []; trA = atri * 1; trB = anode * 1; trR = trB + 1; trX = acar * 1; trN = n; trQ = 0; trS = 1; NS.push(0); NS.push(n); NS.push(-1); NS.push(0);
+  if (BNC.length == 0) { i = 0; while (i < 48) { BNC.push(0); BNA.push(0); i++; } i = 0; while (i < 288) { BNX.push(0); i++; } }
+}
 function ldTree2() {
+  if (ldS == 0) { trBegin($GPU_T.length / 10, $GPU_B.length / 14, 0); wRt = trR; ldS = 1; }
+  else { trStep(); if (trS == 3) ldNext(); }
+}
+function trStep() {
   let work = 0, a = 0, e = 0, bs = 0, sd = 0, k = 0, i = 0, q = 0, m = 0, o = 0, x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, c0 = 0, c1 = 0, c2 = 0, d0 = 0, d1 = 0, d2 = 0, u = 0, v = 0, w = 0, nb = 0, s = 0, ax = 0, best = 0, bk = 0, bp = 0, A = 0, r = 0, n = 0, f0 = 0, f1 = 0, f2 = 0, p0 = 0, p1 = 0, p2 = 0, p3 = 0, p4 = 0, p5 = 0;
-  if (ldS == 0) {
-    n = WB.length / 6; i = 1; WOR = []; while (i <= n) { WOR.push(i); i++; } NS = []; ldA = $GPU_T.length / 10; wRt = $GPU_B.length / 14 + 1; NS.push(0); NS.push(n); NS.push(-1); NS.push(0); ldS = 1; ldR = 0;
-    if (BNC.length == 0) { i = 0; while (i < 48) { BNC.push(0); BNA.push(0); i++; } i = 0; while (i < 288) { BNX.push(0); i++; } }
-  } else if (ldS == 1) {
+  if (trS == 1) {
     while (work < 3000 && NS.length > 0) {
       k = NS.length; a = NS[k - 3]; e = NS[k - 2]; bs = NS[k - 1]; sd = NS[k]; i = 0; while (i < 4) { NS.removeAt(NS.length); i++; }
       m = e - a; work += 40 + m;
@@ -173,7 +182,7 @@ function ldTree2() {
       }
       u = x1 - x0; v = y1 - y0; w = z1 - z0; A = u * v + v * w + w * u; r = 0;
       if (m <= 3) { if (bk < 0) r = 1; else if (best + 1.6 * A >= A * m) r = 1; }
-      if (r == 1) { if (bs >= 0) $GPU_B[bs + 13 + sd] = 0 - ((ldA + a) * 8 + m); ldR += m; }
+      if (r == 1) { if (bs >= 0) $GPU_B[bs + 13 + sd] = 0 - ((trA + a) * 8 + m); }
       else {
         n = a + Math.floor(m / 2);
         if (bk >= 0) {
@@ -181,17 +190,23 @@ function ldTree2() {
           while (i <= q) { s = WOR[i]; k = s * 6 - 6 + o; if (Math.floor((WB[k] + WB[k + 3] - u) * v) < bp) i++; else { WOR[i] = WOR[q]; WOR[q] = s; q = q - 1; } }
           n = i - 1; if (n == a || n == e) n = a + Math.floor(m / 2);
         }
-        o = $GPU_B.length; i = 0; while (i < 14) { $GPU_B.push(0); i++; } if (bs >= 0) $GPU_B[bs + 13 + sd] = o / 14 + 1;
+        o = trB * 14; trB++; if (trX == 0) { i = 0; while (i < 14) { $GPU_B.push(0); i++; } } if (bs >= 0) $GPU_B[bs + 13 + sd] = o / 14 + 1;
         NS.push(n); NS.push(e); NS.push(o); NS.push(1); NS.push(a); NS.push(n); NS.push(o); NS.push(0);
       }
     }
-    if (NS.length == 0) { ldS = 2; ldR = 0; }
+    if (NS.length == 0) trS = 2;
   } else {
     // everything in that order
-    n = WOR.length; k = 0;
-    while (k < 1500 && ldR < n) {
-      ldR++; k++; i = WOR[ldR]; o = i * 10 - 10; q = 1; while (q <= 10) { $GPU_T.push(WT[o + q]); q++; } o = i * 9 - 9; q = 1; while (q <= 9) { $GPU_A.push(WA[o + q]); q++; }
+    k = 0;
+    if (trX == 0) {
+      while (k < 1500 && trQ < trN) {
+        trQ++; k++; i = WOR[trQ]; o = i * 10 - 10; q = 1; while (q <= 10) { $GPU_T.push(WT[o + q]); q++; } o = i * 9 - 9; q = 1; while (q <= 9) { $GPU_A.push(WA[o + q]); q++; }
+      }
+    } else {
+      while (k < 1500 && trQ < trN) {
+        a = trA + trQ; trQ++; k++; i = WOR[trQ]; o = i * 10 - 10; e = a * 10; q = 1; while (q <= 10) { $GPU_T[e + q] = WT[o + q]; q++; } o = i * 6 - 6; e = a * 6; q = 1; while (q <= 6) { $GPU_A[e + q] = WA[o + q]; q++; }
+      }
     }
-    if (ldR >= n) { WT = []; WA = []; WB = []; WOR = []; ldNext(); }
+    if (trQ >= trN) { WT = []; WA = []; WB = []; WOR = []; trS = 3; }
   }
 }

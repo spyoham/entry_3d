@@ -31,7 +31,7 @@ let LEL = [], LER = [], LKL = [], LKR = [], LTL = [], LTR = [], LGR = [];
 let WLL = [];
 let IMB = [], MRT = [];
 let ldJ = 1, ldS = 0, ldR = 0, ldDone = 0, ldA = 0, ldB = 0, ldC = 0, ldD = 0, ldE = 0, ldF = 0, ldW = 0, ldH = 0, ldG = 0;
-let LL = [], VX = [], VY = [], VZ = [], VN = [], VU = [], VV = [], LS = [], SHP = [], STB = [], PFI = [], TMP = [];
+let LL = [], VX = [], VY = [], LS = [], TMP = [];
 
 function clip8(av) {
   let v = Math.floor(av + 0.5);
@@ -61,6 +61,7 @@ function loadStep() {
   if (k == 10) ldTrees(JB[b + 2], JB[b + 8]);
   if (k == 11) ldTree2();
   if (k == 12) ldClear();
+  if (k == 13) ldRoom();
   if (k == 0) ldDone = 1;
 }
 function ldNext() { ldJ++; ldS = 0; ldR = 0; }
@@ -224,79 +225,6 @@ function ldTree(ab) {
     if (ldR >= ldH) { ldA = ldA + 4 * ldW * ldH; ldW = ldW / 2; ldH = ldH / 2; ldR = 0; }
   }
 }
-// ---- a mesh: the tree's shape, then its triangles in the tree's order with their corners as they come; then the boxes, from the leaves up
-function ldMesh(ab) {
-  let b = ab * 1, ns = JB[b + 3], np = JB[b + 4], sc = 1 / JB[b + 6], n = 0, i = 0, k = 0, m = 0, j = 0, c = 0, x0 = 0, y0 = 0, z0 = 0, t = 0, a = 0, l = 0;
-  if (ldS == 0) {
-    SHP = []; VX = []; VY = []; VZ = []; VN = []; VU = []; VV = []; LS = []; STB = []; PFI = [];
-    while (i < 16) { LS.push(0); i++; }
-    ldA = $GPU_T.length / 10; ldB = $GPU_B.length / 14; ldM = 0; ldS = 1; ldR = 0; ldE = 0;
-    MRT.push(ldB + 1);
-  } else if (ldS == 1) {
-    n = 0;
-    while (n < 4000 && ldR < ns) {
-      k = rdN(cS); SHP.push(k); n++; ldR++;
-      if (k == 0) { i = 0; while (i < 14) { $GPU_B.push(0); i++; } PFI.push(ldE); }
-      else { PFI.push(ldE); ldE += k; }
-    }
-    if (ldR >= ns) { ldS = 2; ldR = 0; }
-  } else if (ldS == 2) {
-    n = 0;
-    while (n < 600 && ldR < np) {
-      ldM += rdS(cM);
-      k = 0;
-      while (k < 3) {
-        j = rdN(cI + 48 * k);
-        if (j == 0) {
-          c = cV; if (k > 0) c = cV + 384;
-          i = 1; while (i <= 8) { LS[i] = LS[i] + rdS(c + 48 * (i - 1)); i++; }
-          VX.push(LS[1] * sc); VY.push(LS[2] * sc); VZ.push(LS[3] * sc); VN.push((LS[8] * 256 + LS[4]) * 256 + LS[5]); VU.push(LS[6]); VV.push(LS[7]); j = VX.length;
-        } else j = VX.length + 1 - j;
-        if (k == 0) t = j; if (k == 1) a = j;
-        k++;
-      }
-      x0 = VX[t]; y0 = VY[t]; z0 = VZ[t]; m = 256; if (sc < 0.005) m = 1024;
-      $GPU_T.push(x0); $GPU_T.push(y0); $GPU_T.push(z0); $GPU_T.push(VX[a] - x0); $GPU_T.push(VY[a] - y0); $GPU_T.push(VZ[a] - z0); $GPU_T.push(VX[j] - x0); $GPU_T.push(VY[j] - y0); $GPU_T.push(VZ[j] - z0);
-      k = MT[16 * ldM - 15]; if (k != 2 && k != 4) k = 0;
-      $GPU_T.push(ldM + 1000 * k);
-      $GPU_A.push(VN[t]); $GPU_A.push(VN[a]); $GPU_A.push(VN[j]); $GPU_A.push(VU[t] / m); $GPU_A.push(VV[t] / m); $GPU_A.push(VU[a] / m); $GPU_A.push(VV[a] / m); $GPU_A.push(VU[j] / m); $GPU_A.push(VV[j] / m);
-      ldR++; n++;
-    }
-    if (ldR >= np) { ldS = 3; ldR = ns; ldE = $GPU_B.length / 14; }
-  } else {
-    n = 0;
-    while (n < 2000 && ldR > 0) {
-      k = SHP[ldR];
-      if (k > 0) {
-        // a leaf: the box round its triangles goes onto the pile, with where it leads
-        i = 0; j = STB.length;
-        while (i < 3) { STB.push(1000000); i++; } i = 0;
-        while (i < 3) { STB.push(-1000000); i++; }
-        m = 0;
-        while (m < k) {
-          a = (ldA + PFI[ldR] + m) * 10; i = 1;
-          while (i <= 3) {
-            c = $GPU_T[a + i]; x0 = c; y0 = c; t = c + $GPU_T[a + 3 + i]; if (t < x0) x0 = t; if (t > y0) y0 = t; t = c + $GPU_T[a + 6 + i]; if (t < x0) x0 = t; if (t > y0) y0 = t;
-            if (x0 < STB[j + i]) STB[j + i] = x0; if (y0 > STB[j + 3 + i]) STB[j + 3 + i] = y0;
-            i++;
-          }
-          m++;
-        }
-        STB.push(0 - ((ldA + PFI[ldR]) * 8 + k));
-      } else {
-        // an inner one: the left one lies on top, the right one below it
-        ldE = ldE - 1; j = STB.length - 14; a = ldE * 14; i = 1;
-        while (i <= 6) { x0 = STB[j + 7 + i]; y0 = STB[j + i]; $GPU_B[a + i] = x0; $GPU_B[a + 6 + i] = y0; if (i <= 3) { if (x0 < y0) STB[j + i] = x0; } else if (x0 > y0) STB[j + i] = x0; i++; }
-        $GPU_B[a + 13] = STB[j + 14]; $GPU_B[a + 14] = STB[j + 7];
-        STB[j + 7] = ldE + 1; i = 0;
-        while (i < 7) { STB.removeAt(STB.length); i++; }
-      }
-      ldR = ldR - 1; n++;
-    }
-    if (ldR <= 0) ldNext();
-  }
-}
-let ldM = 0;
 function ldWalls(an, ac) {
   let n = an * 1, c = ac * 1, i = 0, x = 0, z = 0, a = 0, b = 0;
   while (i < n) { x = a + rdS(c); z = b + rdS(c + 48); WLL.push(x / 100); WLL.push(z / 100); a = x + rdS(c + 96); b = z + rdS(c + 144); WLL.push(a / 100); WLL.push(b / 100); i++; }

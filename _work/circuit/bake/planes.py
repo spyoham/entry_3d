@@ -32,7 +32,7 @@ for k in range(5):
     put(f'tree{k}_rgb', root(fill[..., :3] / 255 * 3)); put(f'tree{k}_a', al * 255); put(f'tree{k}_nx', (fill[..., 3] * .5 + .5) * 255); put(f'tree{k}_ny', (fill[..., 4] * .5 + .5) * 255); put(f'tree{k}_ao', fill[..., 6] * 255)
 W = {}
 for n in sorted(os.listdir(os.path.join(SH, 'wt'))): put('w_' + n[:-4], root(lin(img(os.path.join(SH, 'wt', n)))))
-for c in ('p1', 'p930', 'm3', 'r32', 'c8'):
+for c in ('p1', 'p930', 'm3', 'r32', 'c8', 'lpi', 'z', 'ts', 'gt', 'i30'):
     d = json.load(open(os.path.join(SH, 'cars', c + '.pak.json')))
     for i, q in enumerate(d['pics']):
         a = np.fromfile(os.path.join(SH, 'cars', f"{q['uid']}_{q['map']}.rgba"), np.uint8); s = next(m for m in [json.load(open(os.path.join(SH, 'cars', q['uid'] + '.json')))['pics'][q['map']]]); a = a.reshape(s['h'], s['w'], 4)

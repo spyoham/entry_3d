@@ -1,11 +1,10 @@
 // ============================================================
 // Sounds: the engine is a row of short pieces (sounds.mjs) played one into the other, as fast as it turns.
 // ============================================================
-let sRF = [4080, 3360, 3600, 3840, 3360];
-let sdOn = 1, sdT = 0, sdR = 1, sdV = 1, sqT = 0;
+let sdOn = 1, sdT = 0, sdR = 1, sdV = 1, sqT = 0, ruT = 0, hiT = 0;
 function sndStep(adt) {
   let r = 0, t = 0, n = 0;
-  sdT -= adt * sdR; sqT -= adt;
+  sdT -= adt * sdR; sqT -= adt; ruT -= adt; hiT -= adt;
   // (made at half the engine's limit, so that half to twice as fast is all it can turn)
   r = eN / sRF[vK]; if (r < 0.5) r = 0.5; if (r > 2) r = 2;
   sdR = r; soundSpeed(r);
@@ -18,5 +17,7 @@ function sndStep(adt) {
     if (wK[3] > 1 && vU > 4) { sound(str('dirt', n)); sqT = 0.25; }
     else if (t > 1.25 && Math.abs(vU) > 5) { sound(str('skid', n)); sqT = 0.2; }
   }
-  if (hitV > 0.8) { n = 1; if (hitV > 5) n = 2; sound(str('hit', n)); hitV = 0; }
+  // (what happens far away is not heard: the loudness is all sounds' at once)
+  if (rubV > 3 && ruT <= 0) { if (Math.abs(rubX - cX) + Math.abs(rubZ - cZ) < 30) { n = 2; if (r < 0.8) n = 1; if (r > 1.3) n = 3; sound(str('rub', n)); ruT = 0.24; } }
+  if (hitV > 1 && hiT <= 0) { hiT = 0.22; if (Math.abs(hitX - cX) + Math.abs(hitZ - cZ) < 45) { if (hitV > 8) sound('crash'); else { n = 1; if (hitV > 3.5) n = 2; sound(str('hit', n)); } } }
 }

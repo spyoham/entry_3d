@@ -56,7 +56,7 @@ function $GPU_trace(aw, ah) {
           vt = hT; vx = dx; vy = dy; vz = dz;
           if (left == 1 && gP > 0 && gT < hT) {
             // a pane of glass: what it mirrors, and less of what is behind it
-            facing(gP, gU, gV, gO); f = 1 + nX * dx + nY * dy + nZ * dz; f = f * f * f * f * f * 0.9 + 0.07; k = $GPU_T[gP * 10 + 10]; k = (k - Math.floor(k / 1000) * 1000) * 16 - 16;
+            facing(gP, gU, gV, gO); f = 1 + nX * dx + nY * dy + nZ * dz; f = f * f * f * f * f * 0.9 + 0.07; k = $GPU_T[gP * 10 + 10]; k = (k - Math.floor(k / 1000) * 1000) * 12 - 12;
             mr = f; mg = f; mb = f; a = 1 - f; c = a * eyIn; a = a - c; wr = a * MT[k + 6] + c; wg = a * MT[k + 7] + c; wb = a * MT[k + 8] + c; left = 0;
             f = 0 - 2 * (nX * dx + nY * dy + nZ * dz); qu = dx + nX * f; qv = dy + nY * f; qw = dz + nZ * f; qx = ox + dx * gT + nX * 0.004; qy = oy + dy * gT + nY * 0.004; qz = oz + dz * gT + nZ * 0.004;
           }

@@ -6,7 +6,7 @@
 let lnX = [], lnZ = [], lnK = [], lnL = [], lnV = [], lnU = [];
 function lineMake() {
   lnX = []; lnZ = []; lnK = []; lnL = []; lnV = []; lnU = []; mpS = 0;
-  let q = 1; while (q <= 5) { LNB[q] = -1; q++; }
+  let q = 1; LNB = []; while (q <= NCAR) { LNB.push(-1); q++; }
   let i = 0, a = 0, b = 0, c = 0, x1 = 0, z1 = 0, x2 = 0, z2 = 0, r = 0, g = 0;
   while (i < NLINE) { lnX.push($GPU_K[i * TKN + 1] - $GPU_K[i * TKN + 4] * LGR[i + 1]); lnZ.push($GPU_K[i * TKN + 2] + $GPU_K[i * TKN + 3] * LGR[i + 1]); lnK.push(0); lnL.push(0); i++; }
   r = 0;
@@ -59,135 +59,80 @@ function pull(ak, av) {
   while (g <= sNG[k]) { n = av / r * sGR[k * 8 - 8 + g] * sFD[k] * 9.5493; if (n < 2500 && g == 1) n = 2500; if (n < sRD[k]) { t = torqueAt(k, n) * sGR[k * 8 - 8 + g] * sFD[k] * 0.9 / r; if (t > best) best = t; } g++; }
   return best / sMA[k];
 }
-// ---- a driver for the player's car (the title's picture, the tests): steers for a place ahead on the line, brakes in time
-let auI = 0;
-// how much of the grip bends the car's way already
-
-function autoDrive(adt, afast) {
-  let i = 0, j = 0, d = 0, x = 0, z = 0, t = 0, n = 0, a = 0, v = 0, b = (vK - 1) * NLINE, best = 1000000, l = 0;
-  roadAt(vX, vZ); i = rdK + 1; j = -6;
-  while (j <= 12) { n = mod(i + j - 1 + NLINE, NLINE) + 1; x = lnX[n] - vX; z = lnZ[n] - vZ; d = x * x + z * z; if (d < best) { best = d; auI = n; } j++; }
-  l = 5 + Math.abs(vU) * 0.32; j = auI; d = 0; while (d < l) { d += lnL[j]; j = mod(j, NLINE) + 1; }
-  x = lnX[j] - vX; z = lnZ[j] - vZ; d = Math.sqrt(x * x + z * z); a = (x * cosd(vYaw) - z * sind(vYaw)) / d; n = CWH[vK * 10 - 7] - CWH[vK * 10 - 2];
-  t = atand(2 * n * a / d) * (1 + vU * vU * 0.00028); t += (t - inS) * 0;
-  a = 260 * adt; if (t > inS + a) t = inS + a; if (t < inS - a) t = inS - a; inS = t; if (inS > 32) inS = 32; if (inS < -32) inS = -32;
-  j = mod(auI + Math.floor(vU * 0.06) - 1, NLINE) + 1; v = lnV[LNB[vK] + j] * afast;
-  // (beside the line it slides or has been pushed: slower until it is back, or it would go on sliding with its foot down)
-  d = Math.sqrt(best); if (d > 1.6) { d = 1 - (d - 1.6) * 0.07; if (d < 0.6) d = 0.6; v = v * d; }
-  inT = 0; inB = 0; if (vU < v) { inT = (v - vU) * 0.9; if (inT > 1) inT = 1; } else { inB = (vU - v - 0.2) * 0.5; if (inB < 0) inB = 0; if (inB > 1) inB = 1; }
-}
 // where kind k's speeds begin in lnV (-1: not worked out yet)
-let LNB = [-1, -1, -1, -1, -1];
+let LNB = [];
 function lineFor(ak) { if (LNB[ak] < 0) { LNB[ak] = lnV.length; lineSpeed(ak); } }
-// ---- the other cars (2 .. NC): which point of the line, metres on from it, m/s, metres beside the line and where to, how good, laps, brakes
-let aiI = [0], aiM = [0], aiV = [0], aiO = [0], aiG = [0], aiQ = [1], aiL = [0], aiB = [0], aiT = [0], aiY = [0];
-// the race: laps to go, seconds since the start; the player: laps done, half of one seen, this lap since, the last one, the best one; the place; order of all
-let laps = 3, raT = 0, pLap = 0, pHalf = 0, pT0 = 0, pLast = 0, pBest = 0, pPos = 1, pPrev = 0, wrongT = 0, offT = 0, bad = 0, ORD = [], PRG = [];
-function aiNew(ak, ag) {
-  aiI.push(1); aiM.push(0); aiV.push(0); aiO.push(0); aiG.push(0); aiQ.push(ag * 1); aiL.push(0); aiB.push(0); aiT.push(0); aiY.push(0);
+// ---- who is where: of every car the point of the line that is nearest, how far it is beside the line and where to it wants to be, how good its driver is, laps
+// done, half of one seen, seconds it has been stuck; how far it has come; the grid's point it was at last
+let aiI = [], aiO = [], aiG = [], aiQ = [], aiL = [], aiH = [], aiT = [], PRG = [], aiP = [];
+// the race: laps to go, seconds since the start; the player: laps done, when this lap began, the last one, the best one; the place
+let laps = 3, raT = 0, pLap = 0, pT0 = 0, pLast = 0, pBest = 0, pPos = 1, wrongT = 0, offT = 0, bad = 0;
+function aiClear() { let i = 0; aiI = []; aiO = []; aiG = []; aiQ = []; aiL = []; aiH = []; aiT = []; PRG = []; aiP = []; while (i < NC) { aiI.push(1); aiO.push(0); aiG.push(0); aiQ.push(1); aiL.push(-1); aiH.push(0); aiT.push(0); PRG.push(0); aiP.push(NLINE - 3); i++; } }
+// ---- a driver: steers for a place ahead on the line (aoff metres to its right), brakes in time, no faster than amax
+function pilot(ac, adt, afast, aoff, amax) {
+  let c = ac * 1, o = c * PSN - PSN, X = PS[o + 1], Z = PS[o + 3], fx = PS[o + 16], fz = PS[o + 18], vf = PS[o + 4] * fx + PS[o + 6] * fz, k = PS[o + 31], i = 0, j = -4, d = 0, x = 0, z = 0, t = 0, n = 0, a = 0, v = 0, best = 1000000, l = 0, s = 0;
+  i = aiI[c]; while (j <= 12) { n = mod(i + j - 1 + NLINE, NLINE) + 1; x = lnX[n] - X; z = lnZ[n] - Z; d = x * x + z * z; if (d < best) { best = d; l = n; } j++; }
+  i = l; aiI[c] = i; l = 5 + Math.abs(vf) * 0.32; j = i; d = 0; while (d < l) { d += lnL[j]; j = mod(j, NLINE) + 1; }
+  n = mod(j, NLINE) + 1; a = lnL[j]; x = lnX[j] - X - (lnZ[n] - lnZ[j]) / a * aoff; z = lnZ[j] - Z + (lnX[n] - lnX[j]) / a * aoff; d = Math.sqrt(x * x + z * z); a = (x * fz - z * fx) / d;
+  // (as a hand turns a wheel: no jumps)
+  s = PS[o + 26]; t = atand(2 * (CWH[CKN[c] * 10 - 7] - CWH[CKN[c] * 10 - 2]) * a / d) * (1 + vf * vf * 0.00028); s += lim1((t - s) * (1 - 1 / (1 + adt * 26)), 220 * adt); PS[o + 26] = lim1(s, 32);
+  v = lnV[LNB[k] + mod(i + Math.floor(vf * 0.06) - 1, NLINE) + 1] * afast; if (v > amax) v = amax;
+  // (beside where it wants to be it slides or has been pushed: slower until it is back, or it would go on sliding with its foot down)
+  d = Math.abs(aiO[c] - aoff); if (d > 1.6) { d = 1 - (d - 1.6) * 0.07; if (d < 0.6) d = 0.6; v = v * d; }
+  t = 0; s = 0; if (vf < v) { t = (v - vf) * 0.9; if (t > 1) t = 1; } else { s = (vf - v - 0.2) * 0.5; if (s < 0) s = 0; if (s > 1) s = 1; }
+  // (a foot takes its time as well)
+  PS[o + 24] += lim1(t - PS[o + 24], adt * 9); PS[o + 25] += lim1(s - PS[o + 25], adt * 9);
 }
-function aiClear() { aiI = []; aiM = []; aiV = []; aiO = []; aiG = []; aiQ = []; aiL = []; aiB = []; aiT = []; aiY = []; aiI.push(0); aiM.push(0); aiV.push(0); aiO.push(0); aiG.push(0); aiQ.push(1); aiL.push(0); aiB.push(0); aiT.push(0); aiY.push(0); }
-function aiPut(ac, adt) {
-  // car c where it is on its way
-  let c = ac * 1, i = aiI[c], j = mod(i, NLINE) + 1, k = mod(i + 1, NLINE) + 1, l = mod(i + 2, NLINE) + 1, f = aiM[c] / lnL[i], x = 0, z = 0, x1 = 0, z1 = 0, x2 = 0, z2 = 0, d = 0, b = i * TKN - TKN, r = 0, q = 0, n = 0;
-  x = lnX[i] + (lnX[j] - lnX[i]) * f; z = lnZ[i] + (lnZ[j] - lnZ[i]) * f;
-  r = mod(i + NLINE - 3, NLINE) + 1; x1 = lnX[k] - lnX[r]; z1 = lnZ[k] - lnZ[r]; r = mod(r, NLINE) + 1; x2 = lnX[l] - lnX[r]; z2 = lnZ[l] - lnZ[r]; x1 += (x2 - x1) * f; z1 += (z2 - z1) * f; d = Math.sqrt(x1 * x1 + z1 * z1); x1 = x1 / d; z1 = z1 / d;
-  CPX[c] = x - z1 * aiO[c]; CPZ[c] = z + x1 * aiO[c]; CPY[c] = groundAt(CPX[c], CPZ[c]) + 0.005;
-  q = atand(x1 / (z1 + 0.0000001)); if (z1 < 0) q += 180;
-  // (it leans, and it turns in a little more than it goes; ahead of a move to the side it turns there)
-  d = lnK[i] * aiV[c] * aiV[c]; r = aiV[c]; if (r < 4) r = 4; q += clampS(d / 12) * 2.2 - aiT[c] / r * 50;
-  aiY[c] = q; x = 0.0032 * aiB[c]; z = 0 - 0.0035 * d;
-  carTurn(c, q, gsX + x1 * x + z1 * z, gsZ + z1 * x - x1 * z);
-  n = c * 4 - 3; k = CKN[c]; q = atand(lnK[i] * 2.6) + clampS(0 - d / 14) * 1.5 - aiT[c] / r * 40; WST[n] = q; WST[n + 1] = q;
-  d = aiV[c] * adt * 57.29578; WRO[n] = mod(WRO[n] + d / CWH[k * 10 - 6] , 360); WRO[n + 1] = WRO[n]; WRO[n + 2] = mod(WRO[n + 2] + d / CWH[k * 10 - 1], 360); WRO[n + 3] = WRO[n + 2];
-  CBL[c] = 0; if (aiB[c] < -2.5) CBL[c] = 9;
-}
-function aiStep(adt, ago) {
-  let c = 2, i = 0, v = 0, w = 0, a = 0, b = 0, j = 0, d = 0, s = 0, o = 0, k = 0, m = 0, gap = 0, lo = 0, hi = 0;
-  b = LNB[vK];
+// the player's car driven by itself (after the finish, X, the tests)
+function autoDrive(adt, afast) { pilot(1, adt, afast, 0, 200); inS = PS[26]; inT = PS[24]; inB = PS[25]; }
+// ---- the others' drivers: on the line as long as nobody is there; past who is slower on the side with more room
+function aiStep(adt) {
+  let c = 2, i = 0, v = 0, w = 0, d = 0, s = 0, o = 1, k = 0, m = 0, lo = 0, hi = 0, L = NLINE * LSTEP, b = 0;
   while (c <= NC) {
-    i = aiI[c];
-    if (ago == 1) {
-      v = aiV[c]; j = mod(i + Math.floor(v * 0.05), NLINE) + 1; w = lnV[b + j] * aiQ[c]; m = aiG[c];
-      // who is in the way?
-      o = 1;
-      while (o <= NC) {
-        if (o != c) {
-          s = PRG[o] - PRG[c]; if (s < -NLINE * LSTEP / 2) s += NLINE * LSTEP; if (s > NLINE * LSTEP / 2) s -= NLINE * LSTEP;
-          if (o == 1) { d = rdL - LGR[mod(rdK, NLINE) + 1]; k = vU; } else { d = aiO[o]; k = aiV[o]; }
-          if (s > 0 && s < 9 + (v - k) * 1.6 && Math.abs(d - aiO[c]) < 2.35) {
-            // past it on the side with more room; until there is room, no faster than it
-            lo = 0 - LEL[i] - LGR[i] + 1.1; hi = LER[i] - LGR[i] - 1.1;
-            if (d > (lo + hi) / 2) m = d - 2.7; else m = d + 2.7;
-            if (m < lo) m = d + 2.7; if (m > hi) m = d - 2.7; if (s < 7.5 && k < w) w = k - (7.5 - s) * 0.6;
-          } else if (Math.abs(s) < 6 && Math.abs(d - m) < 2.35) { if (aiO[c] > d) m = d + 2.5; else m = d - 2.5; }
-        }
-        o++;
+    i = aiI[c]; b = c * PSN - PSN; v = Math.sqrt(PS[b + 4] * PS[b + 4] + PS[b + 6] * PS[b + 6]); w = 200; m = 0; o = 1; lo = 1.1 - LEL[i] - LGR[i]; hi = LER[i] - LGR[i] - 1.1;
+    while (o <= NC) {
+      if (o != c) {
+        s = PRG[o] - PRG[c]; s = s - L * Math.floor(s / L + 0.5); d = aiO[o]; k = Math.sqrt(PS[o * PSN - PSN + 4] * PS[o * PSN - PSN + 4] + PS[o * PSN - PSN + 6] * PS[o * PSN - PSN + 6]);
+        if (s > 0 && s < 9 + (v - k) * 1.8 && Math.abs(d - aiO[c]) < 2.4) {
+          // past it on the side with more room; until there is room, no faster than it
+          if (d > (lo + hi) / 2) m = d - 2.8; else m = d + 2.8; if (m < lo) m = d + 2.8; if (m > hi) m = d - 2.8; if (s < 8 && k - (8 - s) * 0.6 < w) w = k - (8 - s) * 0.6;
+        } else if (Math.abs(s) < 6 && Math.abs(d - m) < 2.5) { if (aiO[c] > d) m = d + 2.6; else m = d - 2.6; }
       }
-      lo = 0 - LEL[i] - LGR[i] + 0.7; hi = LER[i] - LGR[i] - 0.7; if (m < lo) m = lo; if (m > hi) m = hi;
-      // (back to the line when nobody is there any more)
-      aiG[c] = m * (1 - adt * 0.8);
-      a = pull(vK, v) * 0.98; if (a > sMU[vK] * 6.5) a = sMU[vK] * 6.5; a -= sCD[vK] * v * v / sMA[vK]; if (w > v + a * adt) a = a; else { a = (w - v) / adt; if (a < 0 - sBK[vK] * 9.5) a = 0 - sBK[vK] * 9.5; }
-      aiB[c] += (a - aiB[c]) * adt * 8; v += a * adt; if (v < 0) v = 0; aiV[c] = v;
-      d = (m - aiO[c]) * 1.2; k = 0.4 + v * 0.045; if (d > k) d = k; if (d < 0 - k) d = 0 - k; aiT[c] += (d - aiT[c]) * adt * 5; aiO[c] += aiT[c] * adt;
-      aiM[c] += v * adt;
-      while (aiM[c] >= lnL[aiI[c]]) { aiM[c] -= lnL[aiI[c]]; aiI[c] = mod(aiI[c], NLINE) + 1; if (aiI[c] == 1) aiL[c] += 1; }
+      o++;
     }
-    PRG[c] = ((aiI[c] - 1) + aiM[c] / lnL[aiI[c]]) * LSTEP + aiL[c] * NLINE * LSTEP;
-    aiPut(c, adt);
+    if (m < lo) m = lo; if (m > hi) m = hi; d = 1.2 + v * 0.05; aiG[c] += lim1(m - aiG[c], d * adt);
+    pilot(c, adt, aiQ[c], aiG[c], w);
+    // (stuck, off the road, on its roof: back on the line, once nobody is there)
+    if (v < 1.5 || Math.abs(aiO[c]) > 16 || PS[b + 14] < 0.4) aiT[c] += adt; else aiT[c] = 0;
+    if (aiT[c] > 3.5 && state == 3) { k = 0; o = 1; while (o <= NC) { if (o != c) { s = PRG[o] - PRG[c]; s = s - L * Math.floor(s / L + 0.5); if (Math.abs(s) < 14) k = 1; } o++; } if (k == 0) { carReset(c, i - 2, LGR[i]); carMend(c); aiT[c] = 0; aiG[c] = 0; } }
     c++;
   }
 }
-// ---- cars against cars: two round things each, one behind the other
-function carsHit() {
-  let c = 2, i = 0, j = 0, x = 0, z = 0, d = 0, nx = 0, nz = 0, p = 0, vx = 0, vz = 0, wx = 0, wz = 0, vn = 0, J = 0, m = sMA[vK], q = 0, sy = sind(vYaw), cy = cosd(vYaw), b = 0, s = 0, t = 0, rx = 0, rz = 0, k = 0;
-  while (c <= NC) {
-    if (Math.abs(CPX[c] - vX) < 6 && Math.abs(CPZ[c] - vZ) < 6) {
-      b = c * 9 - 9; i = 0;
-      while (i < 4) {
-        s = 1.2; if (mod(i, 2) == 1) s = -1.2; t = 1.2; if (i > 1) t = -1.2; rx = sy * s; rz = cy * s;
-        x = vX + rx - CPX[c] - CRO[b + 7] * t; z = vZ + rz - CPZ[c] - CRO[b + 9] * t; d = Math.sqrt(x * x + z * z);
-        if (d < 1.92 && d > 0.01) {
-          nx = x / d; nz = z / d; p = 1.92 - d; vX += nx * p * 0.6; vZ += nz * p * 0.6;
-          // (the other one goes to the side as far as its way lets it)
-          q = 0 - (nx * (0 - CRO[b + 9]) + nz * CRO[b + 7]) * p * 0.7; aiO[c] += q; aiG[c] = aiO[c];
-          vx = vU * sy + vV * cy; vz = vU * cy - vV * sy; wx = CRO[b + 7] * aiV[c]; wz = CRO[b + 9] * aiV[c]; vn = (vx - wx) * nx + (vz - wz) * nz;
-          if (vn < 0) {
-            J = 0 - 1.15 * vn * m / 2; vx += J * nx / m; vz += J * nz / m; vU = vx * sy + vz * cy; vV = vx * cy - vz * sy; k = rz * nx - rx * nz; vR += k * J / (m * 1.75) * 0.6;
-            aiV[c] -= J / m * (nx * CRO[b + 7] + nz * CRO[b + 9]); if (aiV[c] < 0) aiV[c] = 0; aiT[c] -= J / m * (nz * CRO[b + 7] - nx * CRO[b + 9]) * 0.7; if (0 - vn > hitV) hitV = 0 - vn;
-          }
-        }
-        i++;
-      }
-    }
-    c++;
-  }
-}
-// ---- the player's laps, and the order of all
+// ---- everybody's laps, and the order
 function lapStep(adt) {
-  let c = 2, k = 0, a = 0;
-  roadAt(vX, vZ); k = rdK;
-  if (k > NLINE * 0.4 && k < NLINE * 0.6) pHalf = 1;
-  if (pPrev > NLINE * 0.9 && k < NLINE * 0.1) {
-    if (pHalf == 1) { pLast = raT - pT0; if (bad == 0 && (pBest == 0 || pLast < pBest)) pBest = pLast; pLap++; pT0 = raT; pHalf = 0; bad = 0; } else if (pLap < 0) { pLap = 0; pT0 = raT; }
-  } else if (pPrev < NLINE * 0.1 && k > NLINE * 0.9 && pHalf == 0) { if (pLap == 0) pLap = -1; }
-  pPrev = k;
-  PRG[1] = (pLap + 1 + k / NLINE) * NLINE * LSTEP + rdA; if (pLap < 0) PRG[1] = k * LSTEP + rdA;
-  pPos = 1; while (c <= NC) { if (PRG[c] > PRG[1]) pPos++; c++; }
+  let c = 1, k = 0, a = 0, p = 0, b = 0;
+  while (c <= NC) {
+    b = c * PSN - PSN; roadAt(PS[b + 1], PS[b + 3]); k = rdK; p = aiP[c]; aiO[c] = rdL - LGR[k + 1];
+    if (k > NLINE * 0.4 && k < NLINE * 0.6) aiH[c] = 1;
+    if (p > NLINE * 0.9 && k < NLINE * 0.1) {
+      if (aiH[c] == 1 || aiL[c] < 0) { aiL[c] += 1; if (c == 1) { if (aiL[c] > 0) { pLast = raT - pT0; if (bad == 0 && (pBest == 0 || pLast < pBest)) pBest = pLast; } pT0 = raT; bad = 0; } aiH[c] = 0; }
+    } else if (p < NLINE * 0.1 && k > NLINE * 0.9 && aiH[c] == 0 && aiL[c] == 0) aiL[c] = -1;
+    if (Math.abs(k - aiI[c]) > 20 && Math.abs(k - aiI[c]) < NLINE - 20) aiI[c] = k + 1;
+    aiP[c] = k; PRG[c] = (aiL[c] + 1 + k / NLINE) * NLINE * LSTEP + rdA; c++;
+  }
+  roadAt(PS[1], PS[3]); pLap = aiL[1]; pPos = 1; c = 2; while (c <= NC) { if (PRG[c] > PRG[1]) pPos++; c++; }
   // the wrong way round? off the road with all four?
-  a = vU * (sind(vYaw) * $GPU_K[k * TKN + 3] + cosd(vYaw) * $GPU_K[k * TKN + 4]); if (a < -3) wrongT += adt; else wrongT = 0;
+  k = rdK; a = vU * (PS[16] * $GPU_K[k * TKN + 3] + PS[18] * $GPU_K[k * TKN + 4]); if (a < -3) wrongT += adt; else wrongT = 0;
   if (wK[1] > 1 && wK[2] > 1 && wK[3] > 1 && wK[4] > 1) { offT += adt; bad = 1; } else offT = 0;
 }
 // all on the grid: the player is the anum-th
 function gridSet(anum, acars) {
-  let n = 0, i = 2, k = 0, s = 0, la = 0, c = 0, j = 0;
-  aiClear(); ORD = []; PRG = []; while (PRG.length <= NC) PRG.push(0);
+  let n = 0, i = 2, k = 0, la = 0, c = 0;
+  aiClear();
   while (n < acars) {
     // (the places are painted on the asphalt: 8 m apart, left and right in turn)
-    s = 0 - 6.4 - 8 * n; la = -2.6; if (mod(n, 2) == 1) la = 2.6; k = Math.floor(s / LSTEP + 0.5);
-    if (n + 1 == anum) carReset(vK, k, la);
-    else { c = i; aiNew(CKN[c], (0.9 + 0.012 * (acars - n)) * MPS[mapN * MPN - MPN + 20]); aiI[c] = mod(k + NLINE, NLINE) + 1; aiO[c] = la - LGR[aiI[c]]; aiG[c] = aiO[c]; aiL[c] = 0; i++; }
-    n++;
+    k = Math.floor((0 - 6.4 - 8 * n) / LSTEP + 0.5); la = -2.6; if (mod(n, 2) == 1) la = 2.6; if (n + 1 == anum) c = 1; else { c = i; aiQ[c] = (0.9 + 0.012 * (acars - n)) * MPS[mapN * MPN - MPN + 20]; i++; }
+    carReset(c, k, la); aiI[c] = mod(k + NLINE, NLINE) + 1; aiO[c] = la - LGR[aiI[c]]; aiG[c] = aiO[c]; n++;
   }
-  raT = 0; pLap = -1; pHalf = 0; pT0 = 0; pLast = 0; pPos = anum; pPrev = NLINE - 3; bad = 0; offT = 0; wrongT = 0; aiStep(0.001, 0); lapStep(0.001);
+  raT = 0; pT0 = 0; pLast = 0; bad = 0; offT = 0; wrongT = 0; phOut(); lapStep(0.001);
 }

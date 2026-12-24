@@ -33,6 +33,7 @@ export class Writer {
     sig(c, v) { this.num(c, Math.abs(v)); if (v) this.bit(c + 47, v < 0 ? 1 : 0); }
     text() { for (let i = 0; i < 7; i++) this.shift(); const s = this.d.map((x) => ALPHA[x]).join(''); return s; }
     get size() { return this.d.length; }
+    get bits() { return this.d.length * Math.log2(RADIX) + Math.log2(TOP / this.range); }
 }
 
 // ---- pictures
