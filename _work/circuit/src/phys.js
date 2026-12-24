@@ -304,7 +304,7 @@ function phFrame(adt) {
   while (c <= NC) {
     gearbox(c, adt); b = c * PSN - PSN;
     // (in another one's wake there is less air)
-    d = 0; i = 1; while (i <= NC) { if (i != c) { x = PS[i * PSN - PSN + 1] - PS[b + 1]; z = PS[i * PSN - PSN + 3] - PS[b + 3]; u = x * PS[b + 16] + z * PS[b + 18]; v = Math.abs(x * PS[b + 10] + z * PS[b + 12]); if (u > 3 && u < 30 && v < 1.6) { v = (1 - (u - 3) / 27) * (1 - v / 1.6); if (v > d) d = v; } } i++; }
+    d = 0; i = 1; while (i <= NC) { if (i != c) { x = PS[i * PSN - PSN + 1] - PS[b + 1]; z = PS[i * PSN - PSN + 3] - PS[b + 3]; u = x * PS[b + 16] + z * PS[b + 18]; v = Math.abs(x * PS[b + 10] + z * PS[b + 12]); if (u > 3 && u < 55 && v < 1.8) { v = (1 - (u - 3) / 52) * (1 - v / 1.8); if (v > d) d = v; } } i++; }
     PS[b + 32] += (d - PS[b + 32]) * adt * 4; c++;
   }
   i = 0;

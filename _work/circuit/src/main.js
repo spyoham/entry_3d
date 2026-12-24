@@ -166,7 +166,7 @@ function raceText(adt) {
     s = '~'; if (pLast > 0) s = str('지난 바퀴 ', timeText(pLast)); if (pBest > 0 && pLast > 0) s = str(s, '   최고 ', timeText(pBest)); tx(5, s, 0, 109, 7, 0, '#ffd24a');
     if (chM == 1) { a = pLap + 1; if (a < 1) a = 1; if (a > laps) a = laps; tx(6, str(pPos, ' / ', NC), -229, 120, 15, -1, '#ffffff'); tx(7, str(a, ' / ', laps, ' 바퀴'), -150, 104, 7, 1, '#ffffff');
       // who is where
-      i = 1; while (i <= NC) { n = 0; c = 1; best = -1; a = 1; while (c <= NC) { n = 1; t = 1; while (t <= NC) { if (PRG[t] > PRG[c]) n++; t++; } if (n == i) best = c; c++; } if (best > 0) { s = str(i, '  ', CSH[CKN[best]]); n = '#dfe6f0'; if (best == 1) n = '#ffffff'; else { a = PRG[best] - PRG[1]; s = str(s, '  ', Math.floor(Math.abs(a) + 0.5), ' m'); } tx(13 + i, s, -230, 98.5 - i * 10.5, 6.5, -1, n); } i++; }
+      i = 1; while (i <= NC) { n = 0; c = 1; best = -1; a = 1; while (c <= NC) { n = 1; t = 1; while (t <= NC) { if (PRG[t] > PRG[c]) n++; t++; } if (n == i) best = c; c++; } if (best > 0) { s = str(i, '  ', CSH[CKN[best]]); n = '#dfe6f0'; if (best == 1) n = '#ffffff'; else { a = PRG[best] - PRG[1]; s = str(s, ' ', DRN[mod(CKN[best] - 1, 5) + 1], '  ', Math.floor(Math.abs(a) + 0.5), ' m'); } tx(13 + i, s, -230, 98.5 - i * 10.5, 6.5, -1, n); } i++; }
     }
     s = '~'; if (aidOn == 0) s = '보조 꺼짐  '; if (autoG == 0) { if (aidOn == 1) s = '수동 기어'; else s = '보조 꺼짐 · 수동 기어'; } if (PS[33] > 0.25) s = '엔진 손상 (R 고치기)'; tx(8, s, 192, -39, 6, 0, '#ffd24a');
     s = '~'; if (wrongT > 1) s = '반대 방향입니다'; if (bad == 1 && offT > 0) s = '트랙 이탈 – 이번 바퀴는 기록에서 빠집니다'; tx(9, s, 0, 82, 8, 0, '#ff8a70');
@@ -202,7 +202,7 @@ function titleKeys() {
 function driveKeys(adt) {
   let a = 0, st = 0, g = 0, t = 0, b = 0;
   if (key(87)) t = 1; if (key(38)) t = 1; if (key(83)) b = 1; if (key(40)) b = 1; if (key(65)) st += 1; if (key(37)) st += 1; if (key(68)) st -= 1; if (key(39)) st -= 1; if (st > 1) st = 1; if (st < -1) st = -1;
-  inH = 0; if (key(32)) inH = 1;
+  inH = 0; if (key(32)) inH = 1; aiG[1] = aiO[1];
   // back: the brake held once it stands
   if (eG == 0) { g = t; t = b; b = g; if (g == 1 && vU > -0.6) { eG = 1; PS[20] = 1; PS[21] = 0.1; } }
   else if (b == 1 && vU < 0.6 && t == 0 && autoG == 1) { eG = 0; PS[20] = 0; PS[21] = 0.15; b = 0; }
@@ -245,7 +245,7 @@ on('start', 'main', function () {
       if (tsW > 0) { mapGo(tsW); tsW = 0; }
       // (a race from the grid's place tsB; tsR steps of it, driven by the work's own driver)
       if (tsB > 0) { carsMake(); gridSet(tsB, NC); tsB = 0; }
-      if (tsR > 0) { i = 0; while (i < tsR) { if (tsV > 0) { autoDrive(1 / 60, tsV); aiStep(1 / 60); } phFrame(1 / 60); raT += 1 / 60; lapStep(1 / 60); i++; } carsShow(0.01); }
+      if (tsR > 0) { i = 0; while (i < tsR) { if (tsV > 0) { if (tsAuto == 1) { aiG[1] = aiO[1]; pilot(1, 1 / 60, tsV, 0, 200); inS = PS[26]; inT = PS[24]; inB = PS[25]; } else autoDrive(1 / 60, tsV); aiStep(1 / 60, 2, NC); } phFrame(1 / 60); raT += 1 / 60; lapStep(1 / 60); i++; } carsShow(0.01); }
       // (the game's own eye)
       if (tsG == 3) { state = 3; camMode = tsM; carsShow(0.01); carsPlace(); cmY = vYaw; cmF = 62; camera(0.001); picture(); pictureShow(); state = 1; tsG = 0; }
       if (tsG > 0) { look(tsY, tsP, 0, tsF); if (tsG == 2) { histOk = 0; eyeKeep(); } carsPlace(); picture(); pictureShow(); tsG = 0; }
@@ -265,7 +265,7 @@ on('start', 'main', function () {
           phHold = 1; phFrame(dt); phHold = 0;
         } else if (state == 3 || state == 4) {
           if (tsAuto == 1 || state == 4) { autoDrive(dt, 0.93); inH = 0; } else driveKeys(dt);
-          aiStep(dt); phFrame(dt); raT += dt; lapStep(dt);
+          aiStep(dt, 2, NC); phFrame(dt); raT += dt; lapStep(dt);
           if (state == 3 && pLap >= laps) { state = 4; stT = 0; camMode = 4; histOk = 0; txOff(1, NTX); tx(13, str(pPos, '위로 들어왔습니다'), 0, 60, 18, 0, '#ffffff'); msT = 100000; tx(10, str('최고 바퀴 ', timeText(pBest), '  ·  모두 ', timeText(raT)), 0, 18, 9, 0, '#ffffff'); tx(11, 'Enter 처음으로', 0, 0, 8, 0, '#cfd8e6'); }
         }
       }

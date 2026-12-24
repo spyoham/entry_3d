@@ -62,7 +62,7 @@ for (const name of MAPS) {
     // pictures of one number
     const ONE = [['height', q.height ?? 0.07, 0], ['farheight', q.farheight ?? 1.2, 0], ['paved', 26, 0.2], ['sand', 26, 0.2]]; let top = 0;
     for (const [n, qq, s] of ONE) { const c = odds(PLANE), a = raw(n); if (n !== 'paved' && n !== 'sand') for (const v of a) top = Math.max(top, v); job(2, ONE.findIndex((o) => o[0] === n), set.ix[n].w, set.ix[n].h, qq, 0, s, c); note(n, a, plane(W, c, a, set.ix[n].w, set.ix[n].h, qq, s)); mark(n); }
-    job(8, 0); cY = [odds(PLANE)]; cC = [odds(PLANE)]; const at = images.length, lg = long[1]; colour('albedo', q.albedo ?? 8.5, q.albedoC ?? 8.5, 0, 0.3, 1); mark('albedo'); colour('farcol', q.farcol ?? 20, q.farcolC ?? 38, 0, 0.3, 1); mark('farcol'); if (name !== MAPS[0]) images.length = at; long[1] = lg;
+    job(8, 0); cY = [odds(PLANE)]; cC = [odds(PLANE)]; const at = images.length, lg = long[1]; colour('albedo', q.albedo ?? 9.5, q.albedoC ?? 9.5, 0, 0.3, 1); mark('albedo'); colour('farcol', q.farcol ?? 25, q.farcolC ?? 44, 0, 0.3, 1); mark('farcol'); if (name !== MAPS[0]) images.length = at; long[1] = lg;
     // what stands there: parts, then trees
     const cP = odds(PARTODDS), no = (i) => w.no[i] + 1; const at0 = W.size; job(9, w.ops.length, 0, w.no[w.rubber] + 1, 0, 0, 0, cP); const R = write(W, cP, w, no); w.trees = R; mark('things'); job(10, R.length, 0, 0, 0, 0, 0, cP); job(11);
     const cW = odds(CTX * 4); { let l = [0, 0, 0, 0]; const Q = w.walls.map((w) => w.map((x) => Math.round(x * 100))); job(7, 0, Q.length, 0, 0, 0, 0, cW); for (const q of Q) { W.sig(cW, q[0] - l[2]); W.sig(cW + CTX, q[1] - l[3]); W.sig(cW + 2 * CTX, q[2] - q[0]); W.sig(cW + 3 * CTX, q[3] - q[1]); l = q; } } mark('walls');
