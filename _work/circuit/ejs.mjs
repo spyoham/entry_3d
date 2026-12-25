@@ -126,6 +126,14 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
         (scope.fn.pool ||= new Map()).set(name, Number(b.params[0]));
         return getRef(localRef(scope, name));
     }
+    // (circuit v0.6) a place in a list, e + 1 - 2 -> e - 1: whole numbers, two blocks less
+    const foldIx = (b) => {
+        const sum = (q) => q?.type === 'calc_basic' && (q.params[1] === 'PLUS' || q.params[1] === 'MINUS') && isNumLit(q.params[2]), a = sum(b) && b.params[0];
+        if (!sum(a)) return b;
+        const v = (q) => Number(q.params[2].params[0]) * (q.params[1] === 'PLUS' ? 1 : -1), s = v(a) + v(b);
+        if (!Number.isInteger(v(a)) || !Number.isInteger(v(b))) return b;
+        return s === 0 ? a.params[0] : B('calc_basic', [a.params[0], s < 0 ? 'MINUS' : 'PLUS', num(Math.abs(s))]);
+    };
     const trick = () => B('wait_until_true', [B('boolean_not', [null, B('continue_repeat', [null]), null]), null]);
 
     // ---------------- per-scope compile ----------------
@@ -231,7 +239,7 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
                 const obj = node.object.name;
                 if (node.computed) {
                     if (!lists.has(obj)) err(node, 'unknown list ' + obj);
-                    return B('value_of_index_from_list', [null, lists.get(obj).id, null, poolConst(expr(node.property, scope, pre), scope), null]);
+                    return B('value_of_index_from_list', [null, lists.get(obj).id, null, poolConst(foldIx(expr(node.property, scope, pre)), scope), null]);
                 }
                 if (node.property.name === 'length' && lists.has(obj)) return B('length_of_list', [null, lists.get(obj).id, null]);
                 err(node, 'member');
@@ -484,7 +492,7 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
         if (target.type === 'MemberExpression' && target.computed) {
             const l = lists.get(target.object.name);
             if (!l) err(e, 'unknown list ' + target.object.name);
-            const idx = poolConst(expr(target.property, scope, pre), scope);
+            const idx = poolConst(foldIx(expr(target.property, scope, pre)), scope);
             if (op === '=') return [...pre, B('change_value_list_index', [l.id, idx, poolConst(rhs, scope), null])];
             const bop = { '+=': 'PLUS', '-=': 'MINUS', '*=': 'MULTI', '/=': 'DIVIDE' }[op];
             const cur = B('value_of_index_from_list', [null, l.id, null, cloneBlocks([idx])[0], null]);

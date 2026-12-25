@@ -60,7 +60,7 @@ for (const name of MAPS) {
     const COLS = [[wd.Tp.map((q) => q[0]), 100], [wd.Tp.map((q) => q[1]), 100], [wd.Ty, 1000], [wd.Tbank, 10000], [wd.Tkap, 100000], [wd.EeL, 100], [wd.EeR, 100], [wd.Egroove.map(() => 0), 100], [wd.EkL, 1], [wd.EkR, 1], [wd.EtL, 100], [wd.EtR, 100]];
     const cT = odds(CTX * 12); job(1, 12, N, 0, 0, 0, 0, cT); { const I = COLS.map(([v, s]) => v.map((x) => Math.round(x * s))); for (let i = 0; i < N; i++) I.forEach((v, c) => { const a = i > 0 ? v[i - 1] : 0, b = i > 1 && c < 5 ? v[i - 2] : a; W.sig(cT + CTX * c, v[i] - (2 * a - b)); }); } mark('line');
     // pictures of one number
-    const ONE = [['height', q.height ?? 0.07, 0], ['farheight', q.farheight ?? 1.6, 0], ['paved', 26, 0.2], ['sand', 26, 0.2]]; let top = 0;
+    const ONE = [['height', q.height ?? 0.16, 0], ['farheight', q.farheight ?? 2.6, 0], ['paved', 26, 0.2], ['sand', 26, 0.2]]; let top = 0;
     for (const [n, qq, s] of ONE) { const c = odds(PLANE), a = raw(n); if (n !== 'paved' && n !== 'sand') for (const v of a) top = Math.max(top, v); job(2, ONE.findIndex((o) => o[0] === n), set.ix[n].w, set.ix[n].h, qq, 0, s, c); note(n, a, plane(W, c, a, set.ix[n].w, set.ix[n].h, qq, s)); mark(n); }
     job(8, 0); cY = [odds(PLANE)]; cC = [odds(PLANE)]; const at = images.length, lg = long[1]; colour('albedo', q.albedo ?? 11.8, q.albedoC ?? 11, 0, 0.3, 1); mark('albedo'); colour('farcol', q.farcol ?? 31, q.farcolC ?? 52, 0, 0.3, 1); mark('farcol'); if (name !== MAPS[0]) images.length = at; long[1] = lg;
     // what stands there: parts, then trees

@@ -101,16 +101,20 @@ function dialDraw(x0, y0) {
   a = 0 - inS * 0.95; if (a > 30) a = 30; if (a < -30) a = -30; pen('#ffffff', 2.8, 0); arc(x, y, 38.5, a - 4, a + 4);
 }
 function raceDraw() {
-  let i = 1, x = 0, y = 0, a = 0;
-  dialDraw(192, -87);
-  box(112, -132, 142, -84, 7, 0, '#070a10', 50); carDraw(127, -108);
+  let i = 1, x = 0, y = 0, a = 0, k = 1;
+  // (from the air: the car that is followed instead of the player's, no dial)
+  if (flOn == 1) { k = flC * 1; box(-78, 101, 78, 135, 5, 0.17, '#070a10', 38); }
+  else {
+    dialDraw(192, -87); box(112, -132, 142, -84, 7, 0, '#070a10', 50); carDraw(127, -108);
+    // the lap: its time, how far it is
+    if (pLast > 0) y = 28; box(-52 - y, 101, 40 + y, 136, 5, 0.17, '#070a10', 38); if (TX[9] != '~') box(-94, 74, 88, 90, 4, 0.17, '#070a10', 30); a = mod(PRG[1], NLINE * LSTEP) / NLINE / LSTEP; if (pLap < 0) a = 0; pen('#ffffff', 1.2, 75); ln(-46, 102, 46, 102); pen('#ff5a36', 2, 0); ln(-46, 102, 92 * a - 46, 102);
+  }
   mapDraw(-196, -90, 68, 1.1);
-  i = NC; while (i >= 1) { x = (CPX[i] - mpX) * mpK * 68 - 196; y = 0 - 90 - (CPZ[i] - mpZ) * mpK * 68; if (i == 1) { disc(x, y, 3.2, '#ffffff', 0); disc(x, y, 2.4, '#ff5a36', 0); } else disc(x, y, 2.1, '#58b4ff', 0); i = i - 1; }
-  // the lap: its time, how far it is
-  y = 0; if (pLast > 0) y = 28; box(-52 - y, 101, 40 + y, 136, 5, 0.17, '#070a10', 38); if (TX[9] != '~') box(-94, 74, 88, 90, 4, 0.17, '#070a10', 30); a = mod(PRG[1], NLINE * LSTEP) / NLINE / LSTEP; if (pLap < 0) a = 0; pen('#ffffff', 1.2, 75); ln(-46, 102, 46, 102); pen('#ff5a36', 2, 0); ln(-46, 102, 92 * a - 46, 102);
-  if (chM == 1) {
-    hdP += (pPos - hdP) * 0.15; swash(-236, 120, 58, 19, '#ff5a36', 18);
-    box(-236, 93 - NC * 10.5, -146, 109.5, 4, 0, '#070a10', 40); y = 98.5 - hdP * 10.5; box(-236, y - 4.9, -146, y + 4.9, 3, 0, '#ff5a36', 45);
+  i = NC; while (i >= 1) { x = (CPX[i] - mpX) * mpK * 68 - 196; y = 0 - 90 - (CPZ[i] - mpZ) * mpK * 68; if (i == k) { disc(x, y, 3.2, '#ffffff', 0); disc(x, y, 2.4, '#ff5a36', 0); } else disc(x, y, 2.1, '#58b4ff', 0); i = i - 1; }
+  if (flOn == 1) { x = (cX - mpX) * mpK * 68 - 196; y = 0 - 90 - (cZ - mpZ) * mpK * 68; pen('#ffd24a', 1.6, 0); ln(x, y, x + fX * 9, y - fZ * 9); disc(x, y, 3, '#ffd24a', 0); }
+  if (chM != 2) {
+    a = pPos * 1; if (flOn == 1) a = flK * 1; hdP += (a - hdP) * 0.15; swash(-236, 120, 58, 19, '#ff5a36', 18);
+    box(-236, 93 - NC * 10.5, -146, 109.5, 4, 0, '#070a10', 40); y = 98.5 - hdP * 10.5; if (k > 0) box(-236, y - 4.9, -146, y + 4.9, 3, 0, '#ff5a36', 45);
   }
   if (msT > 0) swash(-62, 53, 124, 19, '#070a10', 30);
   if (state == 2) { box(-52, 62, 52, 90, 9, 0, '#070a10', 18); i = 0; while (i < 5) { x = i * 19 - 38; if (stT > 0.4 + i * 0.6) { disc(x, 76, 9.5, '#ff2a1a', 78); disc(x, 76, 7, '#ff3524', 0); } else disc(x, 76, 7, '#39414e', 20); i++; } }
@@ -134,9 +138,10 @@ function hudDraw() {
   } else {
     if (state > 1) fxDraw();
     if (state == 1) { if (helpOn == 0) titleDraw(); } else if (state < 4 && helpOn == 0) raceDraw();
-    if (state == 4) { box(-150, -12, 150, 84, 10, 0, '#070a10', 30); swash(-112, 60, 224, 27, '#ff5a36', 18); }
-    if (helpOn == 1 || state == 5) box(-240, -135, 240, 135, 0, 0, '#070a10', 40);
-    if (helpOn == 1) swash(-50, 90, 100, 24, '#ff5a36', 15); else if (state == 5) swash(-56, 40, 112, 28, '#ff5a36', 15);
+    if (flOn == 1 && TX[20] != '~') box(-240, -135, 240, -123.5, 0, 0, '#070a10', 45);
+    if (state == 4 && TX[11] != '~') { box(-150, -12, 150, 84, 10, 0, '#070a10', 30); swash(-112, 60, 224, 27, '#ff5a36', 18); }
+    if (helpOn == 1 || (state == 5 && flOn == 0)) box(-240, -135, 240, 135, 0, 0, '#070a10', 40);
+    if (helpOn == 1) swash(-50, 90, 100, 24, '#ff5a36', 15); else if (state == 5 && flOn == 0) swash(-56, 40, 112, 28, '#ff5a36', 15);
   }
 }
 // ============================================================
@@ -149,7 +154,7 @@ function fxStep(adt) {
   let c = 1, i = 0, o = 0, b = 0, k = 0;
   while (FXA.length < NFX) { FXX.push(0); FXY.push(0); FXZ.push(0); FXS.push(1); FXA.push(1); FXK.push(1); }
   i = 1; while (i <= NFX) { FXA[i] += adt * 0.9; if (FXK[i] == 3) FXA[i] += adt * 2.5; else FXY[i] += adt * 0.5; i++; }
-  if (hitV > 2) { i = 0; while (i < 5) { fxNew(hitX, vH + 0.2 + i * 0.1, hitZ, 0.25 + hitV * 0.02, 3); i++; } fxNew(hitX, vH + 0.5, hitZ, 0.4 + hitV * 0.02, 2); }
+  if (hitV > 2) { i = 0; b = PS[hitC * PSN - PSN + 2] - 0.25; while (i < 5) { fxNew(hitX, b + i * 0.1, hitZ, 0.25 + hitV * 0.02, 3); i++; } fxNew(hitX, b + 0.3, hitZ, 0.4 + hitV * 0.02, 2); }
   fxT -= adt;
   if (fxT < 0) {
     fxT = 0.045; if (rubV > 5) fxNew(rubX, rubY + 0.1 + mod(fxI, 3) * 0.08, rubZ, 0.3 + rubV * 0.01, 3);

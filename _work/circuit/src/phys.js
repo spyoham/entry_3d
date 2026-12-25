@@ -341,7 +341,7 @@ function phOut() {
 // ---- gears by themselves
 function gearbox(ac, adt) {
   let b = ac * PSN - PSN, k = PS[b + 31], g = PS[b + 20], up = sRD[k] * 0.965, q = 0, t = PS[b + 24], a = autoG;
-  PS[b + 23] -= adt; if (ac > 1) a = 1;
+  PS[b + 23] -= adt; if (ac > 1 || tsAuto == 1 || flOn == 1 || state == 4) a = 1;
   if (a == 1 && PS[b + 21] == 0 && g > 0 && PS[b + 23] <= 0) {
     q = (PS[b + 4] * PS[b + 16] + PS[b + 6] * PS[b + 18]) / CWH[k * 10 - 1] * sFD[k] * 9.5493; k = k * 8 - 8 + g;
     if (PS[b + 19] > up && g < sNG[PS[b + 31]] && q * sGR[k] > up * 0.8) shift(ac, 1);

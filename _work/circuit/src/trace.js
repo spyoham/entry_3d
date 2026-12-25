@@ -111,12 +111,14 @@ function things(aix, aiy, aiz) {
       b = 0 - nd; c = Math.floor(b / 8); k = b - c * 8; nd = 0; if (k > 1) nd = 0 - ((c + 1) * 8 + k - 1);
       a = c * 10; q = $GPU_T[a + 1];
       if (q > 90000) {
-        // a tree: a card that faces the ray, with the picture of the side it is seen from
-        wx = q - 100000 - ox; wz = $GPU_T[a + 3] - oz; det = dx * dx + dz * dz;
-        t = (wx * dx + wz * dz) / (det + 0.000001);
+        // a tree: a card that faces the ray, with the picture of the side it is seen from. It stands, but leans half as far back as it is looked down at,
+        // round its middle (from right above there would be nothing of it else); its shadow is that of a card that stands
+        wx = q - 100000 - ox; wz = $GPU_T[a + 3] - oz; det = dx * dx + dz * dz + 0.000001; wy = $GPU_T[a + 2] + $GPU_T[a + 5] * 0.5 - oy; e1y = 1; e2x = 0; px = 1;
+        if (anyH == 0) { e1y = 1 + Math.sqrt(det); e2x = dy; px = Math.sqrt(2 / e1y); }
+        t = ((wx * dx + wz * dz) / Math.sqrt(det) * e1y + wy * e2x) / (Math.sqrt(det) * e1y + dy * e2x);
         if (t > 0.5 && t < hT) {
           det = Math.sqrt(det); m = $GPU_T[a + 4];
-          u = 0.5 + ((ox + dx * t - ox - wx) * (0 - dz) + (dz * t - wz) * dx) / (det * 2 * m); v = (oy + dy * t - $GPU_T[a + 2]) / $GPU_T[a + 5];
+          u = 0.5 + ((ox + dx * t - ox - wx) * (0 - dz) + (dz * t - wz) * dx) / (det * 2 * m); v = 0.5 + (dy * t - wy) * px / $GPU_T[a + 5];
           if (u > 0.002 && u < 0.998 && v > 0.002 && v < 0.998) {
             // (the side: the angle to the eye, a little by chance between two of them)
             e1x = 0 - dx; e1z = 0 - dz; e2x = atand(e1x / (Math.abs(e1z) + 0.000001)); if (e1z < 0) e2x = 180 - e2x;

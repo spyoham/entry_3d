@@ -7,9 +7,9 @@ import { ALPHA, RADIX, TOP, LOWEST, LETTERS } from './tools/codec.mjs';
 import { sounds } from './sounds.mjs';
 import { trim, lint } from '../glasscity/build.mjs';
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '0.5', NAME = '광선 서킷', JSON_MAX = 15.5e6, SPEED = 60;
+export const VERSION = '0.6', NAME = '광선 서킷', JSON_MAX = 15.5e6, SPEED = 60;
 export const OUT = path.join(HERE, '..', '..', `${NAME} v${VERSION}.ent`);
-export const FILES = ['codec.js', 'load.js', 'world.js', 'mesh.js', 'trace.js', 'shade.js', 'render.js', 'specs.js', 'carspec.js', 'phys.js', 'race.js', 'sound.js', 'hud.js', 'main.js'];
+export const FILES = ['codec.js', 'load.js', 'world.js', 'mesh.js', 'trace.js', 'shade.js', 'render.js', 'specs.js', 'carspec.js', 'phys.js', 'race.js', 'sound.js', 'hud.js', 'fly.js', 'main.js'];
 const num = (x) => (Number.isInteger(x) ? String(x) : String(+x.toPrecision(7)));
 // (the site's editor cuts a list after 5000 items, without a word)
 const list = (n, a) => { if (a.length > 5000) throw new Error(`the list ${n} has ${a.length} items: the site keeps 5000`); return `let ${n} = [${a.map((x) => (typeof x === 'number' ? num(x) : JSON.stringify(x))).join(',')}];`; };

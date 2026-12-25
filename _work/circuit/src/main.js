@@ -9,7 +9,7 @@ let state = 0, stT = 0, picN = 0, histOk = 0, ldN = 1, ldT = 0, ldSt = 0, ldPc =
 let gpS = 0, gpT = 0, gpN = 0, qA = 1, qR = 4, qT = 0, qCap = 9, qMs = 16, QW = [480, 640, 800, 960, 1120, 1280, 1440, 1600], qSet = 1;
 // what is chosen in the title: the circuit (mapN), the car, its paint, the sky, race or time, the row the marker is on
 let chK = 5, chP = 1, chS = 1, chM = 1, chR = 1, chN = 6, helpOn = 0;
-// the eye: 1 behind the car, 2 inside, 3 on the bonnet, 4 beside the circuit
+// the eye: 1 behind the car, 2 inside, 3 on the bonnet, 4 beside the circuit (in the air: src/fly.js)
 // (eyIn: how much of the glass's tint is left out for somebody who sits behind it)
 // (cmO: how high the car is over the smooth ground, cmA: how it is speeded up, cmP, cmR: nose up, left side up; all of them as a head on a neck would have them)
 let cmO = 0, cmA = 0, cmP = 0, cmR = 0, cmS = 0, dtS = 0.0167, dtR = 0;
@@ -81,23 +81,26 @@ function carsMake() {
   let i = 0, k = chK, p = chP * 3 - 3;
   carsClear(); i = 1; while (i <= 6) { if (SLD[i] == 1) SLD[i] = 2; i++; } vK = chK; lineFor(chK); lineShow(chK); PS = []; PW = []; PCR = []; PCM = [];
   carNew(chK, PTC[p + 1], PTC[p + 2], PTC[p + 3]);
-  if (chM == 1) { i = 1; while (i < chN) { k = mod(k, NCAR) + 1; p = mod(chP + i * 3, NPAINT) * 3; if (i < 5) p = 0; carNew(k, PTC[p + 1], PTC[p + 2], PTC[p + 3]); i++; } }
+  if (chM != 2) { i = 1; while (i < chN) { k = mod(k, NCAR) + 1; p = mod(chP + i * 3, NPAINT) * 3; if (i < 5) p = 0; carNew(k, PTC[p + 1], PTC[p + 2], PTC[p + 3]); i++; } }
 }
 function titleBegin() {
-  carsMake(); gridSet(NC, NC); inT = 0; inB = 0; inS = 14; PS[26] = 14; camMode = 1; carsShow(0.01); carsPlace(); carsPlace(); state = 1; stT = 0; histOk = 0; txOff(1, NTX); cmT = 0;
+  carsMake(); gridSet(NC, NC); inT = 0; inB = 0; inS = 14; PS[26] = 14; camMode = 1; flOn = 0; carsShow(0.01); carsPlace(); carsPlace(); state = 1; stT = 0; histOk = 0; txOff(1, NTX); cmT = 0;
 }
 function raceBegin() {
   let n = NC; txOff(1, NTX); gridSet(NC, NC); if (chM == 2) { carReset(1, NLINE - 60, 0); aiP[1] = NLINE - 60; aiI[1] = NLINE - 60; phOut(); }
-  state = 2; stT = 0; inS = 0; inT = 0; inB = 1; cmY = vYaw; histOk = 0; hitV = 0; laps = 3; if (chM == 2) laps = 99; if (chM == 2) state = 3;
-  cmF = 62; cmO = 0; cmP = vTh; cmR = vPh; cmS = 0; cmA = 0;
+  state = 2; stT = 0; inS = 0; inT = 0; inB = 1; cmY = vYaw; histOk = 0; hitV = 0; laps = 3; if (chM > 1) laps = 99; if (chM == 2) state = 3;
+  cmF = 62; cmO = 0; cmP = vTh; cmR = vPh; cmS = 0; cmA = 0; tsAuto = 0;
+  // (to look on: from the air, behind the grid to begin with)
+  if (chM == 3) { tsAuto = 1; flyGo(1); flC = 1; flO = 1; flA = vYaw; flB = vYaw; flP = -20; flD = 26; }
 }
 
 // ---- the eye
 function camera(adt) {
   let d = 0, a = 0, h = 0, t = 0, x = 0, y = 0, z = 0, sy = 0, cy = 0, p = 0, r = 0, b = 0, k = 0, g = 0;
-  eyIn = 0; if (camMode == 2 && state > 1) eyIn = 0.75;
+  eyIn = 0; if (camMode == 2 && state > 1 && flOn == 0) eyIn = 0.75;
   sy = sind(vYaw); cy = cosd(vYaw);
-  if (state == 1 || state == 0) {
+  if (flOn == 1) fly(adt);
+  else if (state == 1 || state == 0) {
     // round the car on the grid
     cmT += adt; a = cmT * 9 + 205; d = 6.6 + 0.8 * sind(cmT * 13); h = 0.95 + 0.55 * sind(cmT * 11 + 200); x = CPX[1] + sind(a + vYaw) * d; z = CPZ[1] + cosd(a + vYaw) * d; cX = x; cZ = z; g = gUp(x, z); cY = CPY[1] + h; if (cY < g + 0.35) cY = g + 0.35;
     // (the car stands right of the middle: the menu is on the left)
@@ -144,7 +147,7 @@ function titleText() {
     if (i == 2) n = str('차        ◀ ', chK, ' / ', NCAR, ' ▶');
     if (i == 3) n = str('색        ◀ ', PTN[chP], ' ▶');
     if (i == 4) n = str('하늘    ◀ ', SKM[chS], ' ▶');
-    if (i == 5) { if (chM == 1) n = '경기    ◀ 6대 레이스 · 3바퀴 ▶'; else n = '경기    ◀ 혼자 기록 재기 ▶'; }
+    if (i == 5) { n = '경기    ◀ 6대 레이스 · 3바퀴 ▶'; if (chM == 2) n = '경기    ◀ 혼자 기록 재기 ▶'; if (chM == 3) n = '경기    ◀ 관전 · 날아다니며 보기 ▶'; }
     if (i == 6) n = str('난이도 ◀ ', LVN[lvN], ' ▶');
     if (i == 7) n = str('파손    ◀ ', DMN[dmM], ' ▶');
     if (i == 8) { if (liM == 1) n = '라인    ◀ 보기 ▶'; else n = '라인    ◀ 끔 ▶'; }
@@ -158,24 +161,32 @@ function titleText() {
 }
 function helpText() {
   tx(16, '조작법', 0, 90, 14, 0, '#ffffff'); tx(17, 'W 또는 ↑ 가속 · S 또는 ↓ 브레이크, 멈춘 뒤 후진 · A D 또는 ← → 핸들', 0, 50, 7.5, 0, '#e6ecf5'); tx(18, 'Space 핸드브레이크 · Q E 기어 내리고 올리기 · G 자동 / 수동 기어', 0, 35, 7.5, 0, '#e6ecf5');
-  tx(19, 'C 카메라 (뒤 · 안 · 앞유리 · 중계) · V 뒤 보기 · R 고치고 길로 돌아가기', 0, 20, 7.5, 0, '#e6ecf5'); tx(20, 'T 운전 보조 (미끄럼 방지) · L 주행 라인 · X 자동 운전 · M 소리 · P 멈춤', 0, 5, 7.5, 0, '#e6ecf5'); tx(21, 'H 닫기', 0, -20, 7.5, 0, '#ffd24a');
+  tx(19, 'C 카메라 (뒤 · 안 · 앞유리 · 중계) · V 뒤 보기 · R 고치고 길로 돌아가기', 0, 20, 7.5, 0, '#e6ecf5'); tx(20, 'T 운전 보조 (미끄럼 방지) · L 주행 라인 · X 자동 운전 · M 소리 · P 멈춤', 0, 5, 7.5, 0, '#e6ecf5'); tx(21, 'H 닫기', 0, -60, 7.5, 0, '#ffd24a');
+  tx(22, 'F 날아서 보기 (차는 스스로 달림) · W A S D 날기 · Q E 아래로 위로 · Shift 빨리', 0, -20, 7.5, 0, '#e6ecf5'); tx(23, '화살표나 마우스 끌기로 둘러보기 · Z X 당기기 밀기 · C 차 따라가기, 다음 차 · P 멈춘 채로 보기', 0, -35, 7.5, 0, '#e6ecf5');
 }
+function pauseText() { if (flOn == 1) flT = 10; else { tx(13, '멈춤', 0, 40, 18, 0, '#ffffff'); tx(10, 'P 계속 · Enter 처음으로', 0, 12, 8.5, 0, '#cfd8e6'); } }
 let hdT = 0, msT = 0;
 function say(atext, asec) { tx(13, atext, 0, 52, 12, 0, '#ffffff'); msT = asec * 1; }
 function raceText(adt) {
-  let i = 1, c = 0, n = 0, t = 0, best = 0, s = '~', a = 0;
+  let i = 1, c = 0, n = 0, t = 0, best = 0, s = '~', a = 0, r = 1, k = 1;
   hdT -= adt; if (msT > 0) { msT -= adt; if (msT <= 0) tx(13, '~', 0, 52, 12, 0, '#ffffff'); }
-  s = str(eG); if (eG == 0) s = 'R'; if (eS > 0 && sSH[vK] > 0.1) s = '-'; tx(1, s, 192, -83, 19, 0, '#ffffff'); tx(2, Math.floor(Math.abs(vU) * 3.6 + 0.5), 192, -107, 13, 0, '#ffffff');
+  if (flOn == 0) { s = str(eG); if (eG == 0) s = 'R'; if (eS > 0 && sSH[vK] > 0.1) s = '-'; tx(1, s, 192, -83, 19, 0, '#ffffff'); tx(2, Math.floor(Math.abs(vU) * 3.6 + 0.5), 192, -107, 13, 0, '#ffffff'); }
   if (hdT <= 0) {
-    hdT = 0.1; tx(3, 'km/h', 192, -118.5, 5, 0, '#b8c4d8'); i = 0; c = Math.ceil(sRD[vK] / 1000 + 0.3); while (i <= c) { a = 260 * i / c - 130; tx(28 + i, i, 192 + sind(a) * 22.5, cosd(a) * 22.5 - 87, 5, 0, '#dfe6f0'); i++; }
+    hdT = 0.1;
+    if (flOn == 1) {
+      // from the air: whom it follows, how fast that one is
+      k = flC * 1; r = ORD[1]; tx(4, '날아서 보기', 0, 121, 11, 0, '#ffffff'); tx(5, 'C 차 따라가기', 0, 108, 7, 0, '#ffd24a'); if (k > 0) { tx(4, CNM[CKN[k]], 0, 121, 9.5, 0, '#ffffff'); tx(5, str(Math.floor(aiV[k] * 3.6 + 0.5), ' km/h'), 0, 108, 8, 0, '#ffd24a'); }
+    } else {
+    tx(3, 'km/h', 192, -118.5, 5, 0, '#b8c4d8'); i = 0; c = Math.ceil(sRD[vK] / 1000 + 0.3); while (i <= c) { a = 260 * i / c - 130; tx(28 + i, i, 192 + sind(a) * 22.5, cosd(a) * 22.5 - 87, 5, 0, '#dfe6f0'); i++; }
     t = raT - pT0; if (pLap < 0) t = 0; tx(4, timeText(t), 0, 122, 12, 0, '#ffffff');
     s = '~'; if (pLast > 0) s = str('지난 바퀴 ', timeText(pLast)); if (pBest > 0 && pLast > 0) s = str(s, '   최고 ', timeText(pBest)); tx(5, s, 0, 109, 7, 0, '#ffd24a');
-    if (chM == 1) { a = pLap + 1; if (a < 1) a = 1; if (a > laps) a = laps; tx(6, str(pPos, ' / ', NC), -229, 120, 15, -1, '#ffffff'); tx(7, str(a, ' / ', laps, ' 바퀴'), -150, 104, 7, 1, '#ffffff');
-      // who is where
-      i = 1; while (i <= NC) { n = 0; c = 1; best = -1; a = 1; while (c <= NC) { n = 1; t = 1; while (t <= NC) { if (PRG[t] > PRG[c]) n++; t++; } if (n == i) best = c; c++; } if (best > 0) { s = str(i, '  ', CSH[CKN[best]]); n = '#dfe6f0'; if (best == 1) n = '#ffffff'; else { a = PRG[best] - PRG[1]; s = str(s, ' ', DRN[mod(CKN[best] - 1, 5) + 1], '  ', Math.floor(Math.abs(a) + 0.5), ' m'); } tx(13 + i, s, -230, 98.5 - i * 10.5, 6.5, -1, n); } i++; }
-    }
     s = '~'; if (aidOn == 0) s = '보조 꺼짐  '; if (autoG == 0) { if (aidOn == 1) s = '수동 기어'; else s = '보조 꺼짐 · 수동 기어'; } if (PS[33] > 0.25) s = '엔진 손상 (R 고치기)'; tx(8, s, 192, -39, 6, 0, '#ffd24a');
     s = '~'; if (wrongT > 1) s = '반대 방향입니다'; if (bad == 1 && offT > 0) s = '트랙 이탈 – 이번 바퀴는 기록에서 빠집니다'; tx(9, s, 0, 82, 8, 0, '#ff8a70');
+    }
+    if (chM != 2) { a = pLap + 1; s = str(pPos, ' / ', NC); if (flOn == 1) { a = Math.floor(PRG[r] / NLINE / LSTEP); s = '관전'; } if (a < 1) a = 1; if (a > laps) a = laps; tx(6, s, -229, 120, 15, -1, '#ffffff'); s = str(a, ' / ', laps, ' 바퀴'); if (laps > 9) s = str(a, '바퀴째'); tx(7, s, -150, 104, 7, 1, '#ffffff');
+      // who is where
+      i = 1; while (i <= NC) { n = 0; c = 1; best = -1; a = 1; while (c <= NC) { n = 1; t = 1; while (t <= NC) { if (PRG[t] > PRG[c]) n++; t++; } if (n == i) best = c; c++; } if (best > 0) { ORD[i] = best * 1; if (best == k) flK = i * 1; s = str(i, '  ', CSH[CKN[best]]); n = '#dfe6f0'; if (best == k) n = '#ffffff'; if (best != 1 || chM == 3) s = str(s, ' ', DRN[mod(CKN[best] - 1, 5) + 1]); if (best != r) s = str(s, '  ', Math.floor(Math.abs(PRG[best] - PRG[r]) + 0.5), ' m'); tx(13 + i, s, -230, 98.5 - i * 10.5, 6.5, -1, n); } i++; }
+    }
   }
 }
 // ---- keys that count once
@@ -183,10 +194,10 @@ function raceText(adt) {
 let KN = [], KE = [], KQ = [];
 function keysRead() {
   let i = 1;
-  while (KN.length < 16) { KN.push(0); KE.push(0); KQ.push(0); }
-  while (i <= 16) { KQ[i] = KN[i]; KN[i] = 0; i++; }
-  if (key(38)) KN[1] = 1; if (key(40)) KN[2] = 1; if (key(37)) KN[3] = 1; if (key(39)) KN[4] = 1; if (key(13)) KN[5] = 1; if (key(81)) KN[6] = 1; if (key(69)) KN[7] = 1; if (key(71)) KN[8] = 1; if (key(67)) KN[9] = 1; if (key(84)) KN[10] = 1; if (key(82)) KN[11] = 1; if (key(88)) KN[12] = 1; if (key(72)) KN[13] = 1; if (key(77)) KN[14] = 1; if (key(80)) KN[15] = 1; if (key(76)) KN[16] = 1;
-  i = 1; while (i <= 16) { KE[i] = 0; if (KN[i] > KQ[i]) KE[i] = 1; i++; }
+  while (KN.length < 17) { KN.push(0); KE.push(0); KQ.push(0); }
+  while (i <= 17) { KQ[i] = KN[i]; KN[i] = 0; i++; }
+  if (key(38)) KN[1] = 1; if (key(40)) KN[2] = 1; if (key(37)) KN[3] = 1; if (key(39)) KN[4] = 1; if (key(13)) KN[5] = 1; if (key(81)) KN[6] = 1; if (key(69)) KN[7] = 1; if (key(71)) KN[8] = 1; if (key(67)) KN[9] = 1; if (key(84)) KN[10] = 1; if (key(82)) KN[11] = 1; if (key(88)) KN[12] = 1; if (key(72)) KN[13] = 1; if (key(77)) KN[14] = 1; if (key(80)) KN[15] = 1; if (key(76)) KN[16] = 1; if (key(70)) KN[17] = 1;
+  i = 1; while (i <= 17) { KE[i] = 0; if (KN[i] > KQ[i]) KE[i] = 1; i++; }
 }
 function titleKeys() {
   let a = 0, d = 0, e = 0;
@@ -199,7 +210,7 @@ function titleKeys() {
     if (chR == 2) { chK = mod(chK - 1 + d + NCAR, NCAR) + 1; e = cmT; titleBegin(); cmT = e; }
     if (chR == 3) { chP = mod(chP - 1 + d + NPAINT, NPAINT) + 1; e = cmT; titleBegin(); cmT = e; }
     if (chR == 4) { chS = mod(chS - 1 + d + 4, 4) + 1; skySet(chS); histOk = 0; }
-    if (chR == 5) { chM = 3 - chM; e = cmT; titleBegin(); cmT = e; }
+    if (chR == 5) { chM = mod(chM - 1 + d + 3, 3) + 1; e = cmT; titleBegin(); cmT = e; }
     if (chR == 6) lvN = mod(lvN - 1 + d + 4, 4) + 1;
     if (chR == 7) dmM = mod(dmM - 1 + d + 3, 3) + 1;
     if (chR == 8) liM = 1 - liM;
@@ -259,30 +270,31 @@ on('start', 'main', function () {
       if (tsG == 3) { state = 3; camMode = tsM; carsShow(0.01); carsPlace(); cmY = vYaw; cmF = 62; camera(0.001); picture(); pictureShow(); state = 1; tsG = 0; }
       if (tsG > 0) { look(tsY, tsP, 0, tsF); if (tsG == 2) { histOk = 0; eyeKeep(); } carsPlace(); picture(); pictureShow(); tsG = 0; }
     } else {
-      if (KE[13] == 1) { helpOn = 1 - helpOn; if (helpOn == 1) { txOff(1, NTX); helpText(); } else txOff(16, 21); }
+      if (KE[13] == 1) { helpOn = 1 - helpOn; if (helpOn == 1) { txOff(1, NTX); helpText(); } else txOff(16, 23); }
       if (KE[14] == 1) { sdOn = 1 - sdOn; if (sdOn == 0) stopSounds(); }
       if (state == 1) {
         if (helpOn == 0) titleKeys();
         if (state == 1) { stT += dt; if (helpOn == 0) titleText(); }
       } else {
-        if (KE[15] == 1) { if (state == 5) { state = 3; txOff(1, NTX); } else if (state == 3) { state = 5; stopSounds(); txOff(1, NTX); tx(13, '멈춤', 0, 40, 18, 0, '#ffffff'); tx(10, 'P 계속 · Enter 처음으로', 0, 12, 8.5, 0, '#cfd8e6'); } }
+        if (KE[15] == 1) { if (state == 5) { state = 3; txOff(1, NTX); } else if (state == 3) { state = 5; stopSounds(); txOff(1, NTX); pauseText(); } }
+        if (KE[17] == 1 && helpOn == 0) flyGo(1 - flOn);
         if (state == 5 || state == 4) { if (KE[5] == 1) { stopSounds(); titleBegin(); } }
-        if (state > 1 && state != 5) otherKeys();
+        if (state > 1 && state != 5 && flOn == 0) otherKeys();
         if (state == 2) {
           // the lights
-          stT += dt; driveKeys(dt); k = inT; inT = 0; inB = 1; inT = k; if (stT < 3.6) { i = Math.ceil(3.6 - stT); if (i > 3) i = 3; if (tx13 != i) { tx13 = i; sound('beep1'); } } else { state = 3; tx13 = 0; say('출발!', 1.3); sound('beep2'); inB = 0; }
+          stT += dt; if (flOn == 0) driveKeys(dt); k = inT; inT = 0; inB = 1; inT = k; if (stT < 3.6) { i = Math.ceil(3.6 - stT); if (i > 3) i = 3; if (tx13 != i) { tx13 = i; sound('beep1'); } } else { state = 3; tx13 = 0; say('출발!', 1.3); sound('beep2'); inB = 0; }
           phHold = 1; phFrame(dt); phHold = 0;
         } else if (state == 3 || state == 4) {
-          if (tsAuto == 1 || state == 4) { autoDrive(dt, 0.985); inH = 0; } else driveKeys(dt);
+          if (tsAuto == 1 || state == 4 || flOn == 1) { k = 0.985; if (chM == 3) k = LVP[lvN]; autoDrive(dt, k); inH = 0; } else driveKeys(dt);
           aiStep(dt, 2, NC); phFrame(dt); raT += dt; lapStep(dt);
-          if (state == 3 && pLap >= laps) { state = 4; stT = 0; camMode = 4; histOk = 0; txOff(1, NTX); tx(13, str(pPos, '위로 들어왔습니다'), 0, 60, 18, 0, '#ffffff'); msT = 100000; tx(10, str('최고 바퀴 ', timeText(pBest), '  ·  모두 ', timeText(raT)), 0, 18, 9, 0, '#ffffff'); tx(11, 'Enter 처음으로', 0, 0, 8, 0, '#cfd8e6'); }
+          if (state == 3 && pLap >= laps) { state = 4; stT = 0; camMode = 4; histOk = 0; flT = 14; txOff(1, NTX); tx(13, str(pPos, '위로 들어왔습니다'), 0, 60, 18, 0, '#ffffff'); msT = 100000; tx(10, str('최고 바퀴 ', timeText(pBest), '  ·  모두 ', timeText(raT)), 0, 18, 9, 0, '#ffffff'); tx(11, 'Enter 처음으로', 0, 0, 8, 0, '#cfd8e6'); }
         }
       }
       if (state > 0) {
         // (the chosen car comes in as fast as it can: until then there is none)
-        k = 12; if (state == 1) k = 40; slWork(k); sizes(dt); liS = (aiI[1] - 1 + aiA[1]) * LSTEP; liV = vU * 1; liOn = 0; if (state == 2 || state == 3 || state == 5) liOn = liM;
-        if (state != 5) { if (state > 1) carsShow(dt); carsPlace(); }
-        camera(dt); picture();
+        k = 12; if (state == 1) k = 40; slWork(k); sizes(dt); liS = (aiI[1] - 1 + aiA[1]) * LSTEP; liV = vU * 1; liOn = 0; if (flOn == 0 && (state == 2 || state == 3 || state == 5)) liOn = liM;
+        if (state > 1 && state != 5) carsShow(dt); carsPlace();
+        camera(dt); if (flOn == 1 && helpOn == 0) flyText(dt); picture();
         if (state == 3 || state == 2) { if (helpOn == 0) raceText(dt); }
         if (state == 3 || state == 4) fxStep(dt);
         pictureShow();

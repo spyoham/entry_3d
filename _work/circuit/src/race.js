@@ -101,10 +101,10 @@ let DRV = [1, 0.25, 0.994, 0.075, 0.7, 0.4, 0.2, 0.6, 0.14,
 let DRN = ['돌격', '여우', '냉정', '철벽', '욱함'];
 // of every car: which line it wants (-1 the left half's, 0 the fastest, 1 the right half's), how far it has gone over to it (-1 .. 1) and how fast it does; how far beside
 // that it steers for (m) to leave somebody room; until it thinks again (s), how heated it is (0 .. 1), how much longer it brakes too late (s), its mood for this bend (0 .. 1)
-let aiM = [], aiU = [], aiX = [], aiG = [], aiZ = [], aiW = [], aiF = [], aiE = [], aiR = [];
+let aiM = [], aiU = [], aiX = [], aiG = [], aiZ = [], aiW = [], aiF = [], aiE = [], aiR = [], aiB = [];
 // the race: laps to go, seconds since the start; the player: laps done, when this lap began, the last one, the best one; the place
 let laps = 3, raT = 0, pLap = 0, pT0 = 0, pLast = 0, pBest = 0, pPos = 1, wrongT = 0, offT = 0, bad = 0;
-function aiClear() { let i = 0; aiI = []; aiA = []; aiY = []; aiO = []; aiG = []; aiQ = []; aiL = []; aiH = []; aiT = []; PRG = []; aiP = []; aiM = []; aiU = []; aiX = []; aiZ = []; aiW = []; aiF = []; aiE = []; aiR = []; while (i < NC) { aiM.push(0); aiU.push(0); aiX.push(0); aiZ.push(0); aiW.push(0); aiF.push(0); aiE.push(0); aiR.push(0.5); aiI.push(1); aiA.push(0); aiY.push(0); aiO.push(0); aiG.push(0); aiQ.push(1); aiL.push(-1); aiH.push(0); aiT.push(0); PRG.push(0); aiP.push(NLINE - 3); i++; } }
+function aiClear() { let i = 0; aiI = []; aiA = []; aiY = []; aiO = []; aiG = []; aiQ = []; aiL = []; aiH = []; aiT = []; PRG = []; aiP = []; aiM = []; aiU = []; aiX = []; aiZ = []; aiW = []; aiF = []; aiE = []; aiR = []; aiB = []; while (i < NC) { aiB.push(0); aiM.push(0); aiU.push(0); aiX.push(0); aiZ.push(0); aiW.push(0); aiF.push(0); aiE.push(0); aiR.push(0.5); aiI.push(1); aiA.push(0); aiY.push(0); aiO.push(0); aiG.push(0); aiQ.push(1); aiL.push(-1); aiH.push(0); aiT.push(0); PRG.push(0); aiP.push(NLINE - 3); i++; } }
 // where line aw (-1 .. 1) is at point ai
 function wayAt(aw, ai) { let w = Math.abs(aw), i = ai * 1, p = NLINE; if (aw > 0) p = 2 * NLINE; return lnA[i] + w * (lnA[p + i] - lnA[i]); }
 // how fast kind ak goes there on line aw, squared
@@ -143,7 +143,7 @@ let lvN = 2, LVP = [0.8, 0.87, 0.94, 1], LVA = [0.45, 0.75, 1, 1.15], LVE = [2.5
 // keeps to the line of his half as long as somebody is beside him, else to the fastest one: nobody changes his mind there
 function aiThink(ac, av, ag) {
   let c = ac * 1, i = aiI[c], sd = lnS[i], dc = lnD[i], y = aiY[c], n = 0 - sd, m = aiM[c], t = 0, o = 1, s = 0, k = 0, g = 0, p = 0, q = 0, al = 0, bs = 1000, bk = 0, f1 = 1, f2 = 1, f3 = 1, ib = 0, ob = 0, th = 0, tr = CKN[c] * DRS - DRS;
-  if (c == 1) tr = NCAR * DRS;
+  if (c == 1 && chM < 3) tr = NCAR * DRS;
   while (o <= NC) {
     if (o != c) {
       s = ahead(o, c); k = aiV[o]; g = aiY[o]; p = av - k; q = p; if (q > 0) q = 0;
@@ -163,6 +163,7 @@ function aiThink(ac, av, ag) {
   if (dc == 0) aiR[c] = rand(0, 100) / 100;
   if (al > 0) t = 1; else if (al < 0) t = -1;
   else if (bs < 60 && bk < av * 0.55) { t = n; if (ib == 1) t = 0 - n; }
+  else if (aiB[c] < 0) t = 0;
   else if (dc > av * 0.45 && bs < 45) {
     // (how far behind it would still be then: by how fast it comes nearer, and what later brakes bring)
     k = bs - p * q * 0.8 - 1.2 - GAK * ag; if (m == n) k = k - 2;
@@ -175,7 +176,7 @@ function aiThink(ac, av, ag) {
 }
 // how fast it goes sideways towards something ar metres to the right, now av m/s, with aa m/s2 at most
 function glide(ar, av, aa, adt) { let t = Math.sqrt(1.4 * aa * Math.abs(ar)), q = Math.abs(ar) * 2.5; if (q < t) t = q; if (t > 4) t = 4; if (ar < 0) t = 0 - t; return av + lim1(t - av, aa * adt); }
-let GLA = 4.5, GLB = 2.4, GLC = 2, GQB = 0.7, GQD = 0.8, GAK = 6, GAQ = 100, GAL = 1, GAS = 13, piA = 0;
+let GLA = 4.5, GLB = 2.4, GLC = 2, GQB = 0.7, GQD = 0.8, GAK = 6, GAQ = 100, GAL = 1, GAS = 13, GAY = 12, piA = 0;
 // how fast every car is (m/s)
 let aiV = [];
 // ---- the drivers of the cars from the afirst-th to the alast-th
@@ -185,8 +186,8 @@ function aiStep(adt, afirst, alast) {
   c = afirst * 1;
   while (c <= alast) {
     i = aiI[c]; b = c * PSN - PSN; t = CKN[c] * DRS - DRS; v = aiV[c]; w = 200; held = 0; near = 1000; late = 0; dc = lnD[i]; sl = 0; sr = 0; ss = 99; sv = 200;
-    // (the player's car, when it drives by itself, is driven by the best there is)
-    L = lvN; if (c == 1) { L = 4; t = NCAR * DRS; }
+    // (the player's car, when it drives by itself, is driven by the best there is; when somebody only looks on, it is one like the others)
+    L = lvN; if (c == 1 && chM < 3) { L = 4; t = NCAR * DRS; }
     ag = (DRV[t + 1] + aiF[c] * DRV[t + 6] * 0.5) * LVA[L]; if (ag > 1.2) ag = 1.2;
     aiW[c] -= adt; if (aiW[c] <= 0) { aiW[c] = DRV[t + 9] * (0.7 + rand(0, 60) / 100); aiThink(c, v, ag); }
     // over to the line it wants, smoothly; in a bend more slowly
@@ -197,6 +198,7 @@ function aiStep(adt, afirst, alast) {
     // (the road's edges; Laguna Seca's pit wall stands on the asphalt beside the start)
     a = mod(i + Math.floor(v * 0.15), NLINE) + 1; lo = 1.1 - LEL[a]; hi = LER[a] - 1.1; if (mapN == 1 && (i < 95 || i > 1720)) lo += 2;
     e0 = lo; e1 = hi; y = wayAt(aiU[c], i); f = aiQ[c] * DRV[t + 3]; o = 1;
+    if (aiB[c] < 0) { aiB[c] += adt; f -= 0.03; if (aiB[c] > 0) aiB[c] = 0; } else if (aiB[c] > adt) aiB[c] -= adt * 0.3;
     while (o <= NC) {
       if (o != c) {
         s = ahead(o, c);
@@ -207,6 +209,8 @@ function aiStep(adt, afirst, alast) {
           j = 0; while (j < 3) { a = aiI[o] + Math.floor(j * v * 0.2); a = Math.abs(wayAt(aiM[c], a) + aiG[c] - wayAt(aiU[o], a) - aiG[o]); if (a < q) q = a; j++; }
           if (Math.abs(s) < 5.2 && Math.abs(d) > 1) {
             // beside somebody: as much room as it is ready to leave
+            // (after GAY seconds of it the one that is behind gives up for a while, and does not attack: two equal ones would stay side by side for the whole race)
+            if (aiB[c] >= 0) { aiB[c] += adt * 1.3; if (aiB[c] > GAY && s > 0 && aiB[o] >= 0) { aiB[c] = -9; aiB[o] = 0; } }
             a = 2.75 - 0.4 * ag; if (d > 0) { if (g + a > lo) lo = g + a; } else if (g - a < hi) hi = g - a;
           }
           if (s > 0 && (s > 3 || Math.abs(d) < 1.9) && (q < 2.1 || (s < 11 && Math.abs(d) < 1.9))) {
@@ -214,6 +218,7 @@ function aiStep(adt, afirst, alast) {
             a = 5.3 + (1.15 - 0.8 * ag) * (1.2 + v * 0.05); if (dc > 60 && a > 6.2) a = 6.2; if (aiM[c] != 0 && Math.abs(d) > 2) { a = 5.2; if (dc > v * 0.45 || s < 4.2) a = 3.4; }
             q = 3.5 + 2 * ag; if (PS[o * PSN - PSN + 25] > 0.2 || dc < v * GQD) q = GQB; if (s < a) k -= (a - s) * 0.9; else k += Math.sqrt(2 * q * (s - a)); if (k < w) w = k; if (s < 14) held = 1;
           }
+          if (aiB[c] < 0 && s > 0 && s < 9 && k - 1 < w) w = k - 1;
           // an attack: later on the brakes
           if (s > -3 && s < GAS && Math.abs(d) > 1.2 && aiM[c] != 0) { if (DRV[t + 4] > late) late = DRV[t + 4]; }
         }
