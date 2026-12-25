@@ -24,12 +24,12 @@ function colour(n, qy, qc, kind = 0, slope = 0.3, list = 0) {
 }
 // ================ what all circuits share
 begin(); job(13); const IX = SHARED.ix; cY = [odds(PLANE), odds(PLANE)]; cC = [odds(PLANE), odds(PLANE)]; const cN = odds(PLANE), GROUND = ['asphalt', 'sandtex', 'grasstex', 'greentex'];
-for (const n of GROUND) { colour(n, 16.5, 35); mark('ground'); }
+for (const n of GROUND) { colour(n, 17.6, 37); mark('ground'); }
 for (const n of GROUND) { job(4, 0, 512, 512, 34, 0, 0.35, cN); for (const k of ['_nx', '_nz']) { const a = raw(n + k); note(n + k, a, plane(W, cN, a, 512, 512, 34, 0.35)); } mark('groundbumps'); }
 const SKIES = [0, 1, 2, 3]; const skyAt = SKIES.map((k) => { const r = colour('sky' + k, 0.95, 1.6, 1, 0.7); mark('sky' + k); return r; });
 // ---- trees: colour, then how full, two of the way it faces, the sky's light
 const cA = odds(PLANE), TREES = [0, 1, 2, 3, 4];
-for (const k of TREES) { colour(`tree${k}_rgb`, 21, 40); job(5, k, 2048, 256, 50, 84, 0.4, cA); for (const [s, q] of [['_a', 50], ['_nx', 84], ['_ny', 84], ['_ao', 50]]) { const a = raw(`tree${k}${s}`); note(`tree${k}${s}`, a, plane(W, cA, a, 2048, 256, q, 0.4)); } mark('tree' + k); }
+for (const k of TREES) { colour(`tree${k}_rgb`, 22.5, 43); job(5, k, 2048, 256, 50, 84, 0.4, cA); for (const [s, q] of [['_a', 50], ['_nx', 84], ['_ny', 84], ['_ao', 50]]) { const a = raw(`tree${k}${s}`); note(`tree${k}${s}`, a, plane(W, cA, a, 2048, 256, q, 0.4)); } mark('tree' + k); }
 // ---- materials: the cars', then what the circuits' things are made of (the same one counts once)
 const mats = [], wpic = {};
 const cars = []; for (const c of Object.keys(CARS)) {
@@ -57,12 +57,12 @@ for (const name of MAPS) {
     begin(); set = readIx(path.join(HERE, 'out', name, 'p')); const CFG = JSON.parse(fs.readFileSync(path.join(HERE, 'maps', name + '.json'), 'utf8')), wd = JSON.parse(fs.readFileSync(path.join(HERE, 'out', name, 'world.json'), 'utf8')), N = wd.Tp.length, w = worlds[name], q = CFG.quality ?? {};
     job(12);
     // the middle line (12 columns)
-    const COLS = [[wd.Tp.map((q) => q[0]), 100], [wd.Tp.map((q) => q[1]), 100], [wd.Ty, 1000], [wd.Tbank, 10000], [wd.Tkap, 100000], [wd.EeL, 100], [wd.EeR, 100], [wd.Egroove, 100], [wd.EkL, 1], [wd.EkR, 1], [wd.EtL, 100], [wd.EtR, 100]];
+    const COLS = [[wd.Tp.map((q) => q[0]), 100], [wd.Tp.map((q) => q[1]), 100], [wd.Ty, 1000], [wd.Tbank, 10000], [wd.Tkap, 100000], [wd.EeL, 100], [wd.EeR, 100], [wd.Egroove.map(() => 0), 100], [wd.EkL, 1], [wd.EkR, 1], [wd.EtL, 100], [wd.EtR, 100]];
     const cT = odds(CTX * 12); job(1, 12, N, 0, 0, 0, 0, cT); { const I = COLS.map(([v, s]) => v.map((x) => Math.round(x * s))); for (let i = 0; i < N; i++) I.forEach((v, c) => { const a = i > 0 ? v[i - 1] : 0, b = i > 1 && c < 5 ? v[i - 2] : a; W.sig(cT + CTX * c, v[i] - (2 * a - b)); }); } mark('line');
     // pictures of one number
-    const ONE = [['height', q.height ?? 0.07, 0], ['farheight', q.farheight ?? 1.2, 0], ['paved', 26, 0.2], ['sand', 26, 0.2]]; let top = 0;
+    const ONE = [['height', q.height ?? 0.07, 0], ['farheight', q.farheight ?? 1.6, 0], ['paved', 26, 0.2], ['sand', 26, 0.2]]; let top = 0;
     for (const [n, qq, s] of ONE) { const c = odds(PLANE), a = raw(n); if (n !== 'paved' && n !== 'sand') for (const v of a) top = Math.max(top, v); job(2, ONE.findIndex((o) => o[0] === n), set.ix[n].w, set.ix[n].h, qq, 0, s, c); note(n, a, plane(W, c, a, set.ix[n].w, set.ix[n].h, qq, s)); mark(n); }
-    job(8, 0); cY = [odds(PLANE)]; cC = [odds(PLANE)]; const at = images.length, lg = long[1]; colour('albedo', q.albedo ?? 9.5, q.albedoC ?? 9.5, 0, 0.3, 1); mark('albedo'); colour('farcol', q.farcol ?? 25, q.farcolC ?? 44, 0, 0.3, 1); mark('farcol'); if (name !== MAPS[0]) images.length = at; long[1] = lg;
+    job(8, 0); cY = [odds(PLANE)]; cC = [odds(PLANE)]; const at = images.length, lg = long[1]; colour('albedo', q.albedo ?? 11.8, q.albedoC ?? 11, 0, 0.3, 1); mark('albedo'); colour('farcol', q.farcol ?? 31, q.farcolC ?? 52, 0, 0.3, 1); mark('farcol'); if (name !== MAPS[0]) images.length = at; long[1] = lg;
     // what stands there: parts, then trees
     const cP = odds(PARTODDS), no = (i) => w.no[i] + 1; const at0 = W.size; job(9, w.ops.length, 0, w.no[w.rubber] + 1, 0, 0, 0, cP); const R = write(W, cP, w, no); w.trees = R; mark('things'); job(10, R.length, 0, 0, 0, 0, 0, cP); job(11);
     const cW = odds(CTX * 4); { let l = [0, 0, 0, 0]; const Q = w.walls.map((w) => w.map((x) => Math.round(x * 100))); job(7, 0, Q.length, 0, 0, 0, 0, cW); for (const q of Q) { W.sig(cW, q[0] - l[2]); W.sig(cW + CTX, q[1] - l[3]); W.sig(cW + 2 * CTX, q[2] - q[0]); W.sig(cW + 3 * CTX, q[3] - q[1]); l = q; } } mark('walls');

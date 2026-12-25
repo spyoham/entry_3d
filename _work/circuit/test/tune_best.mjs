@@ -1,0 +1,3 @@
+import fs from 'node:fs'; const F = process.argv.slice(2).map((f) => fs.readFileSync(f, 'utf8').trim().split('\n').map(JSON.parse)), n = Math.min(...F.map((f) => f.length)); const A = [];
+for (let i = 0; i < n; i++) { let t = 0, off = 0, e = 0; for (const f of F) for (const [a, b, c] of f[i].r) { t += a; off += b; e += c; } A.push({ i, s: t + off * 4, t, off, e: e / F.length / F[0][i].r.length, p: F[0][i].p, r: F.map((f) => f[i].r.map((x) => x[0].toFixed(1)).join('/')).join(' ') }); }
+A.sort((a, b) => a.s - b.s); console.log(n, 'sets'); for (const a of A.slice(0, 8)) console.log(a.s.toFixed(1), 'time', a.t.toFixed(1), 'off', a.off.toFixed(1), 'e', a.e.toFixed(2), Object.entries(a.p).map(([k, v]) => `${k}=${+v.toPrecision(3)}`).join(','), a.r);

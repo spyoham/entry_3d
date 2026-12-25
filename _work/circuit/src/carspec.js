@@ -34,7 +34,7 @@ function carsPlace() {
   if (CSL.length != NC) slOf();
   while (i <= n) { OBJ0[i] = OBJ[i]; i++; }
   while (c <= NC) {
-    o = c * 80 - 80; b = c * 9 - 9; lx = CRO[b + 1]; ly = CRO[b + 2]; lz = CRO[b + 3]; ux = CRO[b + 4]; uy = CRO[b + 5]; uz = CRO[b + 6]; fx = CRO[b + 7]; fy = CRO[b + 8]; fz = CRO[b + 9]; k = CKN[c]; e = CSL[c]; r1 = 1; r2 = 1; r3 = 1; if (e > 0) { r1 = MRT[3 * e - 2]; r2 = MRT[3 * e - 1]; r3 = MRT[3 * e]; }
+    o = c * 80 - 80; b = c * 9 - 9; lx = CRO[b + 1]; ly = CRO[b + 2]; lz = CRO[b + 3]; ux = CRO[b + 4]; uy = CRO[b + 5]; uz = CRO[b + 6]; fx = CRO[b + 7]; fy = CRO[b + 8]; fz = CRO[b + 9]; k = CKN[c]; e = CSL[c]; r1 = 0; r2 = 0; r3 = 0; if (e > 0) { r1 = MRT[3 * e - 2]; r2 = MRT[3 * e - 1]; r3 = MRT[3 * e]; }
     OBJ[o + 1] = lx; OBJ[o + 2] = ly; OBJ[o + 3] = lz; OBJ[o + 4] = ux; OBJ[o + 5] = uy; OBJ[o + 6] = uz; OBJ[o + 7] = fx; OBJ[o + 8] = fy; OBJ[o + 9] = fz; OBJ[o + 10] = CPX[c]; OBJ[o + 11] = CPY[c]; OBJ[o + 12] = CPZ[c];
     OBJ[o + 13] = r1; OBJ[o + 14] = 1; OBJ[o + 15] = 2.85; OBJ[o + 16] = 4;
     w = 0;

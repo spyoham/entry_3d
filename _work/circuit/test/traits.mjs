@@ -1,0 +1,8 @@
+// what the five kinds of drivers do: MAPN=1 node test/traits.mjs work.ent races secs level seed-car
+import { start } from './lib.mjs'; const [file, races, secs, lv, car] = process.argv.slice(2), g = await start(file); while (g.get('state') === 0) g.one(); g.set('tsN', 1); g.one(); g.set('state', 3); g.set('tsV', 1); g.set('lvN', +lv); g.set('tsAuto', 0);
+const LEN = g.get('NLINE') * 2, R = {}; for (let r = 0; r < +races; r++) {
+  g.set('chK', 1 + (+car + r) % 10); g.set('chM', 1); g.set('raT', 0); g.set('tsB', 6); g.set('tsR', 0); g.one(); g.set('raT', 0); g.set('tsR', 3); const N = g.get('NC'), T = g.list('CKN').map((k) => (k - 1) % 5), E = Array(N).fill(0), ahead = {};
+  for (let t = 0; t < +secs; t += 0.05) { g.one(); const P = g.list('PRG').map(Number), I = g.list('aiI').map(Number), Y = g.list('aiY').map(Number), D = g.list('lnD'), S = g.list('lnS'), e = g.list('aiE').map(Number);
+    for (let c = 1; c < N; c++) { const q = (R[T[c]] ??= { stuck: 0, pass: 0, beh: 0, ins: 0, err: 0, n: 0, lost: 0 }); if (t === 0) q.n++; let near = 999, tail = 999; for (let o = 1; o < N; o++) if (o !== c) { const s = P[o] - P[c]; if (s > 0) near = Math.min(near, s); else tail = Math.min(tail, -s); const k = c + '_' + o; if (Math.abs(s) > 3) { const w = s > 0 ? 1 : -1; if (ahead[k] === 1 && w === -1 && t > 15) { q.pass++; } if (ahead[k] === -1 && w === 1 && t > 15) q.lost++; ahead[k] = w; } }
+      if (t > 15 && near < 14) q.stuck += 0.05; const d = +D[I[c] - 1]; if (t > 15 && tail < 17 && d > 5 && d < 250) { q.beh += 0.05; const w = -Math.sign(+S[I[c] - 1]); if (Y[c] * w > 1.5) q.ins += 0.05; } if (e[c] > 0 && E[c] <= 0) q.err++; E[c] = e[c]; } } }
+console.log(JSON.stringify(R)); process.exit(0);

@@ -1,0 +1,9 @@
+// which numbers drive best: MAPN=1 node test/tune.mjs work.ent seconds kinds "name=lo:hi,…" ["name=v,…" fixed]  -> json lines {p, score}
+import { start } from './lib.mjs'; import fs from 'node:fs';
+const [file, secs, kinds, ranges, fixed = '', list] = process.argv.slice(2), g = await start(file); while (g.get('state') === 0) g.one(); g.set('tsN', 1); const N = g.get('NLINE'), R = ranges.split(',').map((x) => { const [n, r] = x.split('='), [a, b] = r.split(':').map(Number); return [n, a, b]; }); let hard = 1;
+const put = (n, v) => (n === 'hard' ? (hard = v) : g.set(n, v)); for (const q of fixed.split(',').filter(Boolean)) { const [n, v] = q.split('='); put(n, +v); }
+let seed = 11 + 977 * (process.env.SEED ?? 0); const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }; const out = [], t0 = Date.now();
+const run = (k) => { for (const l of ['PCR', 'PCM']) for (let j = 0; j < 16; j++) g.list(l)[j] = 0; for (const j of [32, 33, 34]) g.list('PS')[j] = 0; g.set('tsL', 0); g.set('tsQ', k); g.set('raceT', 0); g.one(); g.set('tsV', hard); g.set('tsL', 6); let off = 0, se = 0, n = 0, far = 0; for (;;) { g.one(); const i = Number(g.list('aiI')[0]) - 1, T = g.get('raceT'), y = Number(g.list('aiO')[0]), e = g.get('rdE'); if (T > 2) { if (e > 0.6) off += 0.1; se += Math.min(9, y * y); n++; } if (i > N / 2 && i < N - 30) far = 1; if (far && i >= N - 14) return [T, off, Math.sqrt(se / n)]; if (T > 215) return [300, off, 3]; } };
+const sets = list ? JSON.parse(fs.readFileSync(list, 'utf8')) : null; let q = 0;
+while (sets ? q < sets.length : Date.now() - t0 < secs * 1000) { const p = sets ? sets[q] : Object.fromEntries(R.map(([n, a, b]) => [n, a + (b - a) * rnd()])); q++; for (const [n, v] of Object.entries(p)) put(n, v); const r = kinds.split(',').map((k) => run(+k)); console.log(JSON.stringify({ p, r })); }
+process.exit(0);

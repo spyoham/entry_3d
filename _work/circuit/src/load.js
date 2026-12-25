@@ -92,8 +92,8 @@ function ldLine(an, ac) {
       j = 12 * mod(i + 1, n); k = 12 * mod(i + n - 1, n);
       x = TMP[j + 1] - TMP[k + 1]; z = TMP[j + 2] - TMP[k + 2]; l = Math.sqrt(x * x + z * z); j = 12 * i;
       $GPU_K.push(TMP[j + 1] / 100); $GPU_K.push(TMP[j + 2] / 100); $GPU_K.push(x / l); $GPU_K.push(z / l); $GPU_K.push(TMP[j + 3] / 1000); $GPU_K.push(TMP[j + 4] / 10000); $GPU_K.push(TMP[j + 5] / 100000);
-      LEL.push(TMP[j + 6] / 100); LER.push(TMP[j + 7] / 100); LGR.push(TMP[j + 8] / 100); LKL.push(TMP[j + 9]); LKR.push(TMP[j + 10]); LTL.push(TMP[j + 11] / 100); LTR.push(TMP[j + 12] / 100);
-      $GPU_K.push(TMP[j + 6] * 4096 + TMP[j + 7]); $GPU_K.push(TMP[j + 11] * 4096 + TMP[j + 12]); $GPU_K.push(TMP[j + 9] * 4 + TMP[j + 10]); $GPU_K.push(TMP[j + 8] / 100);
+      LEL.push(TMP[j + 6] / 100); LER.push(TMP[j + 7] / 100); LGR.push(0); LKL.push(TMP[j + 9]); LKR.push(TMP[j + 10]); LTL.push(TMP[j + 11] / 100); LTR.push(TMP[j + 12] / 100);
+      $GPU_K.push(TMP[j + 6] * 4096 + TMP[j + 7]); $GPU_K.push(TMP[j + 11] * 4096 + TMP[j + 12]); $GPU_K.push(TMP[j + 9] * 4 + TMP[j + 10]); $GPU_K.push(0);
       i++;
     }
     TMP = []; ldNext();

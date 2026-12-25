@@ -79,7 +79,7 @@ function mapGo(an) { mapN = an * 1; txOff(1, NTX); ldSt = 2; ldN = 4; ldBegin(ma
 // the cars that are there: the chosen one, in a race with five others
 function carsMake() {
   let i = 0, k = chK, p = chP * 3 - 3;
-  carsClear(); i = 1; while (i <= 6) { if (SLD[i] == 1) SLD[i] = 2; i++; } vK = chK; lineFor(chK); PS = []; PW = []; PCR = []; PCM = [];
+  carsClear(); i = 1; while (i <= 6) { if (SLD[i] == 1) SLD[i] = 2; i++; } vK = chK; lineFor(chK); lineShow(chK); PS = []; PW = []; PCR = []; PCM = [];
   carNew(chK, PTC[p + 1], PTC[p + 2], PTC[p + 3]);
   if (chM == 1) { i = 1; while (i < chN) { k = mod(k, NCAR) + 1; p = mod(chP + i * 3, NPAINT) * 3; if (i < 5) p = 0; carNew(k, PTC[p + 1], PTC[p + 2], PTC[p + 3]); i++; } }
 }
@@ -108,9 +108,11 @@ function camera(adt) {
     if (camMode == 1) {
       // behind it, looking where it goes; it swings out in a turn
       a = vYaw; if (d > 4 && vU > 0) a = vYaw + clampS(vV / vU) * 32; k = a - cmY; k = k - 360 * Math.floor((k + 180) / 360); cmS += (k * 7 - cmS) * (1 - 1 / (1 + adt * 16)); cmY += cmS * adt; a = cmY; if (key(86)) a = vYaw + 180;
-      k = 4.95 + d * 0.006 + cmA * 0.035; cX = vX - sind(a) * k; cZ = vZ - cosd(a) * k; g = gUp(cX, cZ); cY = h + 1.52; if (cY < g + 0.8) cY = g + 0.8;
+      // (as far behind and as high as it takes to see the road over its roof; higher while another car is where the eye is)
+      k = 6.7 + d * 0.008; if (cmA > 0) k += cmA * 0.03; cX = vX - sind(a) * k; cZ = vZ - cosd(a) * k; g = 0; b = 2; while (b <= NC) { x = CPX[b] - cX; z = CPZ[b] - cZ; t = 1 - Math.sqrt(x * x + z * z) / 7; if (t > g) g = t; b++; }
+      cmL += (g * 1.7 - cmL) * (1 - 1 / (1 + adt * 4)); g = gUp(cX, cZ); cY = h + 2.3 + cmL; if (cY < g + 1.3) cY = g + 1.3;
       // (the road's own slope tilts the look)
-      p = (h + 0.86 - cY) / k; look(a, atand(p), 0, cmF);
+      p = (h + 1.1 - cY) / k; look(a, atand(p), 0, cmF);
     } else {
       // in the car: its own axes. x to the left, y up, z ahead
       x = EYX[vK]; y = EYY[vK]; z = EYZ[vK]; if (camMode == 3) { x = 0; y = HDY[vK]; z = HDZ[vK]; }
@@ -129,22 +131,26 @@ function camera(adt) {
 }
 
 // ---- what is written
-let DMN = ['실제처럼', '모습만', '끔'];
+let DMN = ['실제처럼', '모습만', '끔'], LVN = ['쉬움', '보통', '어려움', '프로'];
+// (the line on the road: whether the player wants it, whether it is drawn now; how far along the circuit the car is and how fast)
+let liM = 1, liOn = 0, liS = 0, liV = 0, cmL = 0;
 function titleText() {
-  let i = 1, c = '#cfd8e6', y = 40, n = '~';
+  let i = 1, c = '#cfd8e6', y = 40, n = '~', a = 0;
   tx(1, '광선 서킷', -226, 112, 25, -1, '#ffffff'); tx(2, MPI[mapN], -225, 92, 7, -1, '#b8c4d8');
   tx(3, CNM[chK], -226, 62, 13, -1, '#ffffff'); tx(4, str(CYR[chK], ' · ', CIN[chK]), -225, 48, 6.5, -1, '#d6deea');
-  while (i <= 8) {
-    c = '#b4bfce'; if (i == chR) c = '#ffffff'; y = 27 - i * 12.5; n = '~';
+  while (i <= 10) {
+    c = '#b4bfce'; if (i == chR) c = '#ffffff'; y = 30 - i * 11.3; n = '~';
     if (i == 1) n = str('서킷    ◀ ', MPT2[mapN], ' ▶');
     if (i == 2) n = str('차        ◀ ', chK, ' / ', NCAR, ' ▶');
     if (i == 3) n = str('색        ◀ ', PTN[chP], ' ▶');
     if (i == 4) n = str('하늘    ◀ ', SKM[chS], ' ▶');
     if (i == 5) { if (chM == 1) n = '경기    ◀ 6대 레이스 · 3바퀴 ▶'; else n = '경기    ◀ 혼자 기록 재기 ▶'; }
-    if (i == 6) n = str('파손    ◀ ', DMN[dmM], ' ▶');
-    if (i == 7) { if (qA == 1) n = '화질    ◀ 자동 ▶'; else n = str('화질    ◀ 광선 ', QW[qA * 2 - 2], ' × ', QW[qA * 2 - 2] * 9 / 16, ' ▶'); }
-    if (i == 8) n = '출발  (Enter)';
-    tx(4 + i, n, -225, y, 8.5, -1, c); i++;
+    if (i == 6) n = str('난이도 ◀ ', LVN[lvN], ' ▶');
+    if (i == 7) n = str('파손    ◀ ', DMN[dmM], ' ▶');
+    if (i == 8) { if (liM == 1) n = '라인    ◀ 보기 ▶'; else n = '라인    ◀ 끔 ▶'; }
+    if (i == 9) { if (qA == 1) n = '화질    ◀ 자동 ▶'; else n = str('화질    ◀ 광선 ', QW[qA * 2 - 2], ' × ', QW[qA * 2 - 2] * 9 / 16, ' ▶'); }
+    if (i == 10) n = '출발  (Enter)';
+    a = 4 + i; if (i > 8) a = 19 + i; tx(a, n, -225, y, 8.2, -1, c); i++;
   }
   tx(13, '↑↓ 고르기 · ←→ 바꾸기 · Enter 출발 · H 조작법', -225, -124, 6.5, -1, '#cfd8e6');
   i = 0; while (i < 4) { n = '최고 출력'; if (i == 1) n = '무게'; if (i == 2) n = '최고 속도'; if (i == 3) n = '0 → 100 km/h'; y = 0 - 60 - i * 18.5; tx(20 + i, n, 106, y, 6.5, -1, '#cfd8e6'); n = str(CHP[chK], ' 마력'); if (i == 1) n = str(CKG[chK], ' kg'); if (i == 2) n = str(CTS[chK], ' km/h'); if (i == 3) n = str(CZH[chK], ' 초'); tx(24 + i, n, 228, y, 7.5, 1, '#ffffff'); i++; }
@@ -152,7 +158,7 @@ function titleText() {
 }
 function helpText() {
   tx(16, '조작법', 0, 90, 14, 0, '#ffffff'); tx(17, 'W 또는 ↑ 가속 · S 또는 ↓ 브레이크, 멈춘 뒤 후진 · A D 또는 ← → 핸들', 0, 50, 7.5, 0, '#e6ecf5'); tx(18, 'Space 핸드브레이크 · Q E 기어 내리고 올리기 · G 자동 / 수동 기어', 0, 35, 7.5, 0, '#e6ecf5');
-  tx(19, 'C 카메라 (뒤 · 안 · 앞유리 · 중계) · V 뒤 보기 · R 고치고 길로 돌아가기', 0, 20, 7.5, 0, '#e6ecf5'); tx(20, 'T 운전 보조 (미끄럼 방지) · M 소리 · P 멈춤 · X 자동 운전', 0, 5, 7.5, 0, '#e6ecf5'); tx(21, 'H 닫기', 0, -20, 7.5, 0, '#ffd24a');
+  tx(19, 'C 카메라 (뒤 · 안 · 앞유리 · 중계) · V 뒤 보기 · R 고치고 길로 돌아가기', 0, 20, 7.5, 0, '#e6ecf5'); tx(20, 'T 운전 보조 (미끄럼 방지) · L 주행 라인 · X 자동 운전 · M 소리 · P 멈춤', 0, 5, 7.5, 0, '#e6ecf5'); tx(21, 'H 닫기', 0, -20, 7.5, 0, '#ffd24a');
 }
 let hdT = 0, msT = 0;
 function say(atext, asec) { tx(13, atext, 0, 52, 12, 0, '#ffffff'); msT = asec * 1; }
@@ -177,15 +183,15 @@ function raceText(adt) {
 let KN = [], KE = [], KQ = [];
 function keysRead() {
   let i = 1;
-  while (KN.length < 15) { KN.push(0); KE.push(0); KQ.push(0); }
-  while (i <= 15) { KQ[i] = KN[i]; KN[i] = 0; i++; }
-  if (key(38)) KN[1] = 1; if (key(40)) KN[2] = 1; if (key(37)) KN[3] = 1; if (key(39)) KN[4] = 1; if (key(13)) KN[5] = 1; if (key(81)) KN[6] = 1; if (key(69)) KN[7] = 1; if (key(71)) KN[8] = 1; if (key(67)) KN[9] = 1; if (key(84)) KN[10] = 1; if (key(82)) KN[11] = 1; if (key(88)) KN[12] = 1; if (key(72)) KN[13] = 1; if (key(77)) KN[14] = 1; if (key(80)) KN[15] = 1;
-  i = 1; while (i <= 15) { KE[i] = 0; if (KN[i] > KQ[i]) KE[i] = 1; i++; }
+  while (KN.length < 16) { KN.push(0); KE.push(0); KQ.push(0); }
+  while (i <= 16) { KQ[i] = KN[i]; KN[i] = 0; i++; }
+  if (key(38)) KN[1] = 1; if (key(40)) KN[2] = 1; if (key(37)) KN[3] = 1; if (key(39)) KN[4] = 1; if (key(13)) KN[5] = 1; if (key(81)) KN[6] = 1; if (key(69)) KN[7] = 1; if (key(71)) KN[8] = 1; if (key(67)) KN[9] = 1; if (key(84)) KN[10] = 1; if (key(82)) KN[11] = 1; if (key(88)) KN[12] = 1; if (key(72)) KN[13] = 1; if (key(77)) KN[14] = 1; if (key(80)) KN[15] = 1; if (key(76)) KN[16] = 1;
+  i = 1; while (i <= 16) { KE[i] = 0; if (KN[i] > KQ[i]) KE[i] = 1; i++; }
 }
 function titleKeys() {
   let a = 0, d = 0, e = 0;
-  if (KE[1] == 1) { chR = chR - 1; if (chR < 1) chR = 8; }
-  if (KE[2] == 1) { chR++; if (chR > 8) chR = 1; }
+  if (KE[1] == 1) { chR = chR - 1; if (chR < 1) chR = 10; }
+  if (KE[2] == 1) { chR++; if (chR > 10) chR = 1; }
   if (KE[3] == 1) d = -1;
   if (KE[4] == 1) d = 1;
   if (d != 0) {
@@ -194,15 +200,17 @@ function titleKeys() {
     if (chR == 3) { chP = mod(chP - 1 + d + NPAINT, NPAINT) + 1; e = cmT; titleBegin(); cmT = e; }
     if (chR == 4) { chS = mod(chS - 1 + d + 4, 4) + 1; skySet(chS); histOk = 0; }
     if (chR == 5) { chM = 3 - chM; e = cmT; titleBegin(); cmT = e; }
-    if (chR == 6) dmM = mod(dmM - 1 + d + 3, 3) + 1;
-    if (chR == 7) { qA = mod(qA - 1 + d + 5, 5) + 1; qCap = 9; if (qA > 1) qR = qA * 2 - 2; }
+    if (chR == 6) lvN = mod(lvN - 1 + d + 4, 4) + 1;
+    if (chR == 7) dmM = mod(dmM - 1 + d + 3, 3) + 1;
+    if (chR == 8) liM = 1 - liM;
+    if (chR == 9) { qA = mod(qA - 1 + d + 5, 5) + 1; qCap = 9; if (qA > 1) qR = qA * 2 - 2; }
   }
   if (KE[5] == 1) { raceBegin(); }
 }
 function driveKeys(adt) {
   let a = 0, st = 0, g = 0, t = 0, b = 0;
   if (key(87)) t = 1; if (key(38)) t = 1; if (key(83)) b = 1; if (key(40)) b = 1; if (key(65)) st += 1; if (key(37)) st += 1; if (key(68)) st -= 1; if (key(39)) st -= 1; if (st > 1) st = 1; if (st < -1) st = -1;
-  inH = 0; if (key(32)) inH = 1; aiG[1] = aiO[1];
+  inH = 0; if (key(32)) inH = 1; aiG[1] = aiO[1]; aiU[1] = 0; aiX[1] = 0; aiZ[1] = 0; aiM[1] = 0;
   // back: the brake held once it stands
   if (eG == 0) { g = t; t = b; b = g; if (g == 1 && vU > -0.6) { eG = 1; PS[20] = 1; PS[21] = 0.1; } }
   else if (b == 1 && vU < 0.6 && t == 0 && autoG == 1) { eG = 0; PS[20] = 0; PS[21] = 0.15; b = 0; }
@@ -217,6 +225,7 @@ function otherKeys() {
   if (KE[9] == 1) { camMode = mod(camMode, 4) + 1; histOk = 0; }
   if (KE[10] == 1) { aidOn = 1 - aidOn; if (aidOn == 1) say('운전 보조 켬', 1.2); else say('운전 보조 끔', 1.2); }
   if (KE[11] == 1) { carReset(1, rdK - 2, LGR[mod(rdK + NLINE - 2, NLINE) + 1]); carMend(1); phOut(); bad = 1; histOk = 0; cmY = vYaw; cmS = 0; cmO = 0; }
+  if (KE[16] == 1) { liM = 1 - liM; if (liM == 1) say('주행 라인 보기', 1.2); else say('주행 라인 끔', 1.2); }
   if (KE[12] == 1) { tsAuto = 1 - tsAuto; if (tsAuto == 1) say('자동 운전', 1.2); else say('직접 운전', 1.2); }
 }
 
@@ -245,7 +254,7 @@ on('start', 'main', function () {
       if (tsW > 0) { mapGo(tsW); tsW = 0; }
       // (a race from the grid's place tsB; tsR steps of it, driven by the work's own driver)
       if (tsB > 0) { carsMake(); gridSet(tsB, NC); tsB = 0; }
-      if (tsR > 0) { i = 0; while (i < tsR) { if (tsV > 0) { if (tsAuto == 1) { aiG[1] = aiO[1]; pilot(1, 1 / 60, tsV, 0, 200); inS = PS[26]; inT = PS[24]; inB = PS[25]; } else autoDrive(1 / 60, tsV); aiStep(1 / 60, 2, NC); } phFrame(1 / 60); raT += 1 / 60; lapStep(1 / 60); i++; } carsShow(0.01); }
+      if (tsR > 0) { i = 0; while (i < tsR) { if (tsV > 0) { if (tsAuto == 1) { pilot(1, 1 / 60, tsV, 200); inS = PS[26]; inT = PS[24]; inB = PS[25]; } else autoDrive(1 / 60, tsV); aiStep(1 / 60, 2, NC); } phFrame(1 / 60); raT += 1 / 60; lapStep(1 / 60); i++; } carsShow(0.01); }
       // (the game's own eye)
       if (tsG == 3) { state = 3; camMode = tsM; carsShow(0.01); carsPlace(); cmY = vYaw; cmF = 62; camera(0.001); picture(); pictureShow(); state = 1; tsG = 0; }
       if (tsG > 0) { look(tsY, tsP, 0, tsF); if (tsG == 2) { histOk = 0; eyeKeep(); } carsPlace(); picture(); pictureShow(); tsG = 0; }
@@ -264,13 +273,14 @@ on('start', 'main', function () {
           stT += dt; driveKeys(dt); k = inT; inT = 0; inB = 1; inT = k; if (stT < 3.6) { i = Math.ceil(3.6 - stT); if (i > 3) i = 3; if (tx13 != i) { tx13 = i; sound('beep1'); } } else { state = 3; tx13 = 0; say('출발!', 1.3); sound('beep2'); inB = 0; }
           phHold = 1; phFrame(dt); phHold = 0;
         } else if (state == 3 || state == 4) {
-          if (tsAuto == 1 || state == 4) { autoDrive(dt, 0.93); inH = 0; } else driveKeys(dt);
+          if (tsAuto == 1 || state == 4) { autoDrive(dt, 0.985); inH = 0; } else driveKeys(dt);
           aiStep(dt, 2, NC); phFrame(dt); raT += dt; lapStep(dt);
           if (state == 3 && pLap >= laps) { state = 4; stT = 0; camMode = 4; histOk = 0; txOff(1, NTX); tx(13, str(pPos, '위로 들어왔습니다'), 0, 60, 18, 0, '#ffffff'); msT = 100000; tx(10, str('최고 바퀴 ', timeText(pBest), '  ·  모두 ', timeText(raT)), 0, 18, 9, 0, '#ffffff'); tx(11, 'Enter 처음으로', 0, 0, 8, 0, '#cfd8e6'); }
         }
       }
       if (state > 0) {
-        slWork(12); sizes(dt);
+        // (the chosen car comes in as fast as it can: until then there is none)
+        k = 12; if (state == 1) k = 40; slWork(k); sizes(dt); liS = (aiI[1] - 1 + aiA[1]) * LSTEP; liV = vU * 1; liOn = 0; if (state == 2 || state == 3 || state == 5) liOn = liM;
         if (state != 5) { if (state > 1) carsShow(dt); carsPlace(); }
         camera(dt); picture();
         if (state == 3 || state == 2) { if (helpOn == 0) raceText(dt); }

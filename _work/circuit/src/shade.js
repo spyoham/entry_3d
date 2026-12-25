@@ -85,7 +85,7 @@ function asphalt(ala, as, agr, al) {
 function surface() {
   // (a picture is looked up at one place for the sky, the ground, the land beyond and all things: a program for the card grows with every place)
   let ask = 0, tb = 0, tl = 0, rv = 0;
-  let a = 0, b = 0, c = 0, k = 0, q = 0, x = 0, z = 0, al = 0, la = 0, eo = 0, sd = 0, f = 0, m = 0, w = 0, u = 0, v = 0, s = 0, kd = 0, fp = hT * pixA, l = 0, bx = 0, bz = 0, ck = 0, tw = 0, ed = 0, e = 0, mu = 0, ax = 0, az = 0, ex = 0, ez = 0, r = 0, g = 0, d = 0, mb = 0, mw = 1, mh = 1, tu = 0, tv = 0, gr = 0, fac = 0, qq = 1, bw = 1;
+  let a = 0, b = 0, c = 0, k = 0, q = 0, x = 0, z = 0, al = 0, la = 0, eo = 0, sd = 0, f = 0, m = 0, w = 0, u = 0, v = 0, s = 0, kd = 0, fp = hT * pixA, l = 0, bx = 0, bz = 0, ck = 0, tw = 0, ed = 0, e = 0, mu = 0, ax = 0, az = 0, ex = 0, ez = 0, r = 0, g = 0, d = 0, mb = 0, mw = 1, mh = 1, tu = 0, tv = 0, gr = 0, fac = 0, qq = 1, bw = 1, lv = 0;
   pX = ox + dx * hT; pY = oy + dy * hT; pZ = oz + dz * hT; sMe = 0; sCo = 0; sAO = 1; emR = 0; emG = 0; emB = 0; sTh = 0; sRo = 0.95; aR = 1; aG = 1; aB = 1; nX = 0; nY = 1; nZ = 0;
   if (hK == 0) {
     // ---- the sky
@@ -122,7 +122,8 @@ function surface() {
         sd = 1; ed = (a + (b - a) * f) / 100; eo = la - ed; if (la < 0) { sd = -1; ed = (q + (r - q) * f) / 100; eo = 0 - la - ed; }
         a = $GPU_K[c + 9]; b = $GPU_K[m + 9]; q = Math.floor(a / 4096); r = Math.floor(b / 4096); a = a - q * 4096; b = b - r * 4096; if (sd < 0) { a = q; b = r; } rv = 0; if (a >= 2048) { a = a - 2048; rv = 1; } if (b >= 2048) b = b - 2048; tw = (a + (b - a) * f) / 100;
         q = $GPU_K[c + 10]; ck = Math.floor(q / 4); if (sd > 0) ck = q - ck * 4;
-        gr = la - $GPU_K[c + 11] - ($GPU_K[m + 11] - $GPU_K[c + 11]) * f;
+        // (where it is driven, and how fast: src/race.js lineShow)
+        a = $GPU_K[c + 11]; b = $GPU_K[m + 11]; q = Math.floor(a / 4096); r = Math.floor(b / 4096); lv = (q + (r - q) * f) / 8; a = a - q * 4096; b = b - r * 4096; gr = la + 20 - (a + (b - a) * f) / 100;
         // (the picture from the air is blurred across the lines and kerbs: its colour is taken a little away from them)
         w = 1.1; if (ck > 0) w = 1.9; if (tw > 0.3) w = tw + 0.9;
         q = 0; if (eo > -1.1 && eo < 0.25) q = 0 - 1.1 - eo; if (eo >= 0.25 && eo < w) q = w - eo;
@@ -205,6 +206,19 @@ function surface() {
           aR = r * mu; aG = g * mu; aB = b * mu;
           // (ribs across)
           if (l < 0.05) { u = (s * 4 - Math.floor(s * 4) - 0.5) * 0.7; bx += ex * u; bz += ez * u; }
+        }
+      }
+      // the best way round, for who wants to see it: arrows, green where the car may go faster, yellow, red where it is too fast for that place as it goes now
+      if (liOn == 1 && eo < -0.1) {
+        a = s - liS; if (a < 0) a = a + NLINE * LSTEP;
+        if (a > 3 && a < 260) {
+          q = l * 0.6 + 0.03; f = (0.2 + a * 0.0032 - Math.abs(gr)) / q; if (f > 1) f = 1;
+          if (f > 0) {
+            u = (s + Math.abs(gr) * 1.6) / 5; u = u - Math.floor(u); v = (0.36 - Math.abs(u - 0.4)) * 5 / q; if (v > 1) v = 1; if (v < 0) v = 0; if (l > 0.5) { w = (l - 0.5) * 0.5; if (w > 1) w = 1; v += (0.75 - v) * w; }
+            f = f * v * 0.85; if (a < 8) f = f * (a - 3) / 5; if (a > 160) f = f * (260 - a) / 100;
+            q = (liV / (lv + 0.1) - 0.97) * 14; if (q < 0) q = 0; if (q > 1.6) q = 1.6; r = q; if (r > 1) r = 1; g = 0.75; if (q > 0.6) g = 0.75 * (1.6 - q); b = 0.1 * (1 - r);
+            r = r * 0.9 + 0.02; g = g + 0.02; aR += (r * 0.5 - aR) * f; aG += (g * 0.5 - aG) * f; aB += (b * 0.5 - aB) * f; f = f * 0.22 / expo; emR = r * f; emG = g * f; emB = b * f;
+          }
         }
       }
       nX += bx; nZ += bz; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;

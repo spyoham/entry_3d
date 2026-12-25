@@ -7,14 +7,14 @@ import { ALPHA, RADIX, TOP, LOWEST, LETTERS } from './tools/codec.mjs';
 import { sounds } from './sounds.mjs';
 import { trim, lint } from '../glasscity/build.mjs';
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
-export const VERSION = '0.4', NAME = '광선 서킷', JSON_MAX = 15.5e6, SPEED = 60;
+export const VERSION = '0.5', NAME = '광선 서킷', JSON_MAX = 15.5e6, SPEED = 60;
 export const OUT = path.join(HERE, '..', '..', `${NAME} v${VERSION}.ent`);
 export const FILES = ['codec.js', 'load.js', 'world.js', 'mesh.js', 'trace.js', 'shade.js', 'render.js', 'specs.js', 'carspec.js', 'phys.js', 'race.js', 'sound.js', 'hud.js', 'main.js'];
 const num = (x) => (Number.isInteger(x) ? String(x) : String(+x.toPrecision(7)));
 // (the site's editor cuts a list after 5000 items, without a word)
 const list = (n, a) => { if (a.length > 5000) throw new Error(`the list ${n} has ${a.length} items: the site keeps 5000`); return `let ${n} = [${a.map((x) => (typeof x === 'number' ? num(x) : JSON.stringify(x))).join(',')}];`; };
 export function sources() {
-    const d = JSON.parse(fs.readFileSync(path.join(HERE, 'data/pack.json'), 'utf8')), t = [];
+    const d = JSON.parse(fs.readFileSync(path.join(HERE, 'data/pack.json'), 'utf8')), LINES = JSON.parse(fs.readFileSync(path.join(HERE, 'data/lines.json'), 'utf8')), t = [];
     const first = []; for (const x of d.texts) { first.push(t.length + 1); for (let i = 0; i < x.length; i += LETTERS) t.push('P' + x.slice(i, i + LETTERS)); }
     const jobs = [], begin = []; for (const j of d.jobs) { begin.push(jobs.length + 1); jobs.push(...j, [0, 0, 0, 0, 0, 0, 0, 0, 0]); } begin.push(jobs.length + 1);
     // the circuits' settings (src/world.js: ldClear, src/render.js: skySet)
@@ -22,7 +22,7 @@ export function sources() {
     const C = { RADIX, TOP, LOWEST, LETTERS, TKN: 11, NOLINE: 4095, NMAP: d.maps.length, MPN: SET[0].length, HM: 1048576, HF: 2446677, HFM: 2708821, NF: 1048576, TRN: 699040, SLT: d.SLT, SLN: d.SLN, CTN: 6 * d.SLT, NODDS: d.ctx.all, TREEIMG: d.trees.rgb, NMAT: d.mats.length, NCAR: d.cars.length };
     Object.assign(C, { IALB: d.nShared + 1, IFAR: d.nShared + 2, IASP: d.images.findIndex((i) => i[0] === 'asphalt') + 1 });
     const head = [...Object.entries(C).map(([k, v]) => `const ${k} = ${v};`), `let PKA = ${JSON.stringify(ALPHA)};`, list('PKS', t),
-        `// the jobs of load.js`, list('JB', jobs.flat()), `// where each text's jobs and letters begin`, list('JBS', begin), list('PKP', first), `// circuits: their numbers, names, what is said of them`, list('MPS', SET.flat()), list('MPT2', d.maps.map((m) => m.title)), list('MPI', d.maps.map((m) => m.info)), `// pictures: width, height`, list('IMS', d.images.flatMap((i) => [i[1], i[2]])),
+        `// the jobs of load.js`, list('JB', jobs.flat()), `// the drivers' lines (bake/lines.mjs, src/race.js: lineMake)`, list('LNP', d.maps.map((m) => LINES[m.name])), `// where each text's jobs and letters begin`, list('JBS', begin), list('PKP', first), `// circuits: their numbers, names, what is said of them`, list('MPS', SET.flat()), list('MPT2', d.maps.map((m) => m.title)), list('MPI', d.maps.map((m) => m.info)), `// pictures: width, height`, list('IMS', d.images.flatMap((i) => [i[1], i[2]])),
         `// materials, 12 numbers: kind, lamp, rough, metal, coat, r, g, b, picture; its first pixel - 1, width, height are put in as the game starts`,
         list('MT', d.mats.flatMap((m) => [...m.slice(0, 9).map((x) => +(+x).toPrecision(5)), 0, 0, 0])), `const MPAINT = 0;`, list('MPT', d.cars.map((c) => d.mats.findIndex((m) => m[9] === c.name + '/' + c.paint) + 1)), `// how long (mm) an edge of its body may be`, list('MLL', d.MLL), `// half its width, its front, its tail, its height (m)`, list('CBX', d.BOX),
         `// skies: the sun's direction 3, its light 3, the brightest, the picture, then 9 x 3 numbers for the light from all sides`, list('SKY', d.sky.flatMap((s) => [...s.sun, ...s.E, s.top, s.img, ...s.sh.flat()])), `const SKN = 35;`,
