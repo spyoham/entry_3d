@@ -1,5 +1,5 @@
 // tessvm's side of picture.mjs: the same whole picture (512x512, the same words and seed), the same clock, the same check.
-//   cmd //c "start /b /wait /affinity FFF node article112/picture-tessvm.mjs"       (from _work/accel, Git Bash)
+//   cmd //c "start /b /wait /affinity FFF node article113/picture-tessvm.mjs"       (from _work/accel, Git Bash)
 // Starts its own server (../tessvm/tsrv.mjs, which unpacks the work into ../tessvm/ent). Says every 20 s how far it is, on
 // stderr: a run that hangs must not be taken for a slow one. The words are in here and not on the command line, where
 // their quotes got lost once and the work went on waiting for an answer.

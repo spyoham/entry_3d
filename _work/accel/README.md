@@ -360,8 +360,10 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 - `--times`는 작품마다 브라우저를 새로 엽니다. Playwright의 시계는 한 번 넣으면 그 브라우저 컨텍스트의 모든 새 페이지에 처음부터
   들어가서(performance, Date, 이벤트 시각 모두) 실제 시간을 따로 챙겨 둘 틈이 없기 때문입니다.
 
-**1.12 소식 글 (`article112/`, 2026-12-23).** 1.6 뒤로 바뀐 것을 모은 둘째 글. 결과물은 `노하우 팁/엔트리 가속기 1.12/`(첨부할 `GPU 예제.ent` 포함).
+**1.13 소식 글 (`article113/`, 2026-12-25).** 1.13을 먼저 소개하고 1.6 뒤로 바뀐 것을 모은 둘째 글. 1.12 소식 글(2026-12-23, `article112/`)을 고친 것입니다. 결과물은 `노하우 팁/엔트리 가속기 1.13/`(첨부할 `GPU 예제.ent` 포함).
 글은 `content.mjs`에 있고 숫자는 `엔트리 가속기/README.md`와 `유리 도시 v0.6 설명서.md`에서 옮겨 적은 것입니다(측정 파일에서 읽지 않음).
-`node article112/shots.mjs`(예제 실행 화면, 설정 창) → `build.mjs` → `boardcheck.mjs` → `build.mjs --no-shots`. 예행연습은 `_work/turbo/article/rehearse.mjs --helper`.
-5장(tessvm과 견주면)의 숫자만은 `article112/out/`의 측정 파일에서 읽습니다: `tessvm.mjs 1 2 3`(150프레임을 번갈아, `test/diff.mjs --browser`),
+`node article113/shots.mjs`(예제 실행 화면, 설정 창) → `build.mjs` → `boardcheck.mjs` → `build.mjs --no-shots`. 예행연습은 `_work/turbo/article/rehearse.mjs --helper`.
+1장의 "이름만 바꾼 작품"은 `stay.mjs`가 잰 `out/stay.json`에서 읽습니다(혼자, 빠른 코어에 묶어 50초).
+6장(tessvm과 견주면)의 숫자도 `article113/out/`의 측정 파일에서 읽습니다: `tessvm.mjs 1 2 3`(150프레임을 번갈아, `test/diff.mjs --browser`),
 `picture.mjs`·`picture-tessvm.mjs`(이미지 생성 AI로 그림 한 장, tessvm은 15분). 명령은 각 파일 머리에 있습니다. 다른 계산과 겹치지 않게 하나씩, 빠른 코어에 묶어 돌리세요.
+이 측정은 1.12로 한 것입니다. `samecode.mjs <1.12의 src>`가 견준 작품 15개를 두 판이 글자 하나까지 같은 코드로 번역함을 확인하므로 1.13에서 다시 재지 않았습니다. 다음 판에서도 이것부터 돌려 보고, 다르면 다시 재세요.

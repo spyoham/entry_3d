@@ -1,8 +1,9 @@
-// Makes the 1.12 write-up ready for the board: 노하우 팁/엔트리 가속기 1.12/ gets the text (글.txt), the pictures, the
+// Makes the 1.13 write-up ready for the board: 노하우 팁/엔트리 가속기 1.13/ gets the text (글.txt), the pictures, the
 // example work to attach and the helper page that copies it all piece by piece (../../turbo/article/board.mjs).
-//   node article112/shots.mjs            the two pictures of the accelerator (once)
-//   node article112/build.mjs            [--no-shots] keeps the pictures as they are
-//   node article112/boardcheck.mjs       the site's own check of the text; then build.mjs --no-shots notes it on the page
+//   node article113/shots.mjs            the two pictures of the accelerator (once)
+//   node article113/build.mjs            [--no-shots] keeps the pictures as they are
+//   node article113/stay.mjs             times the lists that stay on the card (once, alone)
+//   node article113/boardcheck.mjs       the site's own check of the text; then build.mjs --no-shots notes it on the page
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -84,10 +85,10 @@ const passed = rec?.ok && rec.sha1 === sum;
 const r = writeHelper(doc, DEST, {
     pdf: false,
     allText: Object.fromEntries(VARIANTS.map((v) => [v, whole[v].split('\n').slice(2).join('\n').trim()])),
-    checked: passed ? `이 글과 제목은 엔트리 사이트의 금칙어, 금지 문자 검사를 통과했습니다(${rec.date} 확인).` : '엔트리 사이트의 금칙어 검사는 아직 돌리지 않았습니다(node article112/boardcheck.mjs).',
+    checked: passed ? `이 글과 제목은 엔트리 사이트의 금칙어, 금지 문자 검사를 통과했습니다(${rec.date} 확인).` : '엔트리 사이트의 금칙어 검사는 아직 돌리지 않았습니다(node article113/boardcheck.mjs).',
     choice: {
         heading: '받는 곳 주소',
-        intro: '글의 7장(받는 법과 업데이트)에 들어갈 주소입니다. 비워 두어도 글은 자연스럽게 이어집니다. 넣은 것은 이 브라우저가 기억합니다.',
+        intro: '글의 8장(받는 법과 업데이트)에 들어갈 주소입니다. 비워 두어도 글은 자연스럽게 이어집니다. 넣은 것은 이 브라우저가 기억합니다.',
         variants: VARIANTS,
         fields: [{ id: 'store', token: STORE, label: '크롬 웹스토어 주소', placeholder: 'https://chromewebstore.google.com/detail/...', help: '스토어에서 엔트리 가속기 페이지를 열었을 때 주소창에 보이는 주소입니다.',
             pattern: '^https://(chromewebstore\\.google\\.com|chrome\\.google\\.com/webstore)/', hint: '웹스토어 주소는 보통 https://chromewebstore.google.com/detail/ 로 시작합니다.' }],

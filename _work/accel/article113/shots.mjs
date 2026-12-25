@@ -1,7 +1,7 @@
-// The two pictures the 1.12 write-up needs besides Glass City's own: the example of a $GPU function running in the
+// The two pictures the 1.13 write-up needs besides Glass City's own: the example of a $GPU function running in the
 // player page (real graphics card), and the extension's settings window as it is now.
 // Writes shots/gpu.png, shots/popup.png and shots/shots.json (what the page said while the first was taken).
-//   node article112/shots.mjs
+//   node article113/shots.mjs
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';

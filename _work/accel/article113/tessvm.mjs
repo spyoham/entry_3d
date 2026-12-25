@@ -2,7 +2,7 @@
 // Chromium, frame after frame with the values compared (test/diff.mjs --browser). The accelerator runs as it does
 // for a viewer: the Entry arithmetic, and the JS one with its 12 threads. One run after another, never two at a
 // time, and on the fast cores of this computer:
-//   cmd //c "start /b /wait /affinity FFF node article112/tessvm.mjs 1 2 3"        (Git Bash; the numbers of the runs)
+//   cmd //c "start /b /wait /affinity FFF node article113/tessvm.mjs 1 2 3"        (Git Bash; the numbers of the runs)
 // The accelerator is the released copy (엔트리 가속기/src), not ../src, which may be in the middle of a change.
 // Writes out/tessvm-<version>.<mode>.<run>.txt. tessvm: ../tessvm/rel/<version>, what the store serves.
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..', '..', '..');
 export const TESSVM = '0.4.55';
 export const FRAMES = 150;
-const WORKS = ['엔트리 레이트레이서 v1.3.1', '이미지 생성 AI v1.0', '엔트리 유체 시뮬레이터 v1.0', '블록 월드 v3.5', '엔트리 복소함수 그래퍼 v2.1.1', 'F1 Online 3D v3.3.1',
+export const WORKS = ['엔트리 레이트레이서 v1.3.1', '이미지 생성 AI v1.0', '엔트리 유체 시뮬레이터 v1.0', '블록 월드 v3.5', '엔트리 복소함수 그래퍼 v2.1.1', 'F1 Online 3D v3.3.1',
     '엔트리 배틀로얄 3D v1.3', '3D v5', '경계의 건축가 v1.0', '엔트리 다양체 이징 v1.0', '엔트리 3D 물리 시뮬레이터 v1.0', '3D 포탈 퍼즐 v2', '엔트리 OBJ 렌더러 v1.0', 'DOOM (Freedoom E1M1)', '엔트리 GMP v1.1'];
 /** What the runs gave: [{ name, entry: { same, runs: [{ mine, ref, shared }] }, js: ... }], the times in ms for all 150 frames. */
 export function tessvmRuns() {

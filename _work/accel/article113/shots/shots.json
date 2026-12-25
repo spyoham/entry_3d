@@ -1,7 +1,7 @@
 {
  "gpu": {
-  "info": "62 프레임/초 · 7.97 ms · WebGL",
-  "title": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)\n$GPU 그리기: GPU로 돌림 – GPU 7.3 ms, CPU 150.0 ms",
+  "info": "62 프레임/초 · 6.74 ms · WebGL",
+  "title": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)\n$GPU 그리기: GPU로 돌림 – GPU 6.3 ms, CPU 137.5 ms",
   "errors": []
  },
  "popup": {

@@ -1,6 +1,6 @@
 // One whole picture of the image generator (512x512, the same words and seed), on the accelerator as a viewer has it:
 // how long it takes from the answer to the finished picture, and whether the picture is the right one, number for number.
-//   node article112/picture.mjs [js|entry] [--threads 0]
+//   node article113/picture.mjs [js|entry] [--threads 0]
 // Kept in out/picture-<tessvm|entry|js>.<run>.txt, which the write-up reads. Pinned like the runs of tessvm.mjs.
 // tessvm's side: picture-tessvm.mjs.
 import fs from 'node:fs';
