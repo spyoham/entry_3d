@@ -226,8 +226,8 @@ export class Extras {
         this.wantLock = false;
         this.last = { clipboard: undefined, cursor: undefined, lock: undefined, screenFrame: undefined, socketUrl: undefined, captureOn: undefined };
         this.cleanups = [];
-        /** What the renderer draws behind the objects: { w, h, pixels (Uint32Array, 0xFFRRGGBB), version }. */
-        this.screen = vm.screen = { w: 0, h: 0, pixels: null, version: 0 };
+        /** What the renderer draws behind the objects: { w, h, pixels (Uint32Array, 0xFFRRGGBB), version }, or canvas in place of pixels: a picture of the graphics card, its bytes in the same order. */
+        this.screen = vm.screen = { w: 0, h: 0, pixels: null, canvas: null, version: 0 };
         this.fileCount = 0;
         this.fileTicket = 0;
         this.wantFile = false;
@@ -545,13 +545,15 @@ export class Extras {
         c.stream.getVideoTracks()[0]?.applyConstraints({ frameRate: { ideal: fps, max: 60 } }).catch(() => {});
     }
 
-    /** Copies the list $SCREEN, as it is now, to where the renderer takes the picture from. */
+    /** Copies the list $SCREEN, as it is now, to where the renderer takes the picture from. (Or the graphics card has it, and it goes there without a way round.) */
     showScreen() {
         const screen = this.screen;
         const w = Math.floor(Number(this.read('screenW')) || 0);
         const h = Math.floor(Number(this.read('screenH')) || 0);
-        const L = this.slots.screenList >= 0 ? this.vm.listItems(this.slots.screenList) : null;
         screen.version++;
+        screen.canvas = this.vm.gpu?.picture(this.slots.screenList, w, h) ?? null;
+        if (screen.canvas) { screen.w = w; screen.h = h; return; }
+        const L = this.slots.screenList >= 0 ? this.vm.listItems(this.slots.screenList) : null;
         if (!L || !(w > 0) || !(h > 0) || w * h > L.length) { screen.w = 0; screen.h = 0; return; }
         const n = w * h;
         if (!screen.pixels || screen.pixels.length !== n) screen.pixels = new Uint32Array(n);

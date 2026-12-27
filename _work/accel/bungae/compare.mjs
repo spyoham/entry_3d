@@ -91,6 +91,8 @@ const launch = () => chromium.launch({ headless: true, channel: 'chromium', args
 const PAGE_TOOLS = () => {
     window.__seeded = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
     window.__special = (name) => /^\$/.test(name);
+    /** From now on: every time the browser gives no frame for 0.3 s or longer: [seconds since, how long]. (The script of the page may go on meanwhile: a driver at work stops the picture of the whole browser.) */
+    window.__watch = () => { const from = performance.now(); let last = from; window.__stops = []; const f = () => { const now = performance.now(); if (now - last > 300) window.__stops.push([+((last - from) / 1000).toFixed(1), +((now - last) / 1000).toFixed(1)]); last = now; requestAnimationFrame(f); }; requestAnimationFrame(f); };
 };
 
 async function bungaePage(browser, project) {
@@ -126,6 +128,7 @@ async function live(browser, file, side) {
             const a = performance.now();
             let done;
             Object.defineProperty(window, '__bungaeStarted', { configurable: true, get: () => () => { done?.(); res(performance.now() - a - 60); }, set: (f) => { done = f; } });
+            window.__watch();
             [...document.querySelectorAll('button')].find((b) => b.textContent === '시작하기').click();
         }));
         r.ready = t;
@@ -146,6 +149,8 @@ async function live(browser, file, side) {
         await page.waitForFunction(() => window.player?.vm && !document.querySelector('.ea-cover button').hidden, null, { timeout: 180000 });
         r.ready = Date.now() - t;
         r.compile = await page.evaluate(() => window.player.compileMs);
+        await page.evaluate(PAGE_TOOLS);
+        await page.evaluate(() => window.__watch());
         await page.click('.ea-cover button');
         read = () => page.evaluate((show) => {
             const p = window.player; const vm = p.vm;
@@ -179,6 +184,8 @@ async function live(browser, file, side) {
     const ticks = b.ticks - a.ticks;
     r.before = a.shown; Object.assign(r, { took, ticks, tps: ticks / took, busy: (m1.TaskDuration - m0.TaskDuration) / took, msPerTick: (m1.TaskDuration - m0.TaskDuration) * 1000 / ticks,
         scriptPerTick: (m1.ScriptDuration - m0.ScriptDuration) * 1000 / ticks, heapMB: m1.JSHeapUsedSize / 1e6, state: b, problems: [...new Set(page.problems)].slice(0, 5) });
+    r.stops = await page.evaluate(() => window.__stops);
+    if (r.stops.length) console.log(`  ${side}: the picture stood still at (s after the click, for how long) ${r.stops.map((x) => x.join(' s: ')).join(', ')}`);
     if (Number.isFinite(b.pictures)) r.pps = (b.pictures - a.pictures) / took;
     if (side === 'bungae') { r.tickMs = (b.tickMs - a.tickMs) / ticks; r.drawMs = (b.drawMs - a.drawMs) / ticks; }
     void s0;

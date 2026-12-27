@@ -100,15 +100,15 @@ function $GPU_draw() {
         y += 1;
     }
 }
-let a1 = 0, a2 = 0;
+let a1 = 0, a2 = 0, turn = 0;
 on('start', 'main', function () {
     i = 0;
     while (i < ${W2 * H2}) { $SCREEN.push(0); i += 1; }
     i = 0;
     while (i < N) {
         i += 1;
-        a1 = i * 137.5;
-        BR.push(0.35 + mod(i * 7, 10) * 0.05); BX.push(sind(a1) * Math.sqrt(i) * 1.1); BZ.push(cosd(a1) * Math.sqrt(i) * 1.1); BY.push(BR[i]);
+        turn = i * 137.5;
+        BR.push(0.35 + mod(i * 7, 10) * 0.05); BX.push(sind(turn) * Math.sqrt(i) * 1.1); BZ.push(cosd(turn) * Math.sqrt(i) * 1.1); BY.push(BR[i]);
         CR.push(0.3 + mod(i * 3, 7) / 10); CG.push(0.3 + mod(i * 5, 7) / 10); CB.push(0.3 + mod(i * 2, 7) / 10);
     }
     for (;;) {

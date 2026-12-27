@@ -426,7 +426,7 @@ export class Renderer {
             if (!this.screenTex) this.screenTex = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, this.screenTex);
             this.boundTex = this.screenTex;
-            const bytes = new Uint8Array(screen.pixels.buffer, screen.pixels.byteOffset, w * h * 4);
+            const bytes = screen.canvas ?? new Uint8Array(screen.pixels.buffer, screen.pixels.byteOffset, w * h * 4);
             gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             if (fresh) {
                 gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
@@ -566,7 +566,7 @@ export class Renderer {
         this.stats.uploads = 0;
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
         const screen = this.vm.screen;
-        const shown = Boolean(screen && screen.w > 0 && screen.pixels);
+        const shown = Boolean(screen && screen.w > 0 && (screen.canvas || screen.pixels));
         if (shown) gl.clearColor(0, 0, 0, 1);
         else gl.clearColor(1, 1, 1, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);

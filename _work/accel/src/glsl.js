@@ -46,20 +46,33 @@ const refuse = (why) => { throw new Refused(why); };
 
 /** The longest list that can be scratch paper. */
 export const SCRATCH = 256;
-/** Rounds of the inner loops one pixel may go through, all together, before it is given up. */
+/** Rounds one inner loop may go through before the pixel is given up. */
 const PATIENCE = 2000000;
+/** A loop that can be shown to end needs no look at that: when it is over after so many rounds at most, and those around it with it after so many together. */
+const ENDS = 65536;
+const TOGETHER = 4000000;
 /** Shorter programs than this are not taken to be misread by the driver's compiler. */
-const LONG = 24000;
+export const LONG = 24000;
 /**
  * Microsoft's compiler for shaders (under every browser on Windows) follows the constants a variable begins with through the loops. In a long program it
  * can get that wrong: it holds the way out of a loop, or a branch, for certain that is not (found with a ray tracer of 50,000 letters, _work/circuit: a
- * black picture, or one without its walls; by OpenGL the same program is right). The program once more, with something added to each such constant that the
- * compiler cannot know: a uniform that is always 0. It takes longer to make (by 0 to 40 %), so only one whose results were wrong is made so (gpu.js, another).
- * The same text when there is nothing to hide, or the program is short.
+ * black picture, or one without its walls; by OpenGL the same program is right). The program with something added to each such constant that the
+ * compiler cannot know: a uniform that is always 0. It takes a third longer to make. So it comes first only where a second program would hold up the
+ * browser once more (several pictures of results: led), else when the plain one has come out wrong (gpu.js, plainOf and another). The same text when there is nothing to hide, or the program is short.
  */
 export function hidden(source) {
     if (source.length < LONG) return source;
     return source.replace(/^((?:float )?[a-z]\d+ = -?\d+\.\d+(?:e-?\d+)?);$/gm, '$1 + nil;').replace('uniform float one;', 'uniform float one, nil;');
+}
+/**
+ * A program with more than four results in a round, for Direct3D. The browser (ANGLE) has Windows' compiler make such a program twice: when it is linked, with
+ * nothing but the first picture of results in it, and once more when it draws to all of them for the first time - and that holds up the whole browser. Here the
+ * first picture is one of nothing, to which nobody ever draws: the first time takes no time then. (_work/circuit: 12 s + 10 s -> 1 s + 8 s.) The results lie one further on.
+ */
+export function led(source) {
+    let n = 0;
+    const moved = source.replace(/layout\(location = (\d+)\) out/g, (_, i) => { n++; return `layout(location = ${Number(i) + 1}) out`; });
+    return n > 1 ? moved.replace('layout(location = 1) out', 'layout(location = 0) out vec4 none_; layout(location = 1) out').replace(/\no0 = /, '\nnone_ = vec4(0.0); o0 = ') : source;
 }
 const NAME = /^\s*\$GPU(?![A-Za-z0-9])/i;
 /** Whether a function of this name is meant for the graphics card. */
@@ -516,6 +529,7 @@ class Book {
     constructor(compiler, texts, scripts) {
         this.c = compiler;
         this.scripts = scripts;
+        this.outsides = new Map();
         this.m = compiler.model;
         this.texts = texts;
         this.units = new Map();
@@ -622,13 +636,24 @@ class Book {
         if (this.m.globals[Number(n.slice(1))].visible) return true;
         const word = new RegExp(`\\b${n}\\b`);
         if (this.scripts.some((text) => word.test(text))) return true;
+        const outside = this.outside(unit.name);
         for (const [f, text] of this.texts) {
-            if (f === unit.name || !word.test(text)) continue;
+            if (!outside.has(f) || !word.test(text)) continue;
             let s;
             try { s = this.summary(f); } catch (err) { if (err instanceof Refused) return true; throw err; }
             if (s.needs.has(n) || s.called.has(unit.name)) return true;
         }
         return false;
+    }
+    /** The functions that may run without this one having called them. (One that only runs inside it was looked at where it is called.) */
+    outside(name) {
+        const known = this.outsides.get(name);
+        if (known) return known;
+        const out = new Set();
+        const look = (text) => { for (const [f] of text.matchAll(/\bf\d+\b/g)) if (f !== name && !out.has(f)) { out.add(f); look(this.texts.get(f) ?? ''); } };
+        this.scripts.forEach(look);
+        this.outsides.set(name, out);
+        return out;
     }
     /** What some statements (and values) may read and write, what they call included. */
     touched(list, values = []) {
@@ -818,6 +843,52 @@ function knownAt(book, list, target, env = new Map()) {
 }
 
 /**
+ * Whether a loop is certain to end, whatever else there is in its condition: a part of it is `x < 700`, x begins with a number that is known, and every round
+ * adds a whole number to it (or `x > 0`, and takes one away). -> { n: rounds at most, c: the condition, with that number marked (Writer.e) }, or null.
+ * x is one of the function's own variables: nobody else can write to it.
+ */
+function endsAfter(c, round, start) {
+    if (!c) return null;
+    const by = (s) => { // what a statement adds to x
+        const { r } = s;
+        if (r.k !== 'bin' || (r.op !== '+' && r.op !== '-')) return null;
+        const mine = (e) => e.k === 'var' && e.n === s.n;
+        if (mine(r.a) && r.b.k === 'num') return r.op === '+' ? r.b.v : -r.b.v;
+        return r.op === '+' && mine(r.b) && r.a.k === 'num' ? r.a.v : null;
+    };
+    const test = (e) => {
+        const [x, end, op] = e.a.k === 'var' && e.b.k === 'num' ? [e.a.n, e.b.v, e.op] : e.b.k === 'var' && e.a.k === 'num' ? [e.b.n, e.a.v, { '<': '>', '>': '<', '<=': '>=', '>=': '<=' }[e.op]] : [];
+        const up = op === '<' || op === '<=';
+        if (!x || x[0] === 'g' || (!up && op !== '>' && op !== '>=')) return null;
+        const from = start.get(x);
+        if (from?.k !== 'num' || Math.abs(from.v) > 1e6 || Math.abs(end) > 1e6) return null;
+        // every value it is given takes it nearer to the end, and one of them comes in every round: before anything can begin the next one
+        let good = true;
+        walk(round, (s) => { if (s.k === 'set' && s.n === x) { const d = by(s); if (d === null || !Number.isInteger(d) || (up ? d < 1 : d > -1)) good = false; } });
+        if (!good) return null;
+        for (const s of round) {
+            if (s.k === 'set' && s.n === x) { const n = Math.ceil(Math.abs(end - from.v) / Math.abs(by(s))) + 1; return n <= ENDS ? n : null; }
+            if (skips([s])) return null;
+        }
+        return null;
+    };
+    const part = (e) => {
+        if (e.k === 'logic' && e.op === '&&') {
+            const a = part(e.a);
+            if (a) return { n: a.n, c: { ...e, a: a.c } };
+            const b = part(e.b);
+            return b && { n: b.n, c: { ...e, b: b.c } };
+        }
+        const n = e.k === 'cmp' ? test(e) : null;
+        const veil = (x) => (x.k === 'num' ? { ...x, veiled: true } : x);
+        return n && { n, c: { ...e, a: veil(e.a), b: veil(e.b) } };
+    };
+    return part(c);
+}
+/** Whether something in these statements can begin the next round of the loop they stand in. */
+const skips = (list) => list.some((s) => s.k === 'continue' || (s.k === 'if' && (skips(s.a) || skips(s.b))));
+
+/**
  * The work as one loop sees it: what is known beforehand is put in, and what can then never run is
  * left out. A global variable that holds a certain number when the loop begins, and that nothing in the
  * loop changes, is that number (so a work can shut off a part of a function that only the processor
@@ -950,6 +1021,7 @@ class Folded extends Book {
                 }
                 case 'loop': {
                     const count = s.count ? this.simple(s.count, env) : null;
+                    const start = new Map(env);
                     walk([...s.pre, ...s.body], (x) => { if (x.k === 'set') env.delete(x.n); });
                     const inside = new Map(env);
                     const pre = this.fold(s.pre, inside);
@@ -957,7 +1029,9 @@ class Folded extends Book {
                     const after = new Map(inside);
                     if (c?.k === 'bool' && !c.v) { out.push(...pre); env.clear(); for (const [n, v] of after) env.set(n, v); break; }
                     if (count?.k === 'num' && count.v < 1) break;
-                    out.push({ k: 'loop', count, c, pre, body: this.fold(s.body, inside), at: s.at });
+                    const body = this.fold(s.body, inside);
+                    const most = count === null ? endsAfter(c, [...pre, ...body], start) : null;
+                    out.push({ k: 'loop', count, c: most ? most.c : c, most: most?.n, pre, body, at: s.at });
                     break;
                 }
                 default: out.push({ ...s });
@@ -1479,6 +1553,7 @@ class Writer {
         this.sums = new Map(loop.sums.map((s) => [s.n, s]));
         this.main = true;
         this.deep = 0; // loops around the statement being written
+        this.rounds_ = 1; // and how often they go round at most, those that are known to end
         this.guarded = false;
     }
     use(name) { if (this.used.has(name)) return; for (const n of NEEDS[name] ?? []) this.use(n); this.used.add(name); }
@@ -1519,7 +1594,7 @@ class Writer {
     }
     e(e) {
         switch (e.k) {
-            case 'num': return literal(e.v);
+            case 'num': return e.veiled ? `(${literal(e.v)} * one)` : literal(e.v); // (see rounds)
             case 'bool': return String(e.v);
             case 'var': return this.name(e.n);
             case 'neg': return `(-${this.e(e.a)})`;
@@ -1575,14 +1650,19 @@ class Writer {
                 case 'call': out += `${s.f}(${s.a.map((x) => this.e(x)).join(', ')});\n`; break;
                 case 'if': out += `if (${this.e(s.c)}) {\n${this.s(s.a)}}${s.b.length ? ` else {\n${this.s(s.b)}}` : ''}\n`; break;
                 case 'loop': {
-                    const short = s.count?.k === 'num' && s.count.v <= 1024;
-                    const guard = short ? '' : 'if (++rounds_ > PATIENCE) { stuck_ = true; break; }\n';
-                    if (!short) this.guarded = true;
+                    const most = s.count?.k === 'num' ? Math.ceil(s.count.v) : s.most ?? Infinity;
+                    const short = (s.count && most <= 1024) || (most <= ENDS && most * this.rounds_ <= TOGETHER);
+                    const around = this.rounds_;
+                    if (short) this.rounds_ *= most; else this.guarded = true;
                     const n = `c${this.counters++}`;
-                    const head = s.count ? `for (float ${n} = ${this.rounds(s.count)}; ${n} > 0.0; ${n} -= 1.0)` : 'while (true)';
+                    // (one that may not end has a counter of its own, asked when it is over. One for all loops, with a look at it in every round, costs the driver's
+                    // compiler a third of its time in a long program. Once a loop has been given up the others go round no more)
+                    const [first, next, then] = s.count ? [`${n} = ${this.rounds(s.count)}`, `${n} > 0.0; ${n} -= 1.0`, ''] : [`${n} = stuck_ ? 0.0 : PATIENCE * one`, `${n} > 0.0; ${n} -= 1.0`, `if (${n} <= 0.0) stuck_ = true;\n`];
+                    const head = !short && s.count ? `float ${first};\nif (${n} > PATIENCE || stuck_) { stuck_ = true; ${n} = 0.0; }\nfor (; ${next})` : s.count ? `for (float ${first}; ${next})` : short ? 'while (true)' : `float ${first};\nfor (; ${next})`;
                     this.deep++;
-                    out += `${head} {\n${guard}${this.s(s.round ?? (s.c ? [...s.pre, { k: 'test', c: s.c }, ...s.body] : [...s.pre, ...s.body]))}}\n`;
+                    out += `${head} {\n${this.s(s.round ?? (s.c ? [...s.pre, { k: 'test', c: s.c }, ...s.body] : [...s.pre, ...s.body]))}}\n${short ? '' : then}`;
                     this.deep--;
+                    this.rounds_ = around;
                     break;
                 }
                 case 'test': if (s.c.k !== 'bool' || !s.c.v) out += `if (!${this.e(s.c)}) break;\n`; break;
@@ -1714,7 +1794,7 @@ class Writer {
 precision highp float; precision highp int; precision highp sampler2D;
 #define KEPT (-8.50705917e37)
 #define STUCK 8.50705917e37
-#define PATIENCE ${PATIENCE}
+#define PATIENCE ${PATIENCE}.0
 uniform sampler2D D;
 uniform ivec2 T[${Math.max(1, loop.inputs.length)}];
 uniform vec4 U[${Math.max(1, Math.ceil(names.length / 4))}];
@@ -1725,8 +1805,9 @@ uniform uint seed;
 uniform float one;
 ${outs.join(' ')}
 // (the item behind a list's last one is 0, and stands for all that are not there: gpu.js Atlas)
-float item(float i, ivec2 t) { int j = int(i); j = float(j) == i ? j - 1 : -1; int k = int(min(uint(j), uint(t.y))) + t.x; return texelFetch(D, ivec2(k & 4095, k >> 12), 0).x; }
-int rounds_; bool stuck_;
+// (a place that is no whole number comes out far below 0, without a branch: a third of the time a long program takes the driver's compiler)
+float item(float i, ivec2 t) { int k = int(min(uint(int(i - fract(i) * 2.0e9) - 1), uint(t.y))) + t.x; return texelFetch(D, ivec2(k & 4095, k >> 12), 0).x; }
+bool stuck_;
 ${helpers}
 ${declare}
 ${slotVars}
@@ -1737,7 +1818,7 @@ ${leaf}}
 void main() {
 int q = first + int(gl_FragCoord.y) * wide + int(gl_FragCoord.x);
 bool run = q < total;
-rounds_ = 0; stuck_ = false;
+stuck_ = false;
 ${setup}
 ${slotInit}
 ${this.used.has('chance') ? 'seed_ = (uint(q) + 1u) * 2654435769u ^ seed; chance();' : ''}

@@ -126,6 +126,11 @@ const CAN = {
     'loops inside a round': (p, t) => rounds(t, [b.setv(t.c, 0), b.setv(t.d, v(t.i)), b.until(b.or(b.cmp(v(t.d), 'LESS_OR_EQUAL', 1), b.cmp(v(t.c), 'GREATER', 200)), [b.chgv(t.c, 1),
         b.ifelse(b.cmp(b.qm(v(t.d), 2, 'MOD'), 'EQUAL', 0), [b.setv(t.d, b.div(v(t.d), 2))], [b.setv(t.d, b.add(b.mul(v(t.d), 3), 1))]), tail()]), b.put(t.OUT, v(t.i), v(t.c))]),
     'a way out of a loop inside': (p, t) => rounds(t, [b.setv(t.c, 0), b.repeat(20, [b.chgv(t.c, 1), b.iff(b.cmp(v(t.c), 'GREATER', b.qm(v(t.i), 13, 'MOD')), [b.stopRepeat()]), tail()]), b.put(t.OUT, v(t.i), v(t.c))]),
+    'places that are no whole numbers': (p, t) => rounds(t, [b.put(t.OUT, v(t.i), b.add(b.item(t.IN, b.div(v(t.i), 2)), b.mul(b.item(t.IN, b.sub(b.div(v(t.i), 4), 3)), 1000)))]),
+    'its own counter, a number that is known to end it': (p, t) => ({ locals: ['k', 'm'], make: ([k, m]) => rounds(t, [k.set(0), m.set(0), b.until(b.or(b.cmp(k.get(), 'GREATER_OR_EQUAL', 9), b.cmp(m.get(), 'GREATER', v(t.i))),
+        [k.set(b.add(k.get(), 1)), m.set(b.add(m.get(), b.mul(k.get(), k.get()))), tail()]), b.put(t.OUT, v(t.i), b.add(b.mul(k.get(), 1000), m.get()))]) }),
+    'five items a round, a loop that may not end': (p, t) => [b.setv(t.i, 0), b.repeat(96, [b.setv(t.c, 0), b.setv(t.d, b.add(v(t.i), v(t.frame))), b.whileTrue(b.cmp(v(t.d), 'GREATER', 0), [b.setv(t.d, b.qm(v(t.d), 2, 'QUOTIENT')), b.chgv(t.c, 1), tail()]),
+        ...[1, 2, 3, 4, 5].map((k) => b.put(t.OUT, b.add(b.mul(v(t.i), 5), k), b.add(b.mul(v(t.c), k), v(t.i)))), b.chgv(t.i, 1), tail()])],
     'functions': (p, t) => {
         const half = p.func('half', ['a'], ['r'], ([a], [r]) => ({ body: [r.set(b.qm(a(), 2, 'QUOTIENT')), b.iff(b.cmp(r.get(), 'GREATER', 100), [r.set(b.sub(r.get(), 100))])], result: r.get() }));
         const both = p.func('both', ['a', '?q'], [], ([a, q]) => ({ body: [b.setv(t.d, half(b.add(a(), 1))), b.iff(q(), [b.setv(t.d, b.add(v(t.d), half(v(t.d))))])] }));
@@ -172,6 +177,9 @@ const CANNOT = {
     '중간에 끝내는': (p, t) => rounds(t, [b.put(t.OUT, v(t.i), 1), b.iff(b.cmp(v(t.i), 'GREATER', 100), [b.stopRepeat()])]),
     '글자': (p, t) => { const w = p.variable('word', 'a'); return rounds(t, [b.setv(w, b.join('a', v(t.i))), b.put(t.OUT, v(t.i), b.strlen(v(w)))]); },
     '변수 ‘flag’의 값이 앞 바퀴에서 이어집니다': (p, t) => [b.setv(t.flag, 1), ...rounds(t, [b.iff(b.cmp(v(t.flag), 'EQUAL', 0), [b.setv(t.c, b.add(b.mul(v(t.c), 2), 1)), b.setv(t.c, b.qm(v(t.c), 97, 'MOD'))]), b.setv(t.flag, 0), b.put(t.OUT, v(t.i), v(t.c))])],
+    // (it ends with 64-bit numbers only: 16777216 + 1 is no 32-bit number; and what stands around it must not go on for ever either)
+    '안쪽 반복이 끝나지 않는 바퀴가': (p, t) => rounds(t, [b.setv(t.c, 0), b.whileTrue(b.cmp(v(t.c), 'LESS', b.add(b.qm(v(t.i), 5, 'MOD'), 2)), [b.setv(t.d, b.add(16777200, b.qm(v(t.i), 9, 'MOD'))),
+        b.whileTrue(b.cmp(v(t.d), 'LESS', 16777220), [b.chgv(t.d, 1), tail()]), b.chgv(t.c, 1), tail()]), b.put(t.OUT, v(t.i), v(t.c))]),
     '아무것도 쓰지': (p, t) => rounds(t, [b.setv(t.c, v(t.i))]),
     '끼워 넣거나 지웁니다': (p, t) => rounds(t, [b.push(t.G, 1), b.remove(t.G, 1)]),
     '바퀴마다 같은 수의 항목을': (p, t) => rounds(t, [b.iff(b.cmp(b.qm(v(t.i), 2, 'MOD'), 'EQUAL', 0), [b.push(t.G, v(t.i))])]),
@@ -352,9 +360,9 @@ function slowToMake(many = 24) {
         return rounds(t, [b.setv(t.d, v(t.x)), ...inside, b.put(t.OUT, v(t.i), v(t.d))]);
     });
 }
-/** A long program that is soon made: 600 steps one after the other. */
-function wordyOne() {
-    return work((p, t) => rounds(t, [b.setv(t.d, v(t.x)), ...Array.from({ length: 600 }, (_, k) => b.setv(t.d, b.math(b.add(b.mul(v(t.d), 1.01 + k / 1000), b.item(t.IN, b.add(b.qm(v(t.i), 400 + k, 'MOD'), 1))), 'sin'))), b.put(t.OUT, v(t.i), v(t.d))]));
+/** A long program that is soon made: 900 steps one after the other. many: with six results in a round, two pictures of them. */
+function wordyOne(many = 0) {
+    return work((p, t) => rounds(t, [...Array.from({ length: many }, (_, k) => b.put(p.list('MORE' + k, Array(480).fill(0)), v(t.i), b.add(v(t.i), k + 0.3))), b.setv(t.d, b.add(v(t.x), b.item(t.IN, v(t.i)))), ...Array.from({ length: 900 }, (_, k) => b.setv(t.d, b.mul(b.add(v(t.d), (k % 7) + k / 1024), 0.5))), b.put(t.OUT, v(t.i), v(t.d))]));
 }
 /** A picture of 512 x 256 whose pixels take more and more rounds once the card draws it, up to 640,000 each: far longer than one strip may take. */
 function smallThenLarge() {
@@ -422,7 +430,7 @@ if (parts === 'all' || parts === 'rest') {
     if (makeVm(without.json(), { mode: 'js', gpu: {} }).source !== makeVm(without.json(), { mode: 'js' }).source) fail('no $GPU function', 'the option changes the code'); else passed++;
     const out = await page.evaluate(async ([p, software]) => { const { Card } = await import('/src/gpu.js'); return both(p, { frames: 8, card: new Card({ software, eager: true }), lose: 4 }); }, [project, software]);
     const bad = difference(out, true);
-    const late = await page.evaluate(async ([p, slow, long, growing, software, wordy]) => {
+    const late = await page.evaluate(async ([p, slow, long, growing, software, wordy, wordyMany]) => {
         const { Vm } = await import('/src/runtime.js');
         const { Card } = await import('/src/gpu.js');
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -447,15 +455,21 @@ if (parts === 'all' || parts === 'rest') {
         if (software) return { small, grow: { ...grow, grown } };
         let frames = 0;
         const making = await run(slow, new Card({ software, eager: true }), 25000, (vm) => { if (vm.gpu.loops[0].state === 'making') frames++; return vm.gpu.loops[0].runs > 2; });
-        // (a driver whose compiler gets long programs wrong: only as they are first written, or whatever is done)
-        const misled = [];
-        for (const always of [false, true]) {
+        // (a driver whose compiler gets long programs wrong: only in the form they are first made in, or whatever is done. That form is the plain one, with several pictures of results the hidden one)
+        // (and one that is wrong in some places in the form it is first made in, and everywhere in the other: the first one is taken again)
+        const misled = await Promise.all([[wordy, false], [wordy, true], [wordy, 'some'], [wordyMany, false]].map(async ([wordy, always]) => {
             const card = new Card({ software, eager: true }), gl = card.open(), give = gl.shaderSource;
-            let long = 0;
-            gl.shaderSource = function (h, t) { const it = t.length >= 24000; if (it) long++; return give.call(this, h, it && (always || !/\bnil\b/.test(t)) ? t.replace(/\no0 = /, '\no0 = 1.0 + ') : t); };
-            const r = await run(wordy, card, 25000, (vm) => vm.gpu.loops[0].runs > 2 || vm.gpu.loops[0].state === 'off');
-            misled.push({ long, state: r.state, errors: r.errors.length, misread: card.misread.size });
-        }
+            let long = 0, first = null;
+            gl.shaderSource = function (h, t) {
+                if (t.length < 24000) return give.call(this, h, t);
+                const hid = /\bnil\b/.test(t);
+                long++;
+                first ??= hid;
+                return give.call(this, h, always || hid === first ? t.replace(/(\n(?:none_ = [^;]*; )?o0 = )/, always === 'some' && hid === first ? '$1(mod(gl_FragCoord.x, 20.0) < 1.0 ? 1.0 : 0.0) + ' : '$1 1.0 + ') : t);
+            };
+            const r = await run(wordy, card, 60000, (vm) => vm.gpu.loops[0].runs > 2 || vm.gpu.loops[0].state === 'off');
+            return { long, hidden: first, state: r.state, errors: r.errors.length, misread: card.misread.size };
+        }));
         const card = new Card({ software, eager: true });
         let drawn = 0;
         let most = 0;
@@ -469,11 +483,11 @@ if (parts === 'all' || parts === 'rest') {
             return (n >= 640000 && vm.gpu.loops[0].runs > 12) || vm.gpu.loops[0].state === 'off';
         });
         return { small, grow: { ...grow, grown }, misled, making: { ...making, frames }, strips: { ...strips, lost: card.gl === null, most, last } };
-    }, [work((p, t) => [b.setv(t.i, 0), b.repeat(70, [b.chgv(t.i, 1), b.put(t.OUT, v(t.i), v(t.i)), tail()])]), slowToMake(), longToRun(), smallThenLarge(), software, wordyOne()]);
+    }, [work((p, t) => [b.setv(t.i, 0), b.repeat(70, [b.chgv(t.i, 1), b.put(t.OUT, v(t.i), v(t.i)), tail()])]), slowToMake(), longToRun(), smallThenLarge(), software, wordyOne(), wordyOne(5)]);
     if (late.small.state !== 'resting' || late.small.errors.length) fail('a loop too small for the card', JSON.stringify(late.small)); else passed++;
     if (!late.grow.grown || late.grow.state !== 'on' || late.grow.runs <= late.grow.grown || late.grow.errors.length) fail('small at first, then large', JSON.stringify(late.grow)); else passed++;
     if (!software) {
-        const want = JSON.stringify([{ long: 2, state: 'on', errors: 0, misread: 1 }, { long: 2, state: 'off', errors: 0, misread: 1 }]);
+        const want = JSON.stringify([['on', false], ['off', false], ['on', false], ['on', true]].map(([state, hidden]) => ({ long: 2, hidden, state, errors: 0, misread: 1 })));
         if (JSON.stringify(late.misled) !== want) fail('a compiler that gets a long program wrong', JSON.stringify(late.misled)); else passed++;
         if (late.making.state !== 'on' || late.making.worst > 700) fail('the work goes on while a shader is made', JSON.stringify(late.making)); else passed++;
         if (late.strips.state !== 'on' || late.strips.lost || late.strips.last.n < 640000 || late.strips.last.drawn < Math.max(2, Math.floor(late.strips.last.ms / 60))) fail('a picture that takes long', JSON.stringify(late.strips)); else passed++;

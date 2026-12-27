@@ -228,6 +228,7 @@ export function sharedVariables(project, vm) {
             if (!lists.has(raw.id)) continue;
             entry.width = raw.width;
             entry.height = raw.height;
+            vm.gpu?.give(lists.get(raw.id));
             entry.array = vm.lists[lists.get(raw.id)].map((data) => ({ data }));
             listsOut.push(entry);
             continue;
@@ -562,6 +563,7 @@ export class Player {
         const user = this.opts.user ?? {};
         return {
             measureText: measureTextBox,
+            notice: (text) => this.toast(text),
             showAsk: () => this.overlay?.showAsk(),
             hideAsk: () => this.overlay?.hideAsk(),
             showTable: (table, seconds, chart) => this.tableWindow?.show(table, seconds, chart),
@@ -826,6 +828,7 @@ export class Player {
         let n = 0;
         if (this.turbo) {
             do {
+                if (vm.gpu?.behind) break;
                 drive.tick();
                 this.extras?.frame();
                 n++;
@@ -835,6 +838,7 @@ export class Player {
             const step = this.tickMs;
             if (now - this.nextTick > 8 * step) this.nextTick = now - 8 * step; // far behind (a long frame, a hidden tab): do not replay it all
             while (vm.running && now >= this.nextTick) {
+                if (vm.gpu?.behind) break; // (the card has pictures to calculate still: later, and the page is free until then)
                 drive.tick();
                 this.extras?.frame();
                 this.nextTick += step;

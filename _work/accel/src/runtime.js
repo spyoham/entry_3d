@@ -392,9 +392,12 @@ export class Vm {
         this.lists = this.model.lists.map((l, i) => (this.mem?.has(i) ? this.mem.list(i) : l.array.slice()));
     }
     /** The items of a list, only to be read, and only until the work goes on. */
-    listItems(i) { return this.mem?.has(i) ? this.mem.items(i) : this.lists[i]; }
+    listItems(i) { this.gpu?.give(i); return this.itemsHere(i); }
+    /** The same as the processor has them (gpu.js: the graphics card may have newer ones). */
+    itemsHere(i) { return this.mem?.has(i) ? this.mem.items(i) : this.lists[i]; }
     /** The list holds these numbers from now on. */
     fillList(i, values) {
+        this.gpu?.wrote(i);
         if (this.mem?.has(i)) { this.mem.assign(i, values); return; }
         const L = this.lists[i];
         L.length = 0;
@@ -483,7 +486,7 @@ export class Vm {
             });
         };
         m.globals.forEach((v, i) => add(v, () => this.globalGet[i](), v.isRealTime ? (x) => this.cloud.poke(i, x) : (x) => this.globalSet[i](x), null));
-        m.lists.forEach((v, i) => add(v, () => this.lists[i], null, null));
+        m.lists.forEach((v, i) => add(v, () => { this.gpu?.give(i); return this.lists[i]; }, null, null));
         this.targets.forEach((t) => t.model.locals.forEach((v, k) => {
             add(v, () => this.mains[t.index].v[k], (x) => { this.mains[t.index].v[k] = x; }, t);
         }));
@@ -597,6 +600,7 @@ export class Vm {
         if (this.rafQueue.length) this.afterFrame();
         cloud.flush();
         if (this.threads !== null && this.gpu) this.threads.spare(this.gpu.making);
+        if (this.gpu !== null) this.gpu.afterTick();
         if (this.threads !== null) this.threads.afterTick(performance.now() - this.frameStart);
         if (this.pending) this.settle();
     }

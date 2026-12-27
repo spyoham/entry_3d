@@ -71,6 +71,7 @@ class BridgeVariable {
     }
     /** The items themselves. */
     get values() {
+        if (this.isList) this.vm.gpu?.give(this.index);
         return this.isList ? this.vm.lists[this.index] : undefined;
     }
     /** Something outside changed the list in place. */

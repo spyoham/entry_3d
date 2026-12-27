@@ -480,7 +480,33 @@ export class Compiler {
             const { body, whole } = this.marked.get(name);
             fnCode[Number(name.slice(1))] = whole(this.promoteGlobals(hookLoops(body, texts.get(name), loops, (op) => this.op(op))));
         }
+        this.gpuFound.screen = this.screenOfGpu(texts, fnCode, scriptCode);
         this.marked.clear();
+    }
+
+    /**
+     * The list $SCREEN, when nothing but loops that go to the graphics card touches its items (or -1): then what they write there need not come back,
+     * and the picture goes from the card to the stage (gpu.js, picture). Everything else in the work may ask for its length and append to it, no more.
+     */
+    screenOfGpu(texts, fnCode, scriptCode) {
+        const k = this.model.lists.findIndex((v) => v.name === '$SCREEN');
+        const { edits } = this.gpuFound;
+        const loops = [...edits.values()].flat();
+        if (k < 0 || this.model.lists[k].isRealTime || this.model.lists[k].isCloud) return -1;
+        if (!loops.some((loop) => loop.slots.some((x) => x.l === k)) || loops.some((loop) => loop.scratch.some((x) => x.l === k))) return -1;
+        const touched = new RegExp(`\\bL${k}\\b(?!\\.(?:push\\(|length\\b(?!\\s*(?:=(?!=)|[-+*/]=|--|\\+\\+))))`);
+        const rest = fnCode.map((code, i) => {
+            const name = `f${i}`;
+            let text = texts.get(name);
+            if (text === undefined) return code;
+            // (the loops themselves: the card writes for them, or Gpu.enter knows that the processor does)
+            for (const loop of [...(edits.get(name) ?? [])].sort((a, b) => b.origin.at.s - a.origin.at.s)) text = text.slice(0, loop.origin.at.s) + text.slice(loop.origin.at.e);
+            return text;
+        });
+        // what runs outside those loops: the scripts, the functions they call, and so on (a function that only such loops call is a part of them)
+        const seen = new Set();
+        const clean = (text) => !touched.test(text) && [...text.matchAll(/\bf(\d+)\b/g)].every(([, i]) => { if (seen.has(i)) return true; seen.add(i); return clean(rest[Number(i)] ?? ''); });
+        return scriptCode.every(clean) ? k : -1;
     }
 
     legacyArith(type, p, cx) {

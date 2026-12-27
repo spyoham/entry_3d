@@ -328,6 +328,7 @@ export class Piece {
         this.lists = new Set();
         this.exits = []; // ways out of a loop that was taken out of its function: the statements to go on with
         this.spin = -1; // the local variable that counts the rounds of the loops, when there are any
+        this.beside = new Map(); // name -> the local variable with the same whole number as an integer: see besides
         unit.params.forEach(([name, t], i) => this.names.set(name, { index: i, t, int: this.isWhole(name) }));
         this.nParams = unit.params.length;
     }
@@ -541,6 +542,7 @@ export class Piece {
                 this.ex(e.r);
                 this.tee(v.index);
                 this.wrote(v);
+                this.moved(e.l.n, e);
                 return v.t;
             }
             case 'of':
@@ -583,6 +585,59 @@ export class Piece {
     getLocal(v) { this.get(v.index); }
     /** (called after a local variable was given a value) */
     wrote() {}
+    /**
+     * Whole numbers that say where in a list, in the innermost loops: beside such a variable goes the same number as a 64-bit integer, and an item is found
+     * without making the number one each time (find): a fifth to two fifths more rounds a second for a loop that only adds up products. Only for variables that go
+     * on by a small whole number and are used at least twice a round, in loops that call nothing: elsewhere the register is worth more (no work was faster, some
+     * slower by a few hundredths). (Beyond 2 ** 51 the integer is another number, but so far from any
+     * place in a list that the steps of hours do not lead there; and only one variable at a time: the sum of two such could be a place.)
+     */
+    besides(n) {
+        const uses = new Map(), steps = new Set(), out = new Set();
+        const use = (i) => { const x = this.placeOf(i); if (x !== null) uses.set(x.n, (uses.get(x.n) ?? 0) + 1); };
+        let not = false; // a loop inside, or a call (but the one of the guard, and those that write an item)
+        const look = (x) => {
+            if (x !== n && (x.k === 'while' || x.k === 'for')) not = true;
+            else if (x.k === 'if' && this.isGuard(x)) return false;
+            else if (x.k === 'call' && !(x.f.k === 'id' && x.f.n === 'h_lset')) not = true;
+            else if (x.k === 'item' && x.a.k === 'id' && /^L\d+$/.test(x.a.n)) use(x.i);
+            else if (x.k === 'let') for (const [name] of x.d) out.add(name);
+            else if (x.k === 'step' && x.a.k === 'id') steps.add(x.a.n);
+            else if (x.k === 'set' && x.l.k === 'id') { if (stepOf(x) === null) out.add(x.l.n); else steps.add(x.l.n); }
+            return !not;
+        };
+        visit(n, look);
+        if (not) return [];
+        return [...uses].filter(([name, times]) => times > 1 && steps.has(name) && !out.has(name) && !this.beside.has(name) && this.names.get(name)?.int === true && this.names.get(name).t === 'f')
+            .sort((a, b) => b[1] - a[1]).slice(0, BESIDE).map(([name]) => name);
+    }
+    /** `v`, `v + 3`, `v - 3` (v: a local variable), the last also as the place from 0: { n, more }; else null */
+    placeOf(i) {
+        let more = 0;
+        for (let k = 0; k < 2 && i.k === 'bin' && (i.op === '+' || i.op === '-') && i.b.k === 'num' && small(i.b.v); k++) { more += i.op === '+' ? i.b.v : -i.b.v; i = i.a; }
+        return i.k === 'id' && LOCAL.test(i.n) && i.n.charCodeAt(0) !== 116 ? { n: i.n, more } : null;
+    }
+    /** The integer beside a variable, from the variable. */
+    lay(name) {
+        this.getLocal(this.local(name));
+        this.f64(MAGIC);
+        this.op(0xa0, 0xbd, 0x42);
+        this.put(sleb64(MAGIC_BITS));
+        this.op(0x7d);
+        this.set(this.beside.get(name));
+    }
+    /** (after a variable was given the value of an assignment) */
+    moved(name, set) {
+        const at = this.beside.get(name);
+        if (at === undefined) return;
+        const step = stepOf(set);
+        if (step === null) { this.lay(name); return; }
+        this.get(at);
+        this.op(0x42);
+        this.put(sleb64(BigInt(step)));
+        this.op(0x7c);
+        this.set(at);
+    }
     getGlobal(name) { this.i32(0); this.load(0x2b, 3, this.global(name)); }
     /** value: writes what the variable is given */
     setGlobal(name, value) {
@@ -607,6 +662,16 @@ export class Piece {
      */
     find(list, i, one) {
         const at = this.scratch('at', I64);
+        const place = this.beside.size ? this.placeOf(i) : null;
+        if (place !== null && this.beside.has(place.n)) {
+            const more = place.more - (one ? 1 : 0);
+            this.get(this.beside.get(place.n));
+            if (more !== 0) { this.op(0x42); this.put(sleb64(BigInt(more))); this.op(0x7c); }
+            this.tee(at);
+            this.length(list);
+            this.op(0xad, 0x54);
+            return at;
+        }
         const whole = this.type(i) === 'i';
         this.ex(i);
         const x = whole ? -1 : this.scratch('x', F64);
@@ -841,6 +906,7 @@ export class Piece {
                     if (e.op === '=') this.value(r, v.t); else this.ex(r);
                     this.set(v.index);
                     this.wrote(v);
+                    this.moved(n, e);
                     return;
                 }
                 if (/^g\d+$/.test(n)) {
@@ -992,6 +1058,7 @@ export class Piece {
                     this.value(init, 'f');
                     this.set(v.index);
                     this.wrote(v);
+                    if (this.beside.has(name)) this.lay(name);
                 }
                 return;
             case 'expr':
@@ -1014,6 +1081,8 @@ export class Piece {
                 const hook = this.plan.hooks === null ? null : this.hookOf(n);
                 this.loops++;
                 this.depth++;
+                const beside = this.besides(n);
+                for (const name of beside) { this.beside.set(name, this.fresh(I64)); this.lay(name); }
                 this.open(0x02, 0x40, null, 'break');
                 this.open(0x03, 0x40, null, n.k === 'for' ? 'again' : 'continue');
                 if (hook !== null) this.hook(hook);
@@ -1034,6 +1103,7 @@ export class Piece {
                 }
                 this.close();
                 this.close();
+                for (const name of beside) this.beside.delete(name);
                 this.depth--;
                 return;
             }
@@ -1109,6 +1179,7 @@ export class Piece {
             this.i32(0);
             this.load(0x2b, 3, this.plan.hookState + i * 8);
             this.set(this.local(name).index);
+            if (this.beside.has(name)) this.lay(name);
         });
         this.close();
         this.close();
@@ -1154,6 +1225,17 @@ export class Piece {
  * two a round, which a small loop in the middle of everything would feel, and there is nothing to win there.)
  */
 const HOOK_WORTH = [100, 200, 1500]; // the least weight, by how many loops there are around it
+/** So many variables of a loop at most get an integer beside them: the processor has only so many registers. */
+const BESIDE = 3;
+const small = (v) => Number.isInteger(v) && Math.abs(v) <= 32768;
+/** `v = v + 3`, `v -= 1`, `v++`: the small whole number by which the variable goes on; anything else: null */
+function stepOf(e) {
+    if (e.k === 'step') return e.op === '++' ? 1 : -1;
+    if (e.op === '+=' || e.op === '-=') return e.r.k === 'num' && small(e.r.v) ? (e.op === '+=' ? e.r.v : -e.r.v) : null;
+    const r = e.op === '=' ? e.r : null;
+    if (r === null || r.k !== 'bin' || (r.op !== '+' && r.op !== '-') || r.a.k !== 'id' || r.a.n !== e.l.n || r.b.k !== 'num' || !small(r.b.v)) return null;
+    return r.op === '+' ? r.b.v : -r.b.v;
+}
 /** Whether working it out may change variables or lists (or takes a random number, whose turn matters). */
 function calls(node) {
     let found = false;
