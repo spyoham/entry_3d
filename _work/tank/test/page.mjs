@@ -1,0 +1,44 @@
+// The work in the accelerator's player page on a real graphics card (what the tests with pictures share).
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { execFileSync } from 'node:child_process';
+import { HERE, writePng } from './lib.mjs'; import { serveSources } from '../../accel/test/real/mine.mjs';
+// (the accelerator as it was released: taken out of git into out/accel113, since the folders of the source and of the extension may just be worked on; ACCEL=folder: another one)
+const ACCEL = path.resolve(HERE, '..', process.env.ACCEL ?? 'out/accel113');
+if (!process.env.ACCEL && !fs.existsSync(ACCEL)) { fs.mkdirSync(ACCEL, { recursive: true }); execFileSync('tar', ['-x', '-C', ACCEL, '--strip-components=1'], { input: execFileSync('git', ['archive', 'eb51532', '엔트리 가속기'], { cwd: path.join(HERE, '../../..'), maxBuffer: 1e9 }) }); }
+export async function open(work, { threads = 0, fresh = false, w = 1600, h = 900, quiet = false, before = null, angle = 'd3d11' } = {}) {
+    const { chromium } = createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'))('playwright');
+    const profile = path.join(HERE, '..', 'out', process.env.PROFILE ?? 'gpu_profile'); if (fresh) fs.rmSync(profile, { recursive: true, force: true });
+    const served = await serveSources(ACCEL, { isolated: true });
+    const browser = await chromium.launchPersistentContext(profile, { headless: true, channel: 'chromium', viewport: { width: w, height: h }, args: ['--enable-gpu', `--use-angle=${angle}`, '--ignore-gpu-blocklist'] });
+    const page = await browser.newPage(); page.setDefaultTimeout(0); if (before) await page.addInitScript(before);
+    page.on('pageerror', (e) => console.log('pageerror', e.message)); page.on('console', (m) => { if (!quiet && ['warning', 'error'].includes(m.type()) && !/404/.test(m.text())) console.log('    ', m.text().slice(0, 600)); });
+    await page.goto(`${served.base}/player.html?mode=js${threads ? '&threads=' + threads : ''}`);
+    await page.setInputFiles('#file', work); await page.waitForFunction(() => window.player?.vm && !document.querySelector('.ea-cover button').hidden, null, { timeout: 60000 });
+    await page.evaluate(() => {
+        const vm = window.player.vm, gi = (n) => { const i = vm.model.globals.findIndex((v) => v.name === n); if (i < 0) throw new Error('no variable ' + n); return i; };
+        window.G = (n) => vm.globalGet[gi(n)](); window.S = (o) => { for (const [n, v] of Object.entries(o)) vm.globalSet[gi(n)](v); }; window.L = (n) => vm.listItems(vm.model.lists.findIndex((v) => v.name === n));
+        window.frame = () => new Promise((r) => requestAnimationFrame(r));
+    });
+    await page.click('.ea-cover button'); if (process.env.MAPN) await page.evaluate((m) => { S({ mapN: m }); }, +process.env.MAPN);
+    const me = {
+        page, get: (n) => page.evaluate((n) => G(n), n), set: (o) => page.evaluate((o) => S(o), o),
+        errors: () => page.evaluate(() => window.player.vm.errors.map((e) => e.message)),
+        loops: () => page.evaluate(() => window.player.vm.gpu.loops.map((s) => ({ name: s.loop.name, state: s.state, why: s.why, different: s.different, notes: s.notes, took: s.program?.took }))),
+        refused: () => page.evaluate(() => window.player.vm.gpu.refused),
+        async screen(file) {
+            const d = await page.evaluate(() => { const W = G('$SCREEN_W'), H = G('$SCREEN_H'), s = L('$SCREEN'), a = new Uint8Array(W * H * 3); for (let i = 0; i < W * H; i++) { const v = Number(s[i]); a[i * 3] = v >> 16; a[i * 3 + 1] = v >> 8; a[i * 3 + 2] = v; } let t = ''; for (let i = 0; i < a.length; i += 30000) t += String.fromCharCode(...a.subarray(i, i + 30000)); return { W, H, t: btoa(t) }; });
+            const rgb = Buffer.from(d.t, 'base64'); if (file) writePng(file, { w: d.W, h: d.H, rgb }); return { w: d.W, h: d.H, rgb };
+        },
+        /** The picture as it is set up now (tW x tH small!), every program of it by the card and by the processor: how many of the results differ, list by list. */
+        compare: () => page.evaluate(async () => {
+            const vm = window.player.vm, gpu = vm.gpu, was = gpu.compare, out = [], near = (a, b) => Math.abs(a - b) <= Math.max(0.02 * Math.abs(b), 1e-3);
+            for (const s of gpu.loops) if (s.state === 'on' || s.state === 'resting') { s.state = 'checking'; s.checks = 0; }
+            gpu.compare = function (s) {
+                const say = []; for (const [l, x] of s.hold.lists) { const now = gpu.itemsOf(l); let n = 0, bad = 0, eg = ''; for (let i = 0; i < x.items.length; i++) if (x.seen[i]) { n++; if (!near(x.items[i], now[i])) { if (bad++ < 3) eg += ` [${i}] ${+x.items[i].toPrecision(5)}/${+now[i].toPrecision(5)}`; } } say.push([s.loop.listName(l), bad, n, eg]); }
+                out.push([s.loop.name, say]); s.hold = null; s.state = 'on';
+            };
+            S({ tsG: 2 }); while (G('tsG')) await window.frame(); for (let i = 0; i < 200 && gpu.loops.some((s) => s.state === 'checking'); i++) await window.frame(); gpu.compare = was; return out;
+        }),
+        async close() { await browser.close(); served.close(); },
+    };
+    return me;
+}
