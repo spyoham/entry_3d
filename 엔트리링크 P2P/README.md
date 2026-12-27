@@ -179,3 +179,7 @@ npm run load
 - [PeerJS](https://github.com/peers/peerjs) (MIT) — `extension/lib/peerjs.min.js`
 
 라이선스 전문은 `extension/lib/*.LICENSE`에 있습니다. 엔트리·네이버 커넥트재단과 관계없는 비공식 프로그램입니다.
+
+## 라이선스
+
+Copyright (C) 2026 spyoham. **GNU AGPL v3**(`AGPL-3.0-only`)로 나눕니다. 누구나 쓰고 고치고 나눌 수 있지만, 고친 것을 나누거나 서버로 서비스하면 그 소스도 같은 라이선스로 공개해야 합니다. 보증은 없습니다. 전문은 `LICENSE`에 있습니다. 위 "가져온 코드"는 원래의 MIT 그대로입니다.

@@ -569,3 +569,9 @@ Entry Sync는 `window.tessvm`으로 실행기를 찾으므로 가속기도 같�
 크롬 웹스토어에 올릴 묶음은 `node _work/accel/pack.mjs`가 만듭니다(`manifest.json`이 맨 위에 오는 zip, 이 글은 빼고).
 
 만든 방법과 시험은 `_work/accel/README.md`에 있습니다.
+
+## 라이선스
+
+Copyright (C) 2026 spyoham. **GNU AGPL v3**(`AGPL-3.0-only`)로 나눕니다. 누구나 쓰고 고치고 나눌 수 있지만, 고친 것을 나누거나 서버로 서비스하면 그 소스도 같은 라이선스로 공개해야 합니다. 보증은 없습니다. 전문은 `LICENSE`에 있습니다.
+
+`src/expdata.js`의 표는 entryjs(Apache License 2.0)에서 온 것입니다.
