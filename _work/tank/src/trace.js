@@ -10,14 +10,22 @@ let hT = 0, hK = 0, hP = 0, hU = 0, hV = 0, hO = 0;
 let pixA = 0.001, nz0 = 0.5, frN = 0;
 // things, 16 numbers each: left, up, forward in the world (9), where (3), the root of its boxes (0: a group of the next ones), 1 or -1: a mirrored one, 0, how many of the next ones are in the group
 let OBJ = [], NOB = 0;
-// the balls round the tanks, 5 numbers each: where (3), the thing before its first one (all of it: its frame is the tank's), its last one; the farthest from the eye first
+// the balls round the tanks, 6 numbers each: where (3), the thing before its first one (all of it: its frame is the tank's), its last one, how large; the farthest from the eye first
 let TBA = [], NTB = 0;
+// noTr 1: trees are nothing (shells); xrO: only the tank in this ball, nothing else (src/hitcam.js)
+// trM: trees nearer than this are not seen (what stands between the eye and the player's tank, by the picture's own rays only)
+let noTr = 0, xrO = 0, trM = 0.5;
 let ST = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 let SE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // Always 0, but the card's compiler does not know it. (Microsoft's, under every browser on Windows, follows the constants a variable begins with through the loops and gets some wrong: things that
 // have been met were forgotten again, shadows were missing. What goes through a loop begins with this. test/views.mjs --cmp shows whether card and processor agree, test/misread.mjs which constant it is)
 let nil = 0;
 // 1 / a, large where a is nothing
+// (a row or a column of the turning matrix in OBJ or TRO, from the cell `ai` on, times a direction; with a `let`, for the card refuses a function of nothing but a `return`: see build.mjs)
+function obR(ai, ax, ay, az) { let v = OBJ[ai] * ax; return v + OBJ[ai + 1] * ay + OBJ[ai + 2] * az; }
+function obC(ai, ax, ay, az) { let v = OBJ[ai] * ax; return v + OBJ[ai + 3] * ay + OBJ[ai + 6] * az; }
+function trR3(ai, ax, ay, az) { let v = TRO[ai] * ax; return v + TRO[ai + 1] * ay + TRO[ai + 2] * az; }
+function trC3(ai, ax, ay, az) { let v = TRO[ai] * ax; return v + TRO[ai + 3] * ay + TRO[ai + 6] * az; }
 function M_INV(o, a) { o = a; if (Math.abs(o) < 0.0000001) o = 0.0000001; o = 1 / o; }
 
 function trace(atm) {
@@ -27,7 +35,7 @@ function trace(atm) {
   M_INV(ix, dx); M_INV(iy, dy); M_INV(iz, dz);
   ep = 0.002 / (Math.abs(dx) + Math.abs(dz) + 0.0001);
   // (nothing is higher than this)
-  if (dy >= 0 && oy > topH) run = 0;
+  if (dy >= 0 && oy > topH) run = 0; if (xrO > 0) run = 0;
   while (run == 1 && n < 220) {
     n++;
     i = Math.floor((ox + dx * t - og) / (cs * S)); j = Math.floor((oz + dz * t - og) / (cs * S));
@@ -88,10 +96,11 @@ function things(aix, aiy, aiz) {
   let lx = ox, ly = oy, lz = oz, ex = dx, ey = dy, ez = dz, ix = aix * 1, iy = aiy * 1, iz = aiz * 1, nd = wRt, sp = nil, ob = nil, n = nil, a = 0, b = 0, sx = 0, sy = 0, sz = 0, t0 = 0, t1 = 0, tn = 0, tf = 0, un = 0, uf = 0, go = 1 + nil;
   let q = 0, c = 0, k = 0, m = 0, e1x = 0, e1y = 0, e1z = 0, e2x = 0, e2y = 0, e2z = 0, px = 0, py = 0, pz = 0, det = 0, wx = 0, wy = 0, wz = 0, u = 0, v = 0, t = 0, oe = nil, ca = nil, cb = nil, vx = 0, vy = 0, vz = 0, jx = 0, jy = 0, jz = 0, qx = 0, qy = 0, qz = 0;
   // which tanks does it come near? (All rays ask this at the same time, before anything else: ten rounds of the long loop less for each.) Up to ten, the nearest on top of two piles of five in one number each
+  if (xrO > 0) { ca = xrO; nd = 0; n = NTB; }
   while (n < NTB) {
-    b = n * 5; wx = ox - TBA[b + 1]; wy = oy - TBA[b + 2]; wz = oz - TBA[b + 3]; t = 0 - (wx * dx + wy * dy + wz * dz); if (t < 0) t = 0;
-    px = wx + dx * t; py = wy + dy * t; pz = wz + dz * t; n++;
-    if (px * px + py * py + pz * pz < 32.5 && t - 5.7 < hT) { if (cb < 83521) cb = cb * 17 + n; else ca = ca * 17 + n; }
+    b = n * 6; wx = ox - TBA[b + 1]; wy = oy - TBA[b + 2]; wz = oz - TBA[b + 3]; t = 0 - (wx * dx + wy * dy + wz * dz); if (t < 0) t = 0;
+    px = wx + dx * t; py = wy + dy * t; pz = wz + dz * t; n++; q = TBA[b + 6];
+    if (px * px + py * py + pz * pz < q * q && t - q < hT) { if (cb < 83521) cb = cb * 17 + n; else ca = ca * 17 + n; }
   }
   if (ca == 0) { ca = cb; cb = 0; }
   n = nil;
@@ -126,7 +135,7 @@ function things(aix, aiy, aiz) {
         wx = q - 100000 - ox; wz = $GPU_T[a + 3] - oz; det = dx * dx + dz * dz + 0.000001; wy = $GPU_T[a + 2] + $GPU_T[a + 5] * 0.5 - oy; e1y = 1; e2x = 0; px = 1;
         if (anyH == 0) { e1y = 1 + Math.sqrt(det); e2x = dy; px = Math.sqrt(2 / e1y); }
         t = ((wx * dx + wz * dz) / Math.sqrt(det) * e1y + wy * e2x) / (Math.sqrt(det) * e1y + dy * e2x);
-        if (t > 0.5 && t < hT) {
+        if (t > trM && t < hT && noTr == 0) {
           det = Math.sqrt(det); m = $GPU_T[a + 4];
           u = 0.5 + ((ox + dx * t - ox - wx) * (0 - dz) + (dz * t - wz) * dx) / (det * 2 * m); v = 0.5 + (dy * t - wy) * px / $GPU_T[a + 5];
           if (u > 0.002 && u < 0.998 && v > 0.002 && v < 0.998) {
@@ -134,10 +143,13 @@ function things(aix, aiy, aiz) {
             e1x = 0 - dx; e1z = 0 - dz; e2x = atand(e1x / (Math.abs(e1z) + 0.000001)); if (e1z < 0) e2x = 180 - e2x;
             e2y = nz0 + c * 0.381966; e2y = e2y - Math.floor(e2y); k = Math.floor(e2x / 45 + $GPU_T[a + 7] + 16 + e2y); k = k - Math.floor(k / 8) * 8;
             e2z = t * pixA * 128 / m; b = 1; if (e2z > 1.3) b = 2; if (e2z > 2.6) b = 4; if (e2z > 5.2) b = 8; if (e2z > 10.4) b = 16; if (e2z > 21) b = 32;
-            wy = 256 / b; det = $GPU_T[a + 6] * TRN + (524288 - wy * wy * 8) / 3 * 4 + Math.floor((1 - v) * wy) * wy * 8 + k * wy + Math.floor(u * wy) + 1;
+            wy = 256 / b; e1y = u * wy; e1z = (1 - v) * wy;
+            // (close by its pixels are as large as leaves: each is torn into sixteen that take their colour from round about, and moves a little by chance)
+            if (e2z < 0.7) { e2x = Math.floor(e1y * 4 + nz0) + Math.floor(e1z * 4 + nz1) * 61 + c * 17; M_RND(px, e2x); M_RND(e2x, e2x + 131); e1y += (px - 0.5) * 1.7; e1z += (e2x - 0.5) * 1.7; if (e1y < 0) e1y = 0; if (e1z < 0) e1z = 0; if (e1y > wy - 1) e1y = wy - 1; if (e1z > wy - 1) e1z = wy - 1; }
+            det = $GPU_T[a + 6] * TRN + (524288 - wy * wy * 8) / 3 * 4 + Math.floor(e1z) * wy * 8 + k * wy + Math.floor(e1y) + 1;
             wx = Math.floor($GPU_F[det] / 65536);
             e2y = e2y * 7.13 + nz0 * 3.7; e2y = e2y - Math.floor(e2y);
-            if (wx > 30 + 190 * e2y) { hT = t; hK = 4; hP = c; hU = det; hV = v; hO = 0; if (anyH == 1) go = 0; }
+            if (wx > 30 + 190 * e2y && TRF[c - trA + 1] == 0) { hT = t; hK = 4; hP = c; hU = det; hV = v; hO = 0; if (anyH == 1) go = 0; }
           }
         }
       } else {
@@ -169,18 +181,18 @@ function things(aix, aiy, aiz) {
           nd = OBJ[b + 13];
           if (nd != 0) {
             wx = ox - OBJ[b + 10]; wy = oy - OBJ[b + 11]; wz = oz - OBJ[b + 12]; t = OBJ[b + 14];
-            lx = (wx * OBJ[b + 1] + wy * OBJ[b + 2] + wz * OBJ[b + 3]) * t; ly = wx * OBJ[b + 4] + wy * OBJ[b + 5] + wz * OBJ[b + 6]; lz = wx * OBJ[b + 7] + wy * OBJ[b + 8] + wz * OBJ[b + 9];
-            ex = (dx * OBJ[b + 1] + dy * OBJ[b + 2] + dz * OBJ[b + 3]) * t; ey = dx * OBJ[b + 4] + dy * OBJ[b + 5] + dz * OBJ[b + 6]; ez = dx * OBJ[b + 7] + dy * OBJ[b + 8] + dz * OBJ[b + 9];
+            lx = (obR(b + 1, wx, wy, wz)) * t; ly = obR(b + 4, wx, wy, wz); lz = obR(b + 7, wx, wy, wz);
+            ex = (obR(b + 1, dx, dy, dz)) * t; ey = obR(b + 4, dx, dy, dz); ez = obR(b + 7, dx, dy, dz);
             M_INV(ix, ex); M_INV(iy, ey); M_INV(iz, ez);
             sx = 0; sy = 0; sz = 0; if (ix < 0) sx = 3; if (iy < 0) sy = 3; if (iz < 0) sz = 3;
           }
         } else ob += OBJ[b + 16];
       } else if (ca > 0) {
         // the next tank: the ray as it sees it
-        q = Math.floor(ca / 17); b = (ca - q * 17) * 5 - 5; ca = q; if (ca == 0) { ca = cb; cb = 0; } ob = TBA[b + 4]; oe = TBA[b + 5];
+        q = Math.floor(ca / 17); b = (ca - q * 17) * 6 - 6; ca = q; if (ca == 0) { ca = cb; cb = 0; } ob = TBA[b + 4]; oe = TBA[b + 5];
         b = ob * 16; wx = ox - OBJ[b + 10]; wy = oy - OBJ[b + 11]; wz = oz - OBJ[b + 12];
-        vx = wx * OBJ[b + 1] + wy * OBJ[b + 2] + wz * OBJ[b + 3]; vy = wx * OBJ[b + 4] + wy * OBJ[b + 5] + wz * OBJ[b + 6]; vz = wx * OBJ[b + 7] + wy * OBJ[b + 8] + wz * OBJ[b + 9];
-        M_INV(jx, dx * OBJ[b + 1] + dy * OBJ[b + 2] + dz * OBJ[b + 3]); M_INV(jy, dx * OBJ[b + 4] + dy * OBJ[b + 5] + dz * OBJ[b + 6]); M_INV(jz, dx * OBJ[b + 7] + dy * OBJ[b + 8] + dz * OBJ[b + 9]);
+        vx = obR(b + 1, wx, wy, wz); vy = obR(b + 4, wx, wy, wz); vz = obR(b + 7, wx, wy, wz);
+        M_INV(jx, obR(b + 1, dx, dy, dz)); M_INV(jy, obR(b + 4, dx, dy, dz)); M_INV(jz, obR(b + 7, dx, dy, dz));
         qx = 0; qy = 0; qz = 0; if (jx < 0) qx = 3; if (jy < 0) qy = 3; if (jz < 0) qz = 3;
       } else go = 0;
     }

@@ -26,6 +26,7 @@ function tkPart(ac) {
   while (i <= 3) { TP[i] += rdS(c + 384 + 48 * i); i++; }
   if (k != 3 && k != 4) { i = 1; while (i <= 3) { TP[3 + i] += rdS(c + 528 + 48 * i); i++; } }
   tap = rdN(c + 720); cop = rdN(c + 768) + 1; if (cop > 1) { how = rdN(c + 816); i = 1; while (i <= 3) { TP[6 + i] = rdS(c + 816 + 48 * (i + 3 * how)); i++; } }
+  tkA = 0; if (k == 4) { i = 1; while (i < 5) { TAR[i] = rdN(c + 3024 + 48 * i); i++; } } else tkA = rdN(c + 3024);
   g = c + 1296 + 288 * k; m = 11 + 6 * k; PU = []; PV = []; PX = []; PY = []; GX = []; GY = []; GZ = []; GW = [];
   if (k == 0) {
     i = 0; while (i < 3) { TP[m + i] += rdS(g + 48 * i); i++; } u = TP[m]; v = TP[m + 1];
@@ -35,7 +36,7 @@ function tkPart(ac) {
   } else if (k == 2) {
     TP[m] += rdS(g); n = rdN(g + 48); i = 0; while (i < n) { u += rdS(g + 96); a = 144; if (i > 0) a = 192; v += rdS(g + a); PU.push(u); PV.push(v); i++; } tkTurned(TP[m], f);
   } else if (k == 3) {
-    TP[m] += rdS(g); a = rdN(g + 48); n = rdN(g + 96); PU.push(0); PV.push(0); PX.push(0); i = 1;
+    TP[m] += rdS(g); if (tkA == 0) tkA = TP[m] / 3; a = rdN(g + 48); n = rdN(g + 96); PU.push(0); PV.push(0); PX.push(0); i = 1;
     while (i < n) { u += rdS(g + 144); v += rdS(g + 192); w += rdS(g + 240); PU.push(u); PV.push(v); PX.push(w); i++; } tkTube(TP[m], a);
   } else if (k == 4) {
     n = rdN(g); m = rdN(g); a = rdN(g); b = rdN(g); CPT = []; i = 0; n = n * m * 3;
@@ -43,8 +44,12 @@ function tkPart(ac) {
   } else {
     i = 0; while (i < 6) { TP[m + i] = rdN(g + 48 * i); i++; } tkRing(TP[m], TP[m + 1], TP[m + 2], TP[m + 3], TP[m + 4], TP[m + 5], f);
   }
-  tkEmit(tkM, f, cop, how);
+  // (not said: as thick as it is; a turned thing: 1 cm. What it is of: src/tank.js TSO)
+  if (tkA == 0) { if (k == 0) tkA = TP[m + 2]; if (k == 1) tkA = TP[m]; if (k == 2) tkA = 10; if (k == 5) tkA = TP[m + 5]; }
+  tkA = tkA * TSO[tkM]; tkEmit(tkM, f, cop, how); tkA = 0;
 }
+// how thick the part is, mm of steel (a casting: ahead, to the sides, behind, above and below); what steel each of the tanks' materials is worth
+let tkA = 0, TAR = [0, 0, 0, 0], TSO = [1, 1, 1, 1, 1, 0.1, 0.05, 1, 0.2, 0.2, 0, 0, 0];
 // a ring of the grid: the outline, in by ad, at height aw
 function gRing(ad, aw, awear) { let i = 1, d = ad * 1, w = aw * 1; while (i <= PU.length) { GX.push(PU[i] + PX[i] * d); GY.push(PV[i] + PY[i] * d); GZ.push(w); i++; } GW.push(awear * 1); gN++; }
 // all its points in one: the middle
@@ -174,8 +179,8 @@ function tkEmit(am, af, an, ahow) {
       else { p = x - TP[8]; q = z - TP[9]; x = TP[8] + p * c + q * s; z = TP[9] + q * c - p * s; }
       HX.push(x / 1000); HY.push(y / 1000); HZ.push(z / 1000); j++;
     }
-    tkSkin(m);
-    if (mod(af, 2) == 1) { j = 1; while (j <= N) { HX[j] = 0 - HX[j]; j++; } tkSkin(m); }
+    tkFl = 1; tkSkin(m);
+    if (mod(af, 2) == 1) { j = 1; while (j <= N) { HX[j] = 0 - HX[j]; j++; } tkFl = -1; tkSkin(m); }
     i++;
   }
 }
@@ -210,18 +215,21 @@ function tkSkin(am) {
           }
           M_OCTA(l, x, y, z); NQ[j + 1] = (GW[r + Math.floor(j / 2) + 1] * 16 + 15) * 65536 + l; j++;
         }
-        a = f; b = a + 1; if (k == gM - 1) b = r * gM + 1; c = a + gM; d = b + gM; tkTri(m, a, b, d, NQ[1], NQ[2], NQ[4]); tkTri(m, a, d, c, NQ[1], NQ[4], NQ[3]);
+        a = f; b = a + 1; if (k == gM - 1) b = r * gM + 1; c = a + gM; d = b + gM; if (tkFl > 0) { tkTri(m, a, b, d, NQ[1], NQ[2], NQ[4]); tkTri(m, a, d, c, NQ[1], NQ[4], NQ[3]); } else { tkTri(m, a, d, b, NQ[1], NQ[4], NQ[2]); tkTri(m, a, c, d, NQ[1], NQ[3], NQ[4]); }
       }
       k++;
     }
     r++;
   }
 }
+let ez0 = 0, tkFl = 1;
 function tkTri(am, aa, ab, ac, n1, n2, n3) {
   let a = aa * 1, b = ab * 1, c = ac * 1, x = HX[a], y = HY[a], z = HZ[a], ex = HX[b] - x, ey = HY[b] - y, ez = HZ[b] - z, fx = HX[c] - x, fy = HY[c] - y, fz = HZ[c] - z, p = ey * fz - ez * fy, q = ez * fx - ex * fz, r = ex * fy - ey * fx, i = 0;
   if (p * p + q * q + r * r > 0.0000000000005) {
     WT.push(x); WT.push(y); WT.push(z); WT.push(ex); WT.push(ey); WT.push(ez); WT.push(fx); WT.push(fy); WT.push(fz); WT.push(am * 1);
-    WA.push(n1 * 1); WA.push(n2 * 1); WA.push(n3 * 1); while (i < 6) { WA.push(0); i++; }
+    WA.push(n1 * 1); WA.push(n2 * 1); WA.push(n3 * 1);
+    // (how thick it is there)
+    ez0 = tkA; if (tkK == 4) { i = 1 / (p * p + q * q + r * r); ez0 = TAR[1]; if (r < 0) ez0 = TAR[3]; ez0 = (ez0 * r * r + TAR[2] * p * p + TAR[4] * q * q) * i * TSO[tkM]; i = 0; } WA.push(Math.floor(ez0 + 0.5)); while (i < 5) { WA.push(0); i++; }
     p = 0; if (ex < p) p = ex; if (fx < p) p = fx; WB.push(x + p); p = 0; if (ey < p) p = ey; if (fy < p) p = fy; WB.push(y + p); p = 0; if (ez < p) p = ez; if (fz < p) p = fz; WB.push(z + p);
     p = 0; if (ex > p) p = ex; if (fx > p) p = fx; WB.push(x + p); p = 0; if (ey > p) p = ey; if (fy > p) p = fy; WB.push(y + p); p = 0; if (ez > p) p = ez; if (fz > p) p = fz; WB.push(z + p);
   }
@@ -229,7 +237,7 @@ function tkTri(am, aa, ab, ac, n1, n2, n3) {
 // ---- the whole track of tank kind ak as one thing, for those far away: a plain link at every place
 function tkPlain(ak) {
   let b = ak * TKN2 - TKN2, i = 0, n = TKI[b + 9], o = TKI[b + 8], j = 0, k = 0, y = 0, z = 0, l = 0, dy = 0, dz = 0, s = 0;
-  tkK = 0; tkM = TKI[b + 10];
+  tkK = 0; tkM = TKI[b + 10]; tkA = 20;
   while (i < n) {
     j = o + 2 * i + 1; k = o + mod(2 * i + 2, 2 * n) + 1; dz = TWZ[k] - TWZ[j]; dy = TWY[k] - TWY[j]; l = Math.sqrt(dz * dz + dy * dy); dz = dz / l; dy = dy / l;
     // (the side of the wheels: (dy, -dz) in (z, y))

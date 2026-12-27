@@ -21,12 +21,12 @@ let cX0 = 0, cY0 = 0, cZ0 = 0, fX0 = 0, fY0 = 0, fZ0 = 1, rX0 = 1, rY0 = 0, rZ0 
 // (exR, exB: the picture's white, for a sky that is all blue)
 let exR = 1, exB = 1, WBR = [1, 1, 1.1, 1.06], WBB = [1, 1, 0.74, 0.87];
 let jX = 0.5, jY = 0.5, expo = 1, taA = 0.1, hzK = 0.0001, sunS = 0.0047, sAX = 1, sAZ = 0, aoOn = 1, aoR = 3, aoD = 120, HALTON = [], OBJ0 = [];
-let tW = 0, tH = 0, sW = 0, sH = 0;
+let tW = 0, tH = 0, sW = 0, sH = 0, sgK = 0, eyN = 0.5;
 
 // (what is left behind by some rays only: no pixel is to find another one's)
 function M_CLEAR() {
   hT = 0; hK = 0; hP = 0; hU = 0; hV = 0; hO = 0; anyH = 0; nX = 0; nY = 0; nZ = 0; pX = 0; pY = 0; pZ = 0; aR = 0; aG = 0; aB = 0; sRo = 1; sMe = 0; sCo = 0; sAO = 1; emR = 0; emG = 0; emB = 0; sTh = 0; sDn = 0;
-  tR = 0; tG = 0; tB = 0; cR = 0; cG = 0; cB = 0; nz0 = 0; nz1 = 0; gT = 0; gR = 0; smR = 0; smG = 0; smB = 0; smT = 1; ox = 0; oy = 0; oz = 0; dx = 0; dy = 0; dz = 0;
+  tR = 0; tG = 0; tB = 0; cR = 0; cG = 0; cB = 0; nz0 = 0; nz1 = 0; skC = 0; skA = 0; skX = 0; skY = 0; skZ = 0; gT = 0; gR = 0; gH = 0; trM = 0.5; smR = 0; smG = 0; smB = 0; smT = 1; ox = 0; oy = 0; oz = 0; dx = 0; dy = 0; dz = 0;
 }
 // the ray through pixel ax ay of aw x ah, and its two numbers by chance
 function eyeRay(ax, ay, aw, ah) {
@@ -41,9 +41,9 @@ function $GPU_ray(aw, ah) {
   while (y < h) {
     x = 0;
     while (x < w) {
-      M_CLEAR(); eyeRay(x, y, w, h); trace(60000);
-      // (of a tree: the pixel of its picture)
-      q = hU; if (hK == 3) q = Math.floor(hU * 4095 + 0.5) * 4096 + Math.floor(hV * 4095 + 0.5);
+      M_CLEAR(); eyeRay(x, y, w, h); trM = eyN + nz0 * 1.5; trace(60000); trM = 0.5;
+      // (of a tree: the pixel of its picture; the place on a triangle: never a small number, one step more or less is then nothing to those who compare the card with the processor)
+      q = hU; if (hK == 3) q = (Math.floor(hU * 2047 + 0.5) + 2048) * 4096 + Math.floor(hV * 4095 + 0.5);
       x++; i = y * w + x; $GPU_QA[i] = hP * 8 + hK; $GPU_QB[i] = q; $GPU_QO[i] = hO; $GPU_QD[i] = hT;
     }
     y++;
@@ -62,7 +62,7 @@ function $GPU_look(aw, ah) {
     x = 0;
     while (x < w) {
       M_HEAVY(q); M_CLEAR(); eyeRay(x, y, w, h); x++; i = y * w + x; q = $GPU_QA[i]; hP = Math.floor(q / 8); hK = q - hP * 8; hO = $GPU_QO[i]; hT = $GPU_QD[i]; hU = $GPU_QB[i];
-      if (hK == 3) { q = Math.floor(hU / 4096); hV = (hU - q * 4096) / 4095; hU = q / 4095; }
+      if (hK == 3) { q = Math.floor(hU / 4096); hV = (hU - q * 4096) / 4095; hU = (q - 2048) / 2047; }
       surface(); n = 0;
       if (hK == 0) { m = cR; if (cG > m) m = cG; if (cB > m) m = cB; m = m + 0.000001; M_PACK(c, cR / m, cG / m, cB / m); m = 0 - m; }
       else {
@@ -93,7 +93,7 @@ function $GPU_half(aw, ah, abw, abh) {
       smoke(); r = 1;
       if ($GPU_QM[k] >= 0 && t < aoD) {
         // is a tank near? 
-        pX = ox + dx * t; pY = oy + dy * t; pZ = oz + dz * t; near = nil; o = nil; while (o < NTB) { px = pX - TBA[o * 5 + 1]; py = pY - TBA[o * 5 + 2]; pz = pZ - TBA[o * 5 + 3]; if (px * px + py * py + pz * pz < 42) near = 1; o++; }
+        pX = ox + dx * t; pY = oy + dy * t; pZ = oz + dz * t; near = nil; o = nil; while (o < NTB) { px = pX - TBA[o * 6 + 1]; py = pY - TBA[o * 6 + 2]; pz = pZ - TBA[o * 6 + 3]; if (px * px + py * py + pz * pz < TBA[o * 6 + 6] * TBA[o * 6 + 6] * 1.28) near = 1; o++; }
         if (near == 1) {
           // a way out by chance, more often straight than flat (two directions across the one it faces): how far it is to the next thing there. What is near hides more, a little light comes back from it
           unfold($GPU_QN[k]); f = Math.sqrt(nz1); u = f * cosd(nz0 * 360 + 77); v = f * sind(nz0 * 360 + 77); f = Math.sqrt(1 - nz1); a = 1; if (nZ < 0) a = -1; c = 0 - 1 / (a + nZ); k = nX * nY * c;
@@ -118,7 +118,8 @@ function $GPU_sun(aw, ah, ahw, ahh) {
         kd = q - Math.floor(q / 4) * 4; if (kd == 2) sTh = 1; unfold($GPU_QN[i]); pX = ox + dx * t; pY = oy + dy * t; pZ = oz + dz * t;
         // (a point a little out from it: the ray to the sun begins there)
         k = 0.012 + t * pixA * 0.7; if (kd == 1) k = 0.004 + t * pixA * 0.7; ox = pX + nX * k; oy = pY + nY * k; oz = pZ + nZ * k;
-        if (kd == 2) { k = $GPU_T[Math.floor($GPU_QA[i] / 8) * 10 + 4] * 0.35; ox = pX + suX * k; oy = pY + suY * k; oz = pZ + suZ * k; }
+        // (a crown is round, its picture flat: out from it on the side it faces there, then some way towards the sun by chance)
+        if (kd == 2) { k = $GPU_T[Math.floor($GPU_QA[i] / 8) * 10 + 4]; q = k * (0.12 + 0.75 * nz0); k = k * 0.45; ox = pX + nX * k + suX * q; oy = pY + nY * k + suY * q; oz = pZ + nZ * k + suZ * q; }
         if (nX * suX + nY * suY + nZ * suZ > 0 || sTh > 0) {
           // (its disc has a width; a crown lets some light through, and so does smoke)
           anyH = 1; f = Math.sqrt(nz1) * sunS; u = f * cosd(nz0 * 360); v = f * sind(nz0 * 360); dx = suX + sAX * u - suY * sAZ * v; dy = suY + (suX * sAZ - suZ * sAX) * v * -1; dz = suZ + sAZ * u + suY * sAX * v;
@@ -194,7 +195,7 @@ function $GPU_show(aw, ah, abw, abh, ahist) {
       mc = 0; px = -1; py = 0; w0 = ((z0 + jX) / bw * 2 - 1) * tanH; w1 = (bh - 2 * (z1 + jY)) / bw * tanH; z2 = $GPU_QT[c] / Math.sqrt(1 + w0 * w0 + w1 * w1); w0 = w0 * z2; w1 = w1 * z2; i = $GPU_QO[c];
       d = cX + fX * z2 + rX * w0 + uX * w1; e = cY + fY * z2 + rY * w0 + uY * w1; f = cZ + fZ * z2 + rZ * w0 + uZ * w1;
       if (i > 0) {
-        mc = 4; i = i * 16 - 16; d = d - OBJ[i + 10]; e = e - OBJ[i + 11]; f = f - OBJ[i + 12]; w1 = d * OBJ[i + 1] + e * OBJ[i + 2] + f * OBJ[i + 3]; w2 = d * OBJ[i + 4] + e * OBJ[i + 5] + f * OBJ[i + 6]; w3 = d * OBJ[i + 7] + e * OBJ[i + 8] + f * OBJ[i + 9];
+        mc = 4; i = i * 16 - 16; d = d - OBJ[i + 10]; e = e - OBJ[i + 11]; f = f - OBJ[i + 12]; w1 = obR(i + 1, d, e, f); w2 = obR(i + 4, d, e, f); w3 = obR(i + 7, d, e, f);
         d = OBJ0[i + 1] * w1 + OBJ0[i + 4] * w2 + OBJ0[i + 7] * w3 + OBJ0[i + 10]; e = OBJ0[i + 2] * w1 + OBJ0[i + 5] * w2 + OBJ0[i + 8] * w3 + OBJ0[i + 11]; f = OBJ0[i + 3] * w1 + OBJ0[i + 6] * w2 + OBJ0[i + 9] * w3 + OBJ0[i + 12];
       }
       d = d - cX0; e = e - cY0; f = f - cZ0; q = d * fX0 + e * fY0 + f * fZ0;
@@ -230,7 +231,7 @@ function $GPU_show(aw, ah, abw, abh, ahist) {
 }
 // that picture as the screen shows it, a little sharper. (By itself: only what the processor wants to see comes back from the card)
 function $GPU_tone(aw, ah) {
-  let w = aw * 1, h = ah * 1, x = 0, y = 0, i = 0, k = 0, j = 0, r = 0, g = 0, b = 0, f = 0, q = 0, e = 0, o1 = 0, o2 = 0, o3 = 0, d = 0, a1 = 0, a2 = 0, a3 = 0, s1 = 0, s2 = 0, s3 = 0, lo = 0, hi = 0, l = 0, m = 0;
+  let w = aw * 1, h = ah * 1, x = 0, y = 0, i = 0, k = 0, j = 0, r = 0, g = 0, b = 0, f = 0, q = 0, e = 0, o1 = 0, o2 = 0, o3 = 0, d = 0, a1 = 0, a2 = 0, a3 = 0, s1 = 0, s2 = 0, s3 = 0, lo = 0, hi = 0, l = 0, m = 0, X = 0, Y = 0;
   while (y < h) {
     x = 0;
     while (x < w) {
@@ -243,10 +244,13 @@ function $GPU_tone(aw, ah) {
       f = 0.42 * (1 - (hi - lo) / (hi + 0.02)); r += (r - s1 / 4) * f; g += (g - s2 / 4) * f; b += (b - s3 / 4) * f; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
       f = r; if (g > f) f = g; if (b > f) f = b; if (f > 0.985) f = 0.985; f = 1 / (1 - f);
       M_TONE(o1, r * f); M_TONE(o2, g * f); M_TONE(o3, b * f);
+      // (through the sight: the tube round it)
+      if (sgK > 0) { d = (2 * x + 1 - w) / h; e = (2 * y + 1 - h) / h; d = Math.sqrt(d * d + e * e); q = (sgK - d) * 22; if (q > 1) q = 1; if (q < 0) q = 0; d = d / sgK; q = q * (1 - 0.4 * d * d * d * d); o1 = o1 * q; o2 = o2 * q; o3 = o3 * q * 0.97; }
       // (half a step of noise: no bands in the sky)
       d = 0.06711056 * x + 0.00583715 * y; d = 52.9829189 * (d - Math.floor(d)); d = d - Math.floor(d);
       a1 = Math.floor(o1 + d); a2 = Math.floor(o2 + d); a3 = Math.floor(o3 + d); if (a1 > 255) a1 = 255; if (a2 > 255) a2 = 255; if (a3 > 255) a3 = 255;
-      x++; $SCREEN[i] = (a1 * 256 + a2) * 256 + a3;
+      k = (a1 * 256 + a2) * 256 + a3; if (hxS > 0) { X = x - hxX; Y = y - hxY; if (X >= 0 && Y >= 0 && X < hxW && Y < hxH) k = $GPU_XR[Y * hxW + X + 1]; }
+      x++; $SCREEN[i] = k * 1;
     }
     y++;
   }
@@ -292,7 +296,7 @@ function skySet(ak) {
   hr4 = SKY[b + 1]; hg4 = SKY[b + 2]; hb4 = SKY[b + 3]; hr5 = SKY[b + 4]; hg5 = SKY[b + 5]; hb5 = SKY[b + 6]; hr6 = SKY[b + 7]; hg6 = SKY[b + 8]; hb6 = SKY[b + 9]; b += 9;
   hr7 = SKY[b + 1]; hg7 = SKY[b + 2]; hb7 = SKY[b + 3]; hr8 = SKY[b + 4]; hg8 = SKY[b + 5]; hb8 = SKY[b + 6]; hr9 = SKY[b + 7]; hg9 = SKY[b + 8]; hb9 = SKY[b + 9];
   // (every map has it turned another way: with it turn the sun and the nine numbers)
-  skTurn = MPS[mapN * MPN - MPN + 15 + ak] + skAdd; l = cosd(skTurn); i = sind(skTurn); dx = suX; suX = dx * l + suZ * i; suZ = suZ * l - dx * i;
+  skTurn = MPS[mapN * MPN - MPN + 4 + ak] + skAdd; l = cosd(skTurn); i = sind(skTurn); dx = suX; suX = dx * l + suZ * i; suZ = suZ * l - dx * i;
   M_TURN(hr3, hr4, hr5, hr6, hr8, hr9); M_TURN(hg3, hg4, hg5, hg6, hg8, hg9); M_TURN(hb3, hb4, hb5, hb6, hb8, hb9); i = 0;
   l = 1 / Math.sqrt(suX * suX + suZ * suZ + 0.000001); sAX = 0 - suZ * l; sAZ = suX * l;
   // the haze has the colour of the sky low down

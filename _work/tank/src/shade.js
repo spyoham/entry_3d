@@ -10,8 +10,6 @@ let suX = 0, suY = 1, suZ = 0, suR = 0, suG = 0, suB = 0, skT = 1, skI = 0, skTu
 let hr1 = 0, hr2 = 0, hr3 = 0, hr4 = 0, hr5 = 0, hr6 = 0, hr7 = 0, hr8 = 0, hr9 = 0, hg1 = 0, hg2 = 0, hg3 = 0, hg4 = 0, hg5 = 0, hg6 = 0, hg7 = 0, hg8 = 0, hg9 = 0, hb1 = 0, hb2 = 0, hb3 = 0, hb4 = 0, hb5 = 0, hb6 = 0, hb7 = 0, hb8 = 0, hb9 = 0;
 // (how far a ray may go astray in the sky's picture, pixels: seen through a sight each of them is a large patch)
 let skS = 0;
-// (how high the grass is, m)
-let grH = 0.3;
 let IB1 = 0, IB2 = 0, IB3 = 0, IBT = 0;
 
 // The picture that begins after item `ab` of $GPU_C (below nothing: after -1 - ab of $GPU_M: the card's numbers know whole ones up to 2^24 only,
@@ -50,7 +48,7 @@ function facing(ap, au, av, ao) {
   M_CORNER($GPU_A[a + 1], (1 - u - v)); M_CORNER($GPU_A[a + 2], u); M_CORNER($GPU_A[a + 3], v);
   if (o >= 0) {
     x = nX * OBJ[o + 14]; y = nY; z = nZ;
-    nX = OBJ[o + 1] * x + OBJ[o + 4] * y + OBJ[o + 7] * z; nY = OBJ[o + 2] * x + OBJ[o + 5] * y + OBJ[o + 8] * z; nZ = OBJ[o + 3] * x + OBJ[o + 6] * y + OBJ[o + 9] * z;
+    nX = obC(o + 1, x, y, z); nY = obC(o + 2, x, y, z); nZ = obC(o + 3, x, y, z);
   }
   c = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ + 0.000001); if (nX * dx + nY * dy + nZ * dz > 0) c = 0 - c;
   nX = nX * c; nY = nY * c; nZ = nZ * c; sAO = sAO / 15;
@@ -62,21 +60,36 @@ let nz1 = 0.5;
 
 // a number between 0 and 1 for every whole one (whole numbers below 2^24 on the way: the card has the same)
 function M_RND(o, a) { o = a; o = o - Math.floor(o / 289) * 289; o = (34 * o + 1) * o; o = o - Math.floor(o / 289) * 289; o = (34 * o + 10) * o; o = (o - Math.floor(o / 289) * 289 + 0.5) / 289; }
-// The grass over the ground (far off: woods over the hills): the ray has met something at pX pY pZ, ao above the ground (which faces nX nY nZ there), and came through grass ah high. Its blades
+// how high what grows at X Z stands (m): grass, corn (far 0); beyond the map (far 1): woods where its picture is dark, else what is left of hedges and bushes
+function M_TALL(o, X, Z) {
+  if (far == 1) { r = Math.floor((X + 5120) / 8); l = Math.floor((Z + 5120) / 8); if (r < 0) r = 0; if (l < 0) l = 0; if (r > 1535) r = 1535; if (l > 1535) l = 1535; q = $GPU_M[l * 1536 + r - IB2]; o = 0.5; if (Math.floor(q / 256) - Math.floor(q / 65536) * 256 < 64) o = 7.5; }
+  else { r = Math.floor(X / 2 + nz0 - 0.5); l = Math.floor(Z / 2 + nz1 - 0.5); if (r < 0) r = 0; if (l < 0) l = 0; if (r > 1023) r = 1023; if (l > 1023) l = 1023; q = $GPU_I[l * 1024 + r + 1]; o = (q - Math.floor(q / 4096) * 4096) / 200; }
+}
+// What grows on the ground: the ray has met something at pX pY pZ, ao above the ground (which faces nX nY nZ there), and came through it. Its blades
 // (aw wide; farther off, where a pixel is wider: tufts, clumps) stand in rows across the way the ray goes most, more of them the steeper it comes down.
-// -> gT: how high up a blade it has met one (0: none, down to the thing it met), gR: a number of that blade; hT and pX pY pZ go there
-let gT = 0, gR = 0;
-function grass(ao, ah, aw) {
-  let H = ah * 1, wc = aw * 1, k = 0 - (dx * nX + dy * nY + dz * nZ) / nY, s = 0, a = dx, b = dz, u = pX, w = pZ, c = 0, m = 0, q = 0, f = 0, y = 0, n = 0, r = 0, l = 0, e = 0, i = 1, o = ao * 1;
+// -> gT: how high up a blade it has met one (0: none, down to the thing it met), gR: a number of that blade, gH: how high it stands there; hT and pX pY pZ go there
+let gT = 0, gR = 0, gH = 0;
+function grass(ao, afar, aw) {
+  let far = afar * 1, H = nil, h = 0, wc = aw * 1, k = 0 - (dx * nX + dy * nY + dz * nZ) / nY, s = 0, a = dx, b = dz, u = pX, w = pZ, c = 0, m = 0, q = 0, f = 0, y = 0, n = nil, r = 0, l = 0, ls = 0, e = 0, i = 1, o = ao * 1;
   if (k < 0.0004) k = 0.0004; if (Math.abs(dz) > Math.abs(dx)) { a = dz; b = dx; u = pZ; w = pX; } if (a < 0) i = -1;
-  l = Math.log(hT * pixA * 1.2 / wc + 0.0001) * 1.442695 + nz1; while (l >= 1) { wc = wc * 2; l = l - 1; } c = wc * 4;
-  l = Math.log(H / (k * 70 * c) + 0.0001) * 1.442695 + nz0; while (l >= 1) { c = c * 2; l = l - 1; }
-  s = (H - o) / k; if (s > hT * 0.9) s = hT * 0.9; m = Math.floor((u - a * s) / c); if (i > 0) m++; s = (u - m * c) / a; gT = 0; gR = 0.5; c = c / Math.abs(a);
+  // (as high as the highest of it on the ray's way: at its end and where it is a quarter, a half, a whole metre up; woods: nine)
+  f = 1; if (far == 1) f = 9;
+  while (n < 4) { s = nil; if (n > 0) s = (f * (n * n * 0.06 + 0.13 * n) - o) / k; if (s > hT * 0.9) s = hT * 0.9; if (s < 0) s = 0; M_TALL(h, pX - dx * s, pZ - dz * s); if (n == 0) gH = h; if (h > H) H = h; n++; }
+  n = nil; gT = 0; gR = 0.5; if (H < o) H = 0;
+  if (H > 0.02) {
+  l = Math.log(hT * pixA * 1.2 / wc + 0.0001) * 1.442695 + nz1; while (l >= 1 && wc < 200) { wc = wc * 2; l = l - 1; } c = wc * 4;
+  l = Math.log(H / (k * 70 * c) + 0.0001) * 1.442695 + nz0; while (l >= 1 && c < 800) { c = c * 2; l = l - 1; }
+  s = (H - o) / k; if (s > hT * 0.9) s = hT * 0.9; m = Math.floor((u - a * s) / c); if (i > 0) m++; s = (u - m * c) / a; c = c / Math.abs(a);
   while (n < 24 && s > 0) {
     // (every row stands a little before or behind its line, and begins with another blade)
-    M_RND(r, m); l = s - r * c * 0.8; y = (o + l * k) / H; q = (w - b * l) / wc + r * 700; e = Math.floor(q); f = (q - e) * 2 - 1; M_RND(q, e + Math.floor(r * 289) * 7); s = s - c; m += i; n++;
-    if (l > 0 && (y < (0.25 + 0.75 * q) * (1 - f * f) || n == 24)) { gT = y; M_RND(gR, e * 3 + m); hT = hT - l; pX = pX - dx * l; pY = pY - dy * l; pZ = pZ - dz * l; s = 0; }
-  }
+    M_RND(r, m); ls = s - r * c * 0.8; q = (w - b * ls) / wc + r * 700; e = Math.floor(q); f = (q - e) * 2 - 1; M_RND(y, e + Math.floor(r * 289) * 7); s = s - c; m += i; n++;
+    if (ls > 0) {
+      // (corn stands evenly high, on thin stalks, its ears are thick)
+      M_TALL(h, pX - dx * ls, pZ - dz * ls); q = (o + ls * k) / (h + 0.001); f = f * f;
+      if (h > 0.5 && far == 0) { y = 0.76 + 0.24 * y; r = q / y; l = 0.1 + 0.1 * r; if (r > 0.76) { l = (r - 0.88) * 8.3; l = 1 - l * l; } if (f > l) y = 0; } else y = (0.25 + 0.75 * y) * (1 - f);
+      if (h > 0.02 && (q < y || (n == 24 && q < 1))) { gT = q; gH = h; M_RND(gR, e * 3 + m); hT = hT - ls; pX = pX - dx * ls; pY = pY - dy * ls; pZ = pZ - dz * ls; s = 0; }
+    }
+  } }
 }
 // what the ray has met -> the place. Each kind of thing says which pictures it wants, they are looked up at one place for all (a program for the card grows with every place),
 // then each makes its colour out of them.
@@ -86,7 +99,7 @@ function surface() {
   let a = 0, b = 0, c = 0, k = 0, q = 0, x = 0, y = 0, z = 0, f = 0, m = 0, w = 0, u = 0, v = 0, s = 0, kd = 0, fp = hT * pixA, l = 0, e = 0, ax = 0, ay = 0, az = 0, ex = 0, ey = 0, ez = 0, r = 0, g = 0, fac = 0, o = 0, sd = 0, up = 0, wh = 0, p = 0, lv = 0, lo = 0;
   pX = ox + dx * hT; pY = oy + dy * hT; pZ = oz + dz * hT; sMe = 0; sCo = 0; sAO = 1; emR = 0; emG = 0; emB = 0; sTh = 0; sRo = 0.95; aR = 1; aG = 1; aB = 1; nX = 0; nY = 1; nZ = 0;
   if (hK > 2 && pX > 2 && pZ > 2 && pX < 2044 && pZ < 2044) {
-    x = pX / 2; z = pZ / 2; a = Math.floor(x); b = Math.floor(z); u = x - a; v = z - b; k = b * 1024 + a + 1; o = pY - ($GPU_H[k] * (1 - u) + $GPU_H[k + 1] * u) * (1 - v) - ($GPU_H[k + 1024] * (1 - u) + $GPU_H[k + 1025] * u) * v; if (o < grH) lo = 1; if (o < 0) o = 0;
+    x = pX / 2; z = pZ / 2; a = Math.floor(x); b = Math.floor(z); u = x - a; v = z - b; k = b * 1024 + a + 1; o = pY - ($GPU_H[k] * (1 - u) + $GPU_H[k + 1] * u) * (1 - v) - ($GPU_H[k + 1024] * (1 - u) + $GPU_H[k + 1025] * u) * v; if (o < 1) lo = 1; if (o < 0) o = 0;
   }
   if (hK == 0) {
     // ---- the sky
@@ -104,13 +117,13 @@ function surface() {
     }
     f = 1 - nX * nX - nZ * nZ; if (f < 0.04) f = 0.04; nY = Math.sqrt(f);
     fac = Math.abs(nX * dx + nY * dy + nZ * dz); if (fac < 0.05) fac = 0.05; gT = 0;
-    kd = 2; e = 5; f = 2.2;
+    kd = 2; e = 1; f = 2.2;
     if (hK < 2 || lo == 1) {
-      a = Math.floor(z + nz0); b = Math.floor(x + nz1); q = Math.floor($GPU_I[a * 1024 + b + 1] / 4096); w = Math.floor(q / 64); q = q - w * 64;
+      a = Math.floor(z + nz0 - 0.5); b = Math.floor(x + nz1 - 0.5); if (a < 0) a = 0; if (b < 0) b = 0; q = Math.floor($GPU_I[a * 1024 + b + 1] / 4096); w = Math.floor(q / 64); q = q - w * 64;
       // (which kind of ground: by chance, as often as there is of it)
-      f = nz0 * 7.7 + nz1 * 3.1; f = (f - Math.floor(f)) * 63; if (f < q + w) kd = 1; if (f < q) kd = 0; e = grH; f = 0.011;
+      f = nz0 * 7.7 + nz1 * 3.1; f = (f - Math.floor(f)) * 63; if (f < q + w) kd = 1; if (f < q) kd = 0; e = 0; f = 0.012;
     }
-    if (kd == 2) grass(o, e, f);
+    grass(o, e, f); if (gT > 0) kd = 2; if (kd == 2 && gH > 0.5 && e == 0) kd = 3;
   }
   if (lo == 1 && gT > 0) { hK = 1; hO = 0; lo = 0; }
   if (hK > 0 && hK <= 2) {
@@ -120,11 +133,11 @@ function surface() {
     else {
       M_LOD(tl, l); tb = IB1; mw = 2048; mh = 2048; tu = pX; tv = pZ;
       // the grain of that kind of ground, close by
-      gb = IB3; gm = 1024; q = 300; br = 0; if (kd == 1) { gb = IMB[IASP + 1]; gm = 512; q = 200; br = 349524; } if (kd == 2) { gb = grI; gm = 512; q = 170; br = grD; }
+      gm = 512; q = 170; br = kd * 349524; gb = IB3 + br;
       // (farther off the same grain four, sixteen ... times as large: there is something to see at every distance)
       f = Math.log(l * q + 0.0001) * 1.442695; lv = 0; if (f > 1.4) lv = Math.floor((f - 1.4) / 2 + nz1); if (lv > 5) lv = 5; k = 1; if (lv == 1) k = 0.25; if (lv == 2) k = 0.0625; if (lv == 3) k = 0.015625; if (lv == 4) k = 0.0039; if (lv == 5) k = 0.00098;
       q = q * k; gu = pX * q; gv = pZ * q; M_LOD(e, l * q);
-      if (e < 7) { as2 = 1; gl = e; bs = 1; if (lv > 0) bs = 0.6; if (kd == 0) bs = bs * 0.5; bl = e; if (kd == 0) bl = e - 1; k = 512 / gm; bu = gu * k; bv = gv * k; }
+      if (e < 7) { as2 = 1; gl = e; bs = 1; if (lv > 0) bs = 0.6; bl = e; bu = gu; bv = gv; }
     }
   } else if (hK == 3) {
     facing(hP, hU, hV, hO);
@@ -146,7 +159,7 @@ function surface() {
     // ---- a tree
     k = $GPU_T[hP * 10 + 6]; q = $GPU_F[hU]; q = q - Math.floor(q / 65536) * 65536; u = Math.floor(q / 2048); q = q - u * 2048; v = Math.floor(q / 64); q = q - v * 64;
     c = $GPU_C[IBT + hU]; r = Math.floor(c / 65536); g = Math.floor(c / 256) - r * 256; b = c - r * 65536 - g * 256; f = $GPU_T[hP * 10 + 8] * 0.0000067;
-    if (k == 3) { aR = r * r * f * lcR; aG = g * g * f * lcG; aB = b * b * f * lcB; } else { aR = r * r * f * ltR; aG = g * g * f * ltG; aB = b * b * f * ltB; }
+    aR = r * r * f * ltR; aG = g * g * f * ltG; aB = b * b * f * ltB;
     u = u / 15.5 - 1; v = v / 15.5 - 1; w = 1 - u * u - v * v; if (w < 0.01) w = 0.01; w = Math.sqrt(w); f = 1 / Math.sqrt(dx * dx + dz * dz + 0.000001);
     v = v + 0.35; ex = 0 - dz * f; ez = dx * f; nX = ex * u - dx * f * w; nY = v; nZ = ez * u - dz * f * w; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;
     sAO = q / 63 * 1.7 + 0.08; if (sAO > 1) sAO = 1; sTh = 1; sRo = 0.9;
@@ -166,8 +179,10 @@ function surface() {
     if (c > 0.99) { f = 0.0006 / (1.0006 - c); f = f * f * 0.12; if (c > 0.999985) f = f + 25; cR += suR * f; cG += suG * f; cB += suB * f; }
   } else if (hK <= 2) {
     aR = r1; aG = g1; aB = b1;
-    if (as2 == 1) { f = 1 - lv * 0.13; if (kd == 0) f = f * 0.75; if (kd > 0 && lv > 0) f = f * 1.15; aR = aR * (1 + (tR * 4 - 1) * f); aG = aG * (1 + (tG * 4 - 1) * f); aB = aB * (1 + (tB * 4 - 1) * f); }
-    if (kd == 0 && hK == 1) sRo = 0.6;
+    if (as2 == 1) { f = 1 - lv * 0.13; if (kd == 0) f = f * 0.85; if (kd > 0 && lv > 0) f = f * 1.15; aR = aR * (1 + (tR * 4 - 1) * f); aG = aG * (1 + (tG * 4 - 1) * f); aB = aB * (1 + (tB * 4 - 1) * f); }
+    if (kd >= 2 || hK == 2) sRo = 1;
+    // (corn: dark between its stalks, the ears light)
+    if (kd == 3) { f = 0.3 + 0.5 * gT; if (gT > 0.6) f += (gT - 0.6) * 1.5; if (gT == 0) f = 0.34; f = f * (0.78 + 0.44 * gR); aR = aR * f * 1.06; aG = aG * f; aB = aB * f * 0.86; sAO = 0.35 + gT * 0.85; if (sAO > 1) sAO = 1; bx = (gR - 0.5) * 0.7; f = gR * 7.3; bz = (f - Math.floor(f) - 0.5) * 0.7; }
     if (kd == 2 || hK == 2) { f = (0.5 + 1.05 * gT) * (0.74 + 0.52 * gR); aR = aR * f; aG = aG * f; aB = aB * f; sAO = 0.5 + gT * 0.8; if (sAO > 1) sAO = 1; bx = (gR - 0.5) * 0.6; f = gR * 7.3; bz = (f - Math.floor(f) - 0.5) * 0.6; }
     nX += bx; nZ += bz; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;
   } else if (hK == 3 && kd != 5) { if (ask == 1) { aR = aR * r1; aG = aG * g1; aB = aB * b1; } }
@@ -199,7 +214,7 @@ function surface() {
     f = OBK[hO]; if (f > 0) { u = 0.022 + 0.05 * tG * tR; aR += (u * 1.25 - aR) * f; aG += (u - aG) * f; aB += (u * 0.9 - aB) * f; sRo += (0.95 - sRo) * f; }
     // the bumps, along the two ways the picture lies
     f = 0.25 * k; if (m >= 8) f = 0; x = bx * f; y = bz * f; z = 0; if (sd == 0) { z = x; x = 0; } if (sd == 1) { z = y; y = 0; } o = hO * 16 - 16; x = x * OBJ[o + 14];
-    nX += OBJ[o + 1] * x + OBJ[o + 4] * y + OBJ[o + 7] * z; nY += OBJ[o + 2] * x + OBJ[o + 5] * y + OBJ[o + 8] * z; nZ += OBJ[o + 3] * x + OBJ[o + 6] * y + OBJ[o + 9] * z; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;
+    nX += obC(o + 1, x, y, z); nY += obC(o + 2, x, y, z); nZ += obC(o + 3, x, y, z); f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;
   }
 }
 
@@ -242,6 +257,7 @@ function light(ash) {
   }
   // what a rough thing mirrors: the blurred surroundings
   k = 2 * nv; hx = dx + nX * k; hy = dy + nY * k; hz = dz + nZ * k; a = hy * 5 + 0.5; if (a > 1) a = 1; if (a < 0) a = 0; if (hy < 0) hy = 0; around(hx, hy, hz); f = 1 - nv; f = f * f * f * f * f * (1 - sRo * 0.75); g = sAO * (0.65 + 0.35 * a);
-  s0 = 0.04 * m; k = 1; if (sMe > 0 && sRo < 0.36) k = 0;
+  // (grass: its blades hide the sky from one another)
+  s0 = 0.04 * m; if (sRo > 0.99) { s0 = 0.012; f = f * 0.1; } k = 1; if (sMe > 0 && sRo < 0.36) k = 0;
   cR += tR * g * (s0 + aR * sMe * k + f * (1 - s0)); cG += tG * g * (s0 + aG * sMe * k + f * (1 - s0)); cB += tB * g * (s0 + aB * sMe * k + f * (1 - s0));
 }

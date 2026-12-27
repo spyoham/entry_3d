@@ -17,16 +17,19 @@ function gUp(ax, az) {
   return y;
 }
 // of every tank: its kind, where the middle of its turret ring is on the ground, its left, up, forward (9), how its turret is turned (degrees to the left) and its gun raised,
-// how far the tracks have run (left, right), each wheel's height over where it is at rest (16), its paint, how burnt it is, whether its links are shown one by one
+// how far the tracks have run (left, right), each wheel's height over where it is at rest (16 on the left, 16 on the right), its paint, how burnt it is, whether its links are shown one by one
+let TFO = [], TFS = [], TFE = [];
 let NT = 0, TNK = [], TPX = [], TPY = [], TPZ = [], TRO = [], TTU = [], TGU = [], TRL = [], TRR = [], TWH = [], TSC = [], TBR = [], TLO = [], lodK = 2.4;
+// a turret blown off: s since then (0: it sits in its ring), how far from the ring it is (m, as the tank sees it), how it is tumbled (degrees), how fast all of that changes
+let THW = [], THX = [], THY = [], THZ = [], THP = [], THQ = [], THU = [], THV = [], tuX = 0, tuY = 0, tuZ = 0;
 // of every thing in OBJ: its paint, how high its 0 stands over the ground (50: it turns), how burnt it is
 let OBS = [], OBY = [], OBK = [], obN = 0;
 let m1 = 1, m2 = 0, m3 = 0, m4 = 0, m5 = 1, m6 = 0, m7 = 0, m8 = 0, m9 = 1, t1 = 1, t2 = 0, t3 = 0, t4 = 0, t5 = 1, t6 = 0, t7 = 0, t8 = 0, t9 = 1, tX = 0, tY = 0, tZ = 0, qX = 0, qY = 0, qZ = 0, obP = 0, obB = 0;
 function tankNew(ak, as) {
   let i = 0;
-  NT++; TNK.push(ak * 1); TPX.push(0); TPY.push(0); TPZ.push(0); TTU.push(0); TGU.push(0); TRL.push(0); TRR.push(0); TSC.push(as * 1); TBR.push(0); TLO.push(-1); while (i < 9) { TRO.push(0); i++; } i = 0; while (i < 16) { TWH.push(0); i++; }
+  NT++; TNK.push(ak * 1); TPX.push(0); TPY.push(0); TPZ.push(0); TTU.push(0); TGU.push(0); TRL.push(0); TRR.push(0); TSC.push(as * 1); TBR.push(0); TLO.push(-1); THW.push(0); THX.push(0); THY.push(0); THZ.push(0); THP.push(0); THQ.push(0); THU.push(0); THV.push(0); TFO.push(0); TFS.push(0); TFE.push(0); while (i < 9) { TRO.push(0); i++; } i = 0; while (i < 32) { TWH.push(0); i++; }
 }
-function tanksClear() { NT = 0; TNK = []; TPX = []; TPY = []; TPZ = []; TRO = []; TTU = []; TGU = []; TRL = []; TRR = []; TWH = []; TSC = []; TBR = []; TLO = []; NOB = 0; NTB = 0; TBA = []; TFA = []; obN = 0; OBX = []; OBJ = []; OBJ0 = []; OBS = []; OBY = []; OBK = []; }
+function tanksClear() { NT = 0; TNK = []; TPX = []; TPY = []; TPZ = []; TRO = []; TTU = []; TGU = []; TRL = []; TRR = []; TWH = []; TSC = []; TBR = []; TLO = []; THW = []; THX = []; THY = []; THZ = []; THP = []; THQ = []; THU = []; THV = []; TFO = []; TFS = []; TFE = []; NOB = 0; NTB = 0; TBA = []; TFA = []; obN = 0; OBX = []; OBJ = []; OBJ0 = []; OBS = []; OBY = []; OBK = []; }
 // tank ac at (ax, az), turned by aa (0: towards +z, 90: towards +x), on the ground as it lies there
 function tankSet(ac, ax, az, aa) {
   let c = ac * 1, b = c * 9 - 9, y = gUp(ax, az), l = 1 / Math.sqrt(gsX * gsX + gsZ * gsZ + 1), ux = 0 - gsX * l, uy = l, uz = 0 - gsZ * l, fx = sind(aa), fy = 0, fz = cosd(aa), d = fx * ux + fz * uz;
@@ -83,11 +86,17 @@ function tkFrame() { m1 = t1; m2 = t2; m3 = t3; m4 = t4; m5 = t5; m6 = t6; m7 = 
 function tkRoll(aa) { let s = sind(aa), c = cosd(aa); m1 = t1; m2 = t2; m3 = t3; m4 = t4 * c + t7 * s; m5 = t5 * c + t8 * s; m6 = t6 * c + t9 * s; m7 = t7 * c - t4 * s; m8 = t8 * c - t5 * s; m9 = t9 * c - t6 * s; }
 // the ball round the tank with the things af .. obN, for the rays (TBA), the farthest from the eye first
 let TFA = [];
-function tankBall(af) {
-  let j = NTB, b = 0, x = tX + t4 * 1.3, y = tY + t5 * 1.3, z = tZ + t6 * 1.3, d = (x - cX) * (x - cX) + (y - cY) * (y - cY) + (z - cZ) * (z - cZ), f = af - 1;
-  NTB++; while (TBA.length < NTB * 5) TBA.push(0); while (TFA.length < NTB) TFA.push(0);
-  while (j > 0 && TFA[j] < d) { TFA[j + 1] = TFA[j]; b = j * 5; TBA[b + 1] = TBA[b - 4]; TBA[b + 2] = TBA[b - 3]; TBA[b + 3] = TBA[b - 2]; TBA[b + 4] = TBA[b - 1]; TBA[b + 5] = TBA[b]; j = j - 1; }
-  TFA[j + 1] = d; b = j * 5; TBA[b + 1] = x; TBA[b + 2] = y; TBA[b + 3] = z; TBA[b + 4] = f; TBA[b + 5] = obN;
+function tankBall(af, ar) {
+  let j = NTB, b = 0, r = ar + Math.sqrt(tuX * tuX + tuY * tuY + tuZ * tuZ), x = tX + t4 * 1.3, y = tY + t5 * 1.3, z = tZ + t6 * 1.3, d = (x - cX) * (x - cX) + (y - cY) * (y - cY) + (z - cZ) * (z - cZ), f = af - 1;
+  NTB++; while (TBA.length < NTB * 6) TBA.push(0); while (TFA.length < NTB) TFA.push(0);
+  while (j > 0 && TFA[j] < d) { TFA[j + 1] = TFA[j]; b = j * 6; TBA[b + 1] = TBA[b - 5]; TBA[b + 2] = TBA[b - 4]; TBA[b + 3] = TBA[b - 3]; TBA[b + 4] = TBA[b - 2]; TBA[b + 5] = TBA[b - 1]; TBA[b + 6] = TBA[b]; j = j - 1; }
+  TFA[j + 1] = d; b = j * 6; TBA[b + 6] = r; TBA[b + 1] = x; TBA[b + 2] = y; TBA[b + 3] = z; TBA[b + 4] = f; TBA[b + 5] = obN;
+}
+// a turret in the air or on the ground: turned over (pitch, then roll)
+function tumble(ac) {
+  let s = sind(THP[ac]), d = cosd(THP[ac]), x = m7, y = m8, z = m9; tuX = THX[ac]; tuY = THY[ac]; tuZ = THZ[ac];
+  m7 = x * d + m4 * s; m8 = y * d + m5 * s; m9 = z * d + m6 * s; m4 = m4 * d - x * s; m5 = m5 * d - y * s; m6 = m6 * d - z * s;
+  s = sind(THQ[ac]); d = cosd(THQ[ac]); x = m1; y = m2; z = m3; m1 = x * d + m4 * s; m2 = y * d + m5 * s; m3 = z * d + m6 * s; m4 = m4 * d - x * s; m5 = m5 * d - y * s; m6 = m6 * d - z * s;
 }
 // where every thing of every tank is (OBJ) and was in the last picture (OBJ0): once a picture, not more
 function tanksPlace() {
@@ -98,20 +107,20 @@ function tanksPlace() {
     k = TNK[c] * TKN2 - TKN2; b = c * 9 - 9; r = TKI[k + 1]; t1 = TRO[b + 1]; t2 = TRO[b + 2]; t3 = TRO[b + 3]; t4 = TRO[b + 4]; t5 = TRO[b + 5]; t6 = TRO[b + 6]; t7 = TRO[b + 7]; t8 = TRO[b + 8]; t9 = TRO[b + 9]; tX = TPX[c]; tY = TPY[c]; tZ = TPZ[c]; obP = TSC[c]; obB = TBR[c];
     x = tX - cX; y = tY - cY; z = tZ - cZ; near = 0; if (Math.sqrt(x * x + y * y + z * z) * pixA * lodK < TKI[k + 11]) near = 1; if (near != TLO[c]) { TLO[c] = near; lay = 1; }
     // all of it (its frame is how the tank sees the ray); the hull
-    tkFrame(); tkAt(0, 0, 0); h0 = obN + 1; obPut(0, 1, 0); tkAt(0, TKI[k + 6], TKI[k + 7]); obPut(TKR[r], 1, TKI[k + 6]); j = r * 6 - 6; obBox(TKX[j + 1], TKX[j + 2] + TKI[k + 6], TKX[j + 3] + TKI[k + 7], TKX[j + 4], TKX[j + 5], TKX[j + 6]);
+    tkFrame(); tkAt(0, 0, 0); h0 = obN + 1; TFO[c] = h0; obPut(0, 1, 0); tkAt(0, TKI[k + 6], TKI[k + 7]); obPut(TKR[r], 1, TKI[k + 6]); j = r * 6 - 6; obBox(TKX[j + 1], TKX[j + 2] + TKI[k + 6], TKX[j + 3] + TKI[k + 7], TKX[j + 4], TKX[j + 5], TKX[j + 6]);
     // the turret, the gun
-    s = sind(TTU[c]); d = cosd(TTU[c]); tuS = s; tuC = d; m7 = t7 * d + t1 * s; m8 = t8 * d + t2 * s; m9 = t9 * d + t3 * s; m1 = t1 * d - t7 * s; m2 = t2 * d - t8 * s; m3 = t3 * d - t9 * s; tkAt(TKI[k + 12], TKI[k + 13], TKI[k + 14]); obPut(TKR[r + 1], 1, TKI[k + 13]); j += 6; tuBox(k, TKX[j + 1], TKX[j + 2], TKX[j + 3], TKX[j + 4], TKX[j + 5], TKX[j + 6]);
+    s = sind(TTU[c]); d = cosd(TTU[c]); tuS = s; tuC = d; m7 = t7 * d + t1 * s; m8 = t8 * d + t2 * s; m9 = t9 * d + t3 * s; m1 = t1 * d - t7 * s; m2 = t2 * d - t8 * s; m3 = t3 * d - t9 * s; tuX = 0; tuY = 0; tuZ = 0; if (THW[c] > 0) tumble(c); tkAt(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ); obPut(TKR[r + 1], 1, TKI[k + 13]); j += 6; tuBox(k, TKX[j + 1], TKX[j + 2], TKX[j + 3], TKX[j + 4], TKX[j + 5], TKX[j + 6]); if (THW[c] > 0) obBox(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ, 3, 3, 3);
     x = TKI[k + 15] - TKI[k + 12]; y = TKI[k + 16] - TKI[k + 13]; z = TKI[k + 17] - TKI[k + 14]; qX += m1 * x + m4 * y + m7 * z; qY += m2 * x + m5 * y + m8 * z; qZ += m3 * x + m6 * y + m9 * z;
     s = sind(TGU[c]); d = cosd(TGU[c]); a1 = m7; a2 = m8; a3 = m9; m7 = a1 * d + m4 * s; m8 = a2 * d + m5 * s; m9 = a3 * d + m6 * s; m4 = m4 * d - a1 * s; m5 = m5 * d - a2 * s; m6 = m6 * d - a3 * s; obPut(TKR[r + 2], 1, TKI[k + 16]);
-    j += 6; tuBox(k, x + TKX[j + 1], y + TKX[j + 2] * d + TKX[j + 3] * s, z + TKX[j + 3] * d - TKX[j + 2] * s, TKX[j + 4], TKX[j + 5] * d + TKX[j + 6] * Math.abs(s), TKX[j + 6] * d + TKX[j + 5] * Math.abs(s));
+    j += 6; tuBox(k, x + TKX[j + 1], y + TKX[j + 2] * d + TKX[j + 3] * s, z + TKX[j + 3] * d - TKX[j + 2] * s, TKX[j + 4], TKX[j + 5] * d + TKX[j + 6] * Math.abs(s), TKX[j + 6] * d + TKX[j + 5] * Math.abs(s)); if (THW[c] > 0) obBox(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ, 7, 7, 7);
     side = 0;
     while (side < 2) {
-      mi = 1; run = TRL[c]; if (side == 1) { mi = -1; run = TRR[c]; } X = TKI[k + 2] * mi; N = TKI[k + 9]; o = TKI[k + 8]; h1 = obN + 1; obPut(0, 1, 0);
+      mi = 1; run = TRL[c]; if (side == 1) { mi = -1; run = TRR[c]; } X = TKI[k + 2] * mi; N = TKI[k + 9]; o = TKI[k + 8]; h1 = obN + 1; if (side == 1) TFS[c] = h1; obPut(0, 1, 0);
       // the wheels from the front to the rear in two groups, the sprocket and the idler among them
       w = 0; l = TKI[k + 4]; e = Math.floor(l / 2) + 1; f = 0; if (TKI[k + 18] < TKI[k + 20]) f = l + 1;
       while (w < l + 2) {
         if (w == e) obEnd(h2); if (w == 0 || w == e) { h2 = obN + 1; obPut(0, 1, 0); }
-        if (w > 0 && w <= l) { i = TKI[k + 5] + w * 3; d = TKI[k + 3]; y = TWL[i - 1] + TWH[c * 16 - 16 + side * 8 + w]; z = TWL[i - 2]; j = r + 3 + TWL[i]; }
+        if (w > 0 && w <= l) { i = TKI[k + 5] + w * 3; d = TKI[k + 3]; y = TWL[i - 1] + TWH[c * 32 - 32 + side * 16 + w]; z = TWL[i - 2]; j = r + 3 + TWL[i]; }
         else if (w == f) { d = TKI[k + 22]; y = TKI[k + 19]; z = TKI[k + 18]; j = r + 5; } else { d = TKI[k + 23]; y = TKI[k + 21]; z = TKI[k + 20]; j = r + 6; }
         tkRoll(run / d * 57.29578); tkAt(X, y, z); obPut(TKR[j], mi, 50); j = j * 6 - 6; d = TKX[j + 5]; if (TKX[j + 6] > d) d = TKX[j + 6]; d = d * 1.015; obBox(X + TKX[j + 1] * mi, y, z, TKX[j + 4], d, d); w++;
       }
@@ -131,7 +140,7 @@ function tanksPlace() {
       }
       obEnd(h1); side++;
     }
-    obEnd(h0); obGroups(h0); tankBall(h0); c++;
+    obEnd(h0); obGroups(h0); tankBall(h0, TKI[k + 28]); TFE[c] = obN; c++;
   }
   // (fewer or more things than in the last picture: nothing is said to have moved)
   if (obN != NOB || lay == 1) { i = 1; n = obN * 16; while (i <= n) { OBJ0[i] = OBJ[i]; i++; } }

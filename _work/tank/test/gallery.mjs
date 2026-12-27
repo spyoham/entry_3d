@@ -1,0 +1,23 @@
+// A shooting gallery: N shells of one kind at random points of a tank that stands turned by so much, from so far. How many go through, what they do.
+//   node test/gallery.mjs out/test.ent [shots] ["shooter kind:shell,target kind,metres,degrees;…"]
+import { start } from './lib.mjs';
+const [work = 'out/test.ent', many = '300', what = ''] = process.argv.slice(2), w = await start(work), vm = w.vm; vm.tick(); w.set('tsN', 3); w.set('tsF', 0); while (w.get('state') !== 2) w.one();
+const at = Object.fromEntries(vm.model.lists.map((l, i) => [l.name, i])), A = (n) => vm.lists[at[n]], G = (n) => Number(w.get(n)), names = [...vm.listItems(at.TNM)], SPN = A('TKS').length / names.length, R = Math.PI / 180;
+const all = []; if (what) for (const q of what.split(';')) { const [a, b, d, t] = q.split(','), [k, s = 1] = a.split(':'); all.push([+k, +s, +b, +d, +t]); } else for (let a = 1; a <= names.length; a++) for (let b = 1; b <= names.length; b++) for (const t of [0, 35, 90]) all.push([a, 1, b, 500, t]);
+const quiet = () => { for (let c = 0; c < 16; c++) { if (c < A('UAL').length) { A('URL')[c] = 999; A('URS')[c] = 999; } A('AIC')[c] = 999; A('AIW')[c] = 999; A('WMO')[c] = 2; A('WTI')[c] = -99999; A('AIT')[c] = 0; } A('TKT')[0] = 100; A('TKT')[1] = 100; w.set('btT', 1); w.set('cpV', 0); w.set('cpO', 0); };
+const place = (c, k, x, z, h) => { const L = (n, v) => { A(n)[c - 1] = v; }; L('TNK', k); L('TSC', k); L('TPX', x); L('TPZ', z); L('UHD', h); L('UVL', 0); L('UTN', 0); L('UAL', 1); for (const n of ['UTH', 'UST', 'TTU', 'TGU', 'TBR', 'THW', 'UKL', 'UKR', 'UFI', 'UBN', 'UPA', 'URA', 'UPV', 'URV']) L(n, 0); for (const n of ['UEN', 'UGB', 'UBR', 'UTG']) L(n, 1); for (let i = 0; i < 30; i++) A('MDS')[(c - 1) * 30 + i] = 100; };
+quiet(); for (let c = 1; c <= 10; c++) if (c !== 6) place(c, 1, 60 + c * 14, 1980, 0); w.set('tsF', 2); w.one();
+console.log('shooter, shell > target, distance, turned: hits, through (of hits), of those: lost, by ammunition, crew, fire later; crew out each; tracks');
+const can = (s, d) => { const T = [100, 500, 1000, 1500, 2000], V = A('SHL').slice(s * 11 + 5, s * 11 + 10).map(Number), i = Math.max(0, Math.min(3, T.findIndex((t) => t >= d) - 1)); return V[i] + (V[i + 1] - V[i]) * (d - T[i]) / (T[i + 1] - T[i]); };
+for (const [ka, sh, kb, dist, turn] of all) {
+    const s = A('TKS')[(ka - 1) * SPN + 25] + sh - 1, v0 = A('SHL')[s * 11 + 3], air = A('SHL')[s * 11 + 10], n = { hit: 0, through: 0, lost: 0, ammo: 0, crew: 0, fire: 0, out: 0, track: 0, off: 0, stuck: 0, barrel: 0, burst: 0, arm: 0, odd: 0 }, X = 1760, Z = 700, back = 25;
+    for (let i = 0; i < +many; i++) {
+        quiet(); place(6, kb, X, Z, 180 + turn); for (let j = 0; j < 16; j++) A('SHA')[j] = 0; w.set('tsF', 1); w.one(); const y = A('TPY')[5], ax = (Math.random() * 2 - 1) * 1.7, ay = 0.35 + Math.random() * 2.35, v = v0 * Math.exp(-air * dist), dead = A('SCD')[5], h0 = G('htN');
+        // (it flies along +z towards the tank that looks along -z)
+        A('SHX')[0] = X + ax; A('SHY')[0] = y + ay + 0.02; A('SHZ')[0] = Z - back; A('SHU')[0] = 0; A('SHV')[0] = 0; A('SHW')[0] = v; A('SHO')[0] = 1; A('SHI')[0] = s; A('SHD')[0] = dist - back; A('SHA')[0] = 1; w.set('tsF', 4); w.one();
+        if (G('htN') > h0) { n.hit++; const r = G('htR'); if (r === 1) { n.through++; n.out += G('htM'); n.arm += G('htA'); if (A('SCD')[5] > dead) { n.lost++; if (G('htD') === 1) n.ammo++; else n.crew++; } else if (G('htF')) n.fire++; } else { n[['', '', 'off', 'stuck', 'burst', 'track', 'barrel'][r]]++; /* (stuck in less than it can go through) */ if (r === 3 && G('htA') < 0.85 * can(s, dist)) { n.odd++; if (process.argv.includes('--odd')) console.log('  odd: hits', G('htN') - h0, 'flies', A('SHA').slice(0, 2).join(), 'at', ax.toFixed(2), ay.toFixed(2), 'armour', G('htA').toFixed(0), 'angle', G('htG').toFixed(0), 'can', can(s, dist).toFixed(0), 'last triangle', G('hP'), 'of thing', G('hO') - A('TFO')[5], 'thick', A('$GPU_A')[G('hP') * 9 + 3], 'ways', Array.from({ length: Math.min(8, G('hcN')) }, (_, i) => A('HCS').slice(i * 8, i * 8 + 8).map((v) => (+v).toFixed(2)).join(' ')).join(' | ')); } } }
+    }
+    const p = (a, b) => (b ? Math.round(100 * a / b) + '%' : '-').padStart(4);
+    console.log(`${names[ka - 1]} ${[...vm.listItems(at.SHM)][s]} > ${names[kb - 1]} ${dist} m ${turn}°`.padEnd(48), 'hits', p(n.hit, +many), 'through', p(n.through, n.hit), '| lost', p(n.lost, n.through), 'ammo', p(n.ammo, n.through), 'crew', p(n.crew, n.through), 'fire', p(n.fire, n.through), 'out', (n.out / (n.through || 1)).toFixed(2), '| off', p(n.off, n.hit), 'stuck', p(n.stuck, n.hit), 'track', p(n.track, n.hit), 'barrel', p(n.barrel, n.hit), 'armour', (n.arm / (n.through || 1)).toFixed(0), n.odd ? `ODD ${n.odd}` : '');
+}
+process.exit(0);

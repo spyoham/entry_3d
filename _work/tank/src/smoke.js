@@ -45,7 +45,7 @@ function dim() {
 }
 
 // ---- where they come from and what becomes of them. PGN groups of PGS places; in each group pfO says which of its places are in use (the first pfN of them), in the order they are drawn
-const PGN = 24, PGS = 40;
+const PGN = 28, PGS = 40;
 let pfN = [], pfO = [], pfX = [], pfY = [], pfZ = [], pfU = [], pfV = [], pfW = [], pfR = [], pfA = [], pfL = [], pfK = [], pfS = [], pfC = [], pfD = [], pfE = [], pfI = [], pfG = [], pgO = [], pgD = [], pgT = 0, wiX = 1.2, wiZ = 0.5;
 // the kinds: colour (3), how thick, how fast it grows (m/s), how soon the air stops it, how fast it rises (m/s), heat, how long the heat lasts (s), falls (m/s²)
 let PFK = [
@@ -57,6 +57,7 @@ let PFK = [
   0.10, 0.092, 0.085, 0.95, 2.4, 2.4, 3.4, 2.0, 0.8, 0,    // 6 an explosion: fire, then black smoke
   0.085, 0.064, 0.042, 0.95, 0.9, 0.5, 0, 0, 1, 9.8,        // 7 earth
   0.4, 0.35, 0.3, 1, 3, 4, 0, 3.2, 0.12, 0,                 // 8 a flash
+  0.09, 0.12, 0.035, 0.5, 0.5, 1.2, 0, 0, 1, 2.2,           // 9 leaves
 ];
 function puffsClear() { let i = 1; pfN = []; pfO = []; pgO = []; while (i <= PGN) { pfN.push(0); pgO.push(i); if (pgD.length < i) pgD.push(0); i++; } i = 0; while (i < PGN * PGS) { pfO.push(mod(i, PGS) + 1); i++; } while (pfX.length < i) { pfX.push(0); pfY.push(0); pfZ.push(0); pfU.push(0); pfV.push(0); pfW.push(0); pfR.push(0); pfA.push(0); pfL.push(1); pfK.push(1); pfS.push(0); pfC.push(0); pfD.push(0); pfE.push(0); pfI.push(1); pfG.push(1); } while (SMP.length < i * 13) SMP.push(0); while (SMG.length < PGN * 6) SMG.push(0); NSG = 0; }
 // an puffs more in group ag, of kind ak, at ax ay az, as apart at most, moving with au av aw (some a third as fast, some faster) and aq any way, ar in radius, for al seconds
@@ -132,7 +133,8 @@ function puffsPlace() {
 // ---- what the game lets happen
 let fxG = 0;
 // a group for something new: an empty one, else the next in turn
-function fxNew() { let i = 1; while (i <= PGN) { if (pfN[i] == 0) { fxG = i; i = PGN; } else if (i == PGN) fxG = mod(fxG, PGN) + 1; i++; } }
+// (1 .. 16 are the tanks' and the wrecks' own: their dust, their fire)
+function fxNew() { let i = 17; while (i <= PGN) { if (pfN[i] == 0) { fxG = i; i = PGN; } else if (i == PGN) { fxG = fxG + 1; if (fxG > PGN || fxG < 17) fxG = 17; } i++; } }
 function fxFlash(ax, ay, az, ap) { flX = ax * 1; flY = ay * 1; flZ = az * 1; flP = ap * 1; }
 // a tank burning at ax ay az (group ag, adt seconds of it)
 function fxBurn(ag, ax, ay, az, adt) {

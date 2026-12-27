@@ -10,6 +10,8 @@
 //   5 ring    teeth, points a tooth, r inside, r foot, r tip, h
 // all: material, flags (1 mirrored too, 2 its foot is seen as well, 4 only its face, 8 no worn edges), place 3, angles 3 (1/4 degree), taper, copies (n; how: 0 along, 1 round the x axis, 2 round
 // an upright axis; three numbers)
+// arm: how many mm of armour a shell meets that hits this part. Plates and boxes: as thick as they are (h); turned things 10, tubes a third of r, unless told. A casting is always told:
+// [ahead, to the sides, behind, above and below]. What is hollow or thin (a stowage box, a lamp, a drum) is told too: { arm: 3 }.
 import { CTX } from '../../circuit/tools/codec.mjs';
 const R = Math.round, rad = Math.PI / 180;
 export const frame = ([a, p = 0, c = 0]) => {
@@ -20,10 +22,10 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export class Body {
     /** o: the point of the tank the body turns round (its own 0); everything is told in the tank's space */
     constructor(name, mats, o = [0, 0, 0]) { this.name = name; this.mats = mats; this.ops = []; this.o = o; }
-    add(kind, mat, at, ang, geo, { mir = 0, foot = 0, flat = 0, clean = 0, taper = 0, n = 1, how = 0, step = [0, 0, 0] } = {}) {
+    add(kind, mat, at, ang, geo, { mir = 0, foot = 0, flat = 0, clean = 0, taper = 0, n = 1, how = 0, step = [0, 0, 0], arm = 0 } = {}) {
         const m = this.mats.indexOf(mat); if (m < 0) throw new Error('no material ' + mat);
         const st = how === 0 ? step.map(R) : [R(step[0] * 4), R((step[1] ?? 0) - this.o[how === 1 ? 1 : 0]), R((step[2] ?? 0) - this.o[2])];
-        this.ops.push({ kind, m, flags: (mir ? 1 : 0) + (foot ? 2 : 0) + (flat ? 4 : 0) + (clean ? 8 : 0), at: at.map((v, i) => R(v - this.o[i])), ang: [0, 1, 2].map((i) => R((ang[i] ?? 0) * 4)), taper: R(taper), n, how, st, geo: geo.map(R) }); return this;
+        this.ops.push({ kind, m, flags: (mir ? 1 : 0) + (foot ? 2 : 0) + (flat ? 4 : 0) + (clean ? 8 : 0), at: at.map((v, i) => R(v - this.o[i])), ang: [0, 1, 2].map((i) => R((ang[i] ?? 0) * 4)), taper: R(taper), n, how, st, geo: geo.map(R), arm: Array.isArray(arm) ? arm.map(R) : R(arm) }); if (kind === 4 && !Array.isArray(arm)) this.untold = (this.untold ?? 0) + 1; return this;
     }
     /** at: the middle of its foot; size: [along U, along V, along W] (whole sizes) */
     box(mat, at, ang, [u, v, h], o) { return this.add(0, mat, at, ang, [u / 2, v / 2, h], o); }
@@ -91,6 +93,8 @@ export function wallOf(body, o, from = 0) {
         return { p: [p[0] * side, p[1], p[2]], n: [n[0] / l * side, n[1] / l, n[2] / l] };
     };
 }
+/** how much armour a part is, where its face looks along n (the tank's space): as src/tank.js reckons it */
+export const armOf = (o, n = [0, 0, 1]) => (Array.isArray(o.arm) ? (n[2] > 0 ? o.arm[0] : o.arm[2]) * n[2] ** 2 + o.arm[1] * n[0] ** 2 + o.arm[3] * n[1] ** 2 : o.arm || (o.kind === 0 ? o.geo[2] : o.kind === 1 || o.kind === 5 ? o.geo[o.kind === 5 ? 5 : 0] : o.kind === 3 ? o.geo[0] / 3 : 10));
 /** How many triangles a part becomes (as src/tank.js makes them, those without an area not counted) */
 export function triangles(o) {
     const c = o.n * (o.flags & 1 ? 2 : 1), g = o.geo;
@@ -106,6 +110,7 @@ export function write(W, c0, body, mat) {
         for (let i = 0; i < 3; i++) { W.sig(at(9 + i), o.at[i] - now[i]); now[i] = o.at[i]; }
         if (kind !== 3 && kind !== 4) for (let i = 0; i < 3; i++) { W.sig(at(12 + i), o.ang[i] - ang[i]); ang[i] = o.ang[i]; }
         W.num(at(15), o.taper); W.num(at(16), o.n - 1); if (o.n > 1) { W.num(at(17), o.how); o.st.forEach((v, i) => W.sig(at(18 + i + 3 * o.how), v)); }
+        if (kind === 4) (Array.isArray(o.arm) ? o.arm : [50, 50, 50, 20]).forEach((v, i) => W.num(at(64 + i), v)); else W.num(at(63), o.arm);
         const g = o.geo, L = last[kind], c = 27 + 6 * kind;
         if (kind === 0) g.forEach((v, i) => { W.sig(at(c + i), v - L[i]); L[i] = v; });
         else if (kind === 1) { W.sig(at(c), g[0] - L[0]); L[0] = g[0]; W.num(at(c + 1), g[1]); let u = 0, v = 0; for (let i = 2; i < g.length; i += 2) { W.sig(at(c + 2), g[i] - u); W.sig(at(c + 3), g[i + 1] - v); u = g[i]; v = g[i + 1]; } }

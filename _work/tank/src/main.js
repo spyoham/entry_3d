@@ -1,28 +1,33 @@
 // ============================================================
-// The first test: loading, how large the pictures are, the tests' own hooks (test/*.mjs), the viewer (view.js).
+// Loading, how large the pictures are, the game's states, the tests' own hooks (test/*.mjs, src/probe.js).
 // ============================================================
 let $SCROLL_Y = 0, $SCREEN = [], $SCREEN_W = 0, $SCREEN_H = 0, $SCREEN_FRAME = 0, $ACCEL = 0;
-// 0 loading, 1 there
+// 0 loading, 1 the title, 2 the battle, 3 how it went
 let state = 0, picN = 0, histOk = 0, ldN = 1, ldT = 0, ldSt = 0, ldPc = 0;
+// which texts are still to be read, one after the other; the era: its number, its first tank's - 1, how many it has
+let LDQ = [], ldQ = 0, erN = 1, erF = 0, erM = 0;
 // the card: 0 not asked for yet, 2 it draws, 3 it cannot; how large the pictures are (rays, by the step in QW), so large that one takes no longer than qLim ms. (After a step down the next try comes after 3 s, 6 s ..: something else may have kept the computer busy)
 let gpS = 0, gpN = 0, qR = 4, qT = 0, qCap = 9, qMs = 16, qLim = 27, qWt = 3, QW = [480, 640, 800, 960, 1120, 1280, 1440, 1600];
 let TKC = 0, TKG = 0;
 // the tests' (test/views.mjs): 1 on; a picture; a tank: number, kind, place, turn, turret, gun, tracks, paint, burnt; the eye
-let tsN = 0, tsG = 0, tsC = 0, tsK = 1, tsX = 0, tsZ = 0, tsA = 0, tsU = 0, tsE = 0, tsR = 0, tsI = 1, tsB = 0, tsY = 0, tsP = 0, tsF = 60, tsS = 0;
+let tsN = 0;
+let tsG = 0, tsC = 0, tsK = 1, tsX = 0, tsZ = 0, tsA = 0, tsU = 0, tsE = 0, tsR = 0, tsI = 1, tsB = 0, tsY = 0, tsP = 0, tsF = 60, tsS = 0; // (tests)
 // (something that happens, tsW seconds after it began)
-let tsM = 0, tsW = 0, tsV = 1;
+let tsM = 0, tsW = 0, tsV = 1; // (tests)
 function ldRoom() { ldNext(); }
 function halton(ai, ab) { let i = ai * 1, f = 1, r = 0; while (i > 0) { f = f / ab; r += f * mod(i, ab); i = idiv(i, ab); } return r; }
 // one whole picture: tW x tH rays, sW x sH on the screen
 function picture() {
-  skS = 0; if (pixA < 0.0004) skS = 7; if (pixA < 0.00015) skS = 10;
+  let b = 1, q = 0;
+  skS = 0; if (sgK > 0) { b = (TFO[PL] + 3) * 16 - 3; q = OBJ[b]; OBJ[b] = 0; } if (pixA < 0.0004) skS = 7; if (pixA < 0.00015) skS = 10;
   picN++; frN = mod(picN, 64); jX = halton(mod(picN, 16) + 1, 2); jY = halton(mod(picN, 16) + 1, 3); pixA = 2 * tanH / tW;
   roomFor(sW * sH);
   $GPU_ray(tW, tH);
   $GPU_look(tW, tH);
   if (NSG > 0 || aoOn == 1 || gpS < 2) $GPU_half(Math.ceil(tW / 2), Math.ceil(tH / 2), tW, tH);
   $GPU_sun(tW, tH, Math.ceil(tW / 2), Math.ceil(tH / 2));
-  $GPU_show(sW, sH, tW, tH, histOk);
+  $GPU_show(sW, sH, tW, tH, histOk); if (sgK > 0) OBJ[b] = q;
+  if (hxS == 1) { xrO = xrB; $GPU_xray(hxW, hxH); xrO = 0; }
   $GPU_tone(sW, sH);
   $GPU_keep(sW, sH);
   histOk = 1; eyeKeep(); $SCREEN_W = sW; $SCREEN_H = sH; $SCREEN_FRAME += 1;
@@ -46,37 +51,62 @@ function sizes(adt) {
     w = QW[qR]; tW = w; tH = w * 9 / 16; w = 1600; if (qR < 3) w = 1280; if (w != sW) histOk = 0; sW = w; sH = w * 9 / 16;
   }
 }
+// what is to be loaded: aw 0 everything, 1 another era's tanks, 2 another map, 3 both
+function loadGo(aw) {
+  LDQ = []; if (aw == 0) LDQ.push(1); if (aw != 1) LDQ.push(NERA + mapN * 2); if (aw != 2) LDQ.push(1 + erN); LDQ.push(NERA + mapN * 2 + 1);
+  erF = ERF[erN] * 1; erM = ERF[erN + 1] - erF; ldQ = 1; ldSt = 1; state = 0; ldBegin(LDQ[1]);
+  txOff(1, NTX); tx(1, NAME, 0, 24, 30, 0, PALE); tx(2, '불러오는 중', 0, -44, 8, 0, '#c4cac2');
+}
 // some of the loader's work: as much as fits into a frame
 function loadSome() {
   let i = 0, t = 0, d = 0;
-  if (ldSt == 0) { ldBegin(1); ldSt = 1; }
-  while (i < ldN && ldDone == 0 && ldSt < 3) { loadStep(); i++; }
+  if (ldSt == 0) { loadGo(0); plK = erF + 1; }
+  while (i < ldN && ldDone == 0) { loadStep(); i++; }
   t = timer(); d = t - ldT; ldT = t; if (d < 0.05) ldN = Math.ceil(ldN * 1.4); if (d > 0.1) ldN = Math.ceil(ldN / 2);
-  ldPc = (ldJ - JBS[ldP]) / (JBS[ldP + 1] - JBS[ldP]) * 50 + ldSt * 50 - 50;
-  if (ldDone == 1 && ldSt == 1) {
+  ldPc = ((ldJ - JBS[ldP]) / (JBS[ldP + 1] - JBS[ldP]) + ldQ - 1) / LDQ.length * 84;
+  if (ldDone == 1) {
+   if (ldP == 1) {
     IB3 = IMB[IASP]; IBT = IMB[TREEIMG]; TKC = IMB[ITKC]; TKG = IMB[ITKG]; smI = IMB[ITKP]; puffsClear();
     i = 0; while (i < NMAT) { t = MT[i * 12 + 9]; if (t > 0) { MT[i * 12 + 10] = IMB[t]; MT[i * 12 + 11] = IMS[t * 2 - 1]; MT[i * 12 + 12] = IMS[t * 2]; } i++; }
-    ldSt = 2; ldBegin(mapN + 1);
-  } else if (ldDone == 1) { IB1 = IMB[IALB]; IB2 = IMB[IFAR]; $GPU_SEND += 1; skySet(1); roomFor(1440000); state = 1; ldSt = 3; histOk = 0; }
+   }
+   if (ldP == 1 + erN) { kT = $GPU_T.length; kA = $GPU_A.length; kB = $GPU_B.length; }
+   ldQ++; if (ldQ <= LDQ.length) ldBegin(LDQ[ldQ]); else { IB1 = IMB[IALB]; IB2 = IMB[IFAR]; $GPU_SEND += 1; skySet(skK); roomFor(1440000); ldSt = 3; histOk = 0; nvS = 0; }
+  }
 }
 on('start', 'main', function () {
-  let now = 0, last = 0, dt = 0;
-  // (the viewer's lines of text and its brush)
-  main$me = 1; while (main$me < 6) { if (main$me != 4) cloneSelf(); main$me++; }
-  timerStart(); hide();
+  let now = 0, last = 0, dt = 0, i = 0;
+  // (a clone for the brush, one for every line of text)
+  txInit(); main$me = NTX + 1; cloneSelf(); main$me = 0; while (main$me < NTX) { main$me++; cloneSelf(); }
+  timerStart(); hide(); tx(1, NAME, 0, 24, 30, 0, PALE);
   for (;;) {
     now = timer(); dt = now - last; last = now; if (dt > 0.1) dt = 0.1; if (dt < 0.001) dt = 0.001;
     if (state == 0) {
-      if ($ACCEL != 1) { write('이 작품은 크롬 확장 프로그램 “엔트리 가속기”(1.13 이상)에서만 움직입니다.'); show(); } else loadSome();
-    } else if (tsN > 0) {
-      // ---- the tests' own way: nothing but what they ask for
-      if (tsC > 0) { while (NT < tsC) tankNew(tsK, tsI); TNK[tsC] = tsK; TSC[tsC] = tsI; TTU[tsC] = tsU; TGU[tsC] = tsE; TRL[tsC] = tsR; TRR[tsC] = tsR; TBR[tsC] = tsB; tankSet(tsC, tsX, tsZ, tsA); tsC = 0; }
-      if (tsS > 0) { skySet(tsS); tsS = 0; }
-      if (tsM > 0) { fxTest(tsM, tsV, tsW); tsM = 0; }
-      if (tsN == 2) { battle(dt); pixA = 2 * tanH / tW; tanksPlace(); puffsPlace(); picture(); }
-      if (tsG > 0) { look(tsY, tsP, 0, tsF); pixA = 2 * tanH / tW; if (tsG == 2) { histOk = 0; eyeKeep(); } tanksPlace(); puffsPlace(); picture(); tsG = 0; }
+      if ($ACCEL != 1) { tx(2, '이 작품은 크롬 확장 프로그램 “엔트리 가속기”(1.13 이상)에서만 움직입니다', 0, -44, 9, 0, GOLD); }
+      else if (ldSt < 3) loadSome();
+      else if (nvS < 9) { i = 0; while (i < 3 && nvS < 9) { navMake(); i++; } ldPc = 90; }
+      else if (tsN == 3) { ldSt = 4; auP = 1; battleNew(); } // (tests)
+      else if (gpS >= 2 && tsN == 0) { ldSt = 4; titleNew(); }
+      else {
+        // the card's programs, while small pictures are made: a tank, a hit, the smoke
+        if (ldSt == 3) { ldSt = 4; titleNew(); state = 0; tx(1, NAME, 0, 24, 30, 0, PALE); if (gpS < 2) tx(2, '그래픽 카드를 준비하는 중', 0, -44, 8, 0, '#c4cac2'); fxNew(); puffs(fxG, 3, 6, 704, TPY[1] + 1, 1068, 1, 0, 1, 0, 1, 1, 60); }
+        hxC = 1; hxT = 3; if (HMD.length == 0) hitOpen(1); sizes(dt); titleEye(0.0001); tanksPlace(); xrayPlace(0); puffsPlace(); picture(); ldPc = 94 + gpS; if (gpS >= 2) { hxT = 0; hxS = 0; if (tsN == 0) titleNew(); else { state = 1; unitsClear(); puffsClear(); } }
+      }
+    } else if (tsN > 0) { // (tests)
+      // ---- the tests' own way: nothing but what they ask for // (tests)
+      if (tsC > 0) { while (NT < tsC) tankNew(tsK, tsI); TNK[tsC] = tsK; TSC[tsC] = tsI; TTU[tsC] = tsU; TGU[tsC] = tsE; TRL[tsC] = tsR; TRR[tsC] = tsR; TBR[tsC] = tsB; tankSet(tsC, tsX, tsZ, tsA); tsC = 0; } // (tests)
+      if (tsS > 0 && tsN != 3) { skySet(tsS); tsS = 0; } // (tests)
+      if (tsM > 0) { fxTest(tsM, tsV, tsW); tsM = 0; } // (tests)
+      if (tsN == 3) { if (tsS == 9) { tsS = 0; battleNew(); } i = 0; while (i < tsF) { war(0.0333333); tanksPlace(); i++; } tsF = 0; } // (tests)
+      if (tsN == 2) { clock(dt); pixA = 2 * tanH / tW; tanksPlace(); puffsPlace(); picture(); } // (tests)
+      if (tsG > 0) { look(tsY, tsP, 0, tsF); pixA = 2 * tanH / tW; if (tsG == 2) { histOk = 0; eyeKeep(); } tanksPlace(); puffsPlace(); picture(); tsG = 0; } // (tests)
     } else {
-      view(dt);
+      // ---- the game
+      keysOnce(); if (state != 2 || paU == 1) $SCROLL_Y = 0; sizes(dt); pixA = 2 * tanH / tW; xPu = sind(now * 900);
+      // (the tests put a tank somewhere, whole again)
+      if (tsC > 0) { TNK[tsC] = tsK; TSC[tsC] = tsK; unitPut(tsC, tsX, tsZ, tsA); AIW[tsC] = tsW; URL[tsC] = tsW; AIC[tsC] = tsW; WMO[tsC] = 2; WTI[tsC] = 0 - tsW * 9; WGA[tsC] = tsA * 1; WGX[tsC] = tsX * 1; WGZ[tsC] = tsZ * 1; tsC = 0; } // (tests)
+      if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); if (kyN == 13 || kyN == 32) titleNew(); }
+      if (state == 2 && paU == 0) sndStep(dt);
+      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; tanksPlace(); xrayPlace(dt); puffsPlace(); picture();
     }
   }
 });

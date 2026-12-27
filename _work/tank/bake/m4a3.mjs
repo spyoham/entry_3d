@@ -1,0 +1,138 @@
+// M4A3(76)W: the Sherman with the 47 degree front, wet stowage, the T23 turret and the 76 mm gun, 1944. Lengths in mm. Known measures (afvdatabase.com/usa/m4sherman.html, after Hunnicutt; TM 9-759, 1944): 6273 long without the gun, 2667 wide, gun axis 2286
+// high, 2972 to the top; bogies 1448 apart, 79 shoes of 152.4; front 64 at 47 degrees, nose 108 to 51, sides 38, rear 38 at 10 and 22 degrees, roof 19, floor 25 / 13; turret all round 64, roof 25, shield 89; 71 rounds: 35 and 30 under the floor in water, 6 at hand
+// (the.shadock.free.fr/sherman_minutia/manufacturer/m4a376w/m4a3_76w.html). The rest is measured in photos of M4A3(76)Ws whose cameras were worked out from those. Places are told from the middle of the turret ring, that is 168 behind the second bogie's.
+// Penetration at 0 degrees: Bird & Livingston (en.wikipedia.org/wiki/76_mm_gun_M1). The muzzle brake is that of late 1944.
+import { Body, wallOf, frame } from './parts.mjs'; import { way } from './track.mjs';
+import { A, BK, L, UP, X, PITCH, AXLE, PIN, ARM, bogies, wheel, sprocket, idler, shoe, cover, guards, star, loop, lamp, nut } from './sherman.mjs';
+const rad = Math.PI / 180, S47 = Math.sin(47 * rad), C47 = Math.cos(47 * rad);
+export default function m4a3(M) {
+    // the front plate's outer face, the rear plate's; the upper edge of the sides, the deck's middle part, its side parts
+    const H = 1887, S = 1245, K = 0.1222, fz = (y) => 2278 - (y - S) * 1.0724, bz = (y) => -2809 + (y - S) * 0.3755, sy = (z) => H - Math.max(0, 416 - z) * K, dy = (z) => H - Math.max(0, -626 - z) * K, F = [0, 47], B = [180, 20.5], DK = [180, 83], E = -2661;
+    const on = (x, y, d = 0) => [x, y + d * S47, fz(y) + d * C47], at = (x, y, d = 0) => [x, y + d * 0.35, bz(y) - d * 0.937], dk = (x, z, d = 0) => [x, dy(z) + d, z], pn = (x, z, d = 0) => [x, Math.min(dy(z), sy(z) + (1308 - Math.abs(x)) * 0.2506) + d, z], SK = [-116, 74.5, -63.25]; // (SK: the deck's right strip)
+    // ================================================================ the hull
+    const h = new Body('hull', M, [0, 1100, 0]);
+    // ---- armour
+    h.plate('paint', [[-1307, S, fz(S)], [1307, S, fz(S)], [1307, H, fz(H)], [-1307, H, fz(H)]], 64, { out: [0, 1, 1] });
+    h.plate('paint', [[1308, S, fz(S) - 3], [1308, H - 1, fz(H) - 3], [1308, H - 1, 416], [1308, 1504, -2706], [1308, S, bz(S) + 9]], 38, { mir: 1, out: [1, 0, 0] });
+    h.plate('paint', [[-1307, S, bz(S)], [1307, S, bz(S)], [1307, 1505, bz(1505)], [800, 1638, E], [-800, 1638, E], [-1307, 1505, bz(1505)]], 38, { out: [0, 0, -1] });
+    h.plate('paint', [[-1306, H, fz(H) - 3], [1306, H, fz(H) - 3], [1306, H, 416], [800, H, -626], [-800, H, -626], [-1306, H, 416]], 19, { out: [0, 1, 0] });
+    h.plate('paint', [[1307, H, 416], [801, H, -626], [801, dy(E), E], [1307, 1505, -2710]], 19, { mir: 1, out: [0, 1, 0] }); h.plate('paint', [[-799, H, -627], [799, H, -627], [799, dy(E), E], [-799, dy(E), E]], 13, { out: [0, 1, 0] });
+    h.plate('paint', [[820, 1250, 2210], [820, 480, 2170], [820, 432, 2100], [820, 432, -2080], [820, 582, -2221], [820, 1250, -2339]], 38, { mir: 1, out: [1, 0, 0] });
+    h.plate('paint', [[-818, 431, 2180], [818, 431, 2180], [818, 431, 600], [-818, 431, 600]], 25, { out: [0, -1, 0] }); h.plate('paint', [[-818, 431, 600], [818, 431, 600], [818, 431, -2085], [-818, 431, -2085]], 13, { out: [0, -1, 0] });
+    h.plate('paint', [[-818, 431, -2085], [818, 431, -2085], [818, 580, -2226], [-818, 580, -2226]], 38, { out: [0, -1, -1] }); h.plate('paint', [[-818, 580, -2226], [818, 580, -2226], [818, 1250, -2344], [-818, 1250, -2344]], 38, { out: [0, 0, -1] });
+    h.plate('black', [[806, S + 3, 2265], [1300, S + 3, 2265], [1300, S + 3, -2800], [806, S + 3, -2800]], 12, { mir: 1, out: [0, -1, 0], flat: 1 }); h.plate('black', [[-820, S + 4, -2342], [820, S + 4, -2342], [820, S + 4, -2804], [-820, S + 4, -2804]], 12, { out: [0, -1, 0], flat: 1 });
+    // ---- the nose: one casting with a sharp edge, thickest there
+    cover(h, [[432, 2200, 2400], [480, 2310, 2500], [540, 2420, 2665], [620, 2600, 2728], [700, 2735, 2755], [800, 2785, 2775], [880, 2784, 2784], [960, 2740, 2740], [1292, 2222, 2222]], 808, 2170, [60, 51, 51, 51]); h.box('cast', [0, 640, 2560], [0, 0], [1500, 10, 30], { arm: 48 });
+    h.box('paint', on(0, 1322), F, [1610, 74, 24]); nut(h, 'paint', on(-716, 1326, 24), F, 18, 14, 17, 0, [89, 0, 0]);
+    // (the ears to tow it by, two and two; steps)
+    h.prism('cast', [300, 0, 0], L, 26, [[2560, 800], [2720, 790], [2768, 740], [2760, 690], [2716, 662], [2560, 640]].map(([z, y]) => [-z, y]), { mir: 1, n: 2, step: [70, 0, 0], foot: 1, arm: 15 }); h.turned('black', [298, 722, 2722], L, 10, [[0, 0], [0, 20], [100, 20], [100, 0]], { mir: 1, clean: 1 }); loop(h, 'paint', 10, [430, 700, 2720], [535, 700, 2720], [0, 0, 1], 70, { mir: 1 });
+    // ---- the machine gun in its ball, the frame for its cover
+    h.turned('cast', on(-517, 1440, -30), [0, 26], 22, [[0, 200], [50, 186], [98, 154], [122, 124], [108, 104]], { arm: 40 }); h.turned('cast', [-517, 1470, 2100], A, 18, [[0, 112], [50, 102], [84, 78], [104, 42], [108, 0]], { arm: 40 }); h.turned('steel', [-517, 1470, 2200], A, 10, [[0, 24], [60, 22], [64, 15], [260, 14], [262, 0]]);
+    h.tube('paint', 9, 5, [[-610, 1362], [-690, 1378], [-712, 1430], [-704, 1590], [-650, 1652], [-384, 1652], [-330, 1590], [-322, 1430], [-344, 1378], [-424, 1362]].map(([x, y]) => on(x, y, 5)));
+    // ---- lamps, eyes to lift it by, the siren, the welds
+    lamp(h, on, 935, 1478); loop(h, 'cast', 25, on(1222, 1600), on(1222, 1688), [0, S47, C47], 122, { mir: 1 });
+    h.turned('paint', on(1150, 1440, 62), F, 14, [[0, 0], [0, 74], [10, 78], [70, 44], [96, 40], [100, 0]], { arm: 3 }); h.box('paint', on(1150, 1440), F, [40, 90, 66], { arm: 3 }); h.tube('weld', 12, 5, [[1306, S, fz(S) - 2], [1306, H, fz(H) - 2]], { mir: 1 });
+    // ---- the crutch for the gun, laid back on the plate (its hinges halfway up, its ring over the roof's edge)
+    h.prism('cast', on(0, 1550, 16), F, 28, [[26, 351], [77, 351], [247, 0], [200, -14]], { mir: 1, foot: 1, arm: 5 }); h.prism('cast', on(0, 1550, 12), F, 36, [[-78, 331], [78, 331], [86, 461], [-86, 461]], { foot: 1, taper: 3, arm: 5 }); h.box('cast', on(224, 1550), F, [70, 96, 50], { mir: 1, taper: 8, arm: 5 }); h.turned('cast', on(0, 1921, 10), F, 18, [[0, 80], [0, 106], [40, 106], [40, 80], [0, 80]], { arm: 5 });
+    // ---- the roof ahead: the drivers' hatches with periscopes, the slots before them, the fan
+    { const lid = [[-262, -170], [-222, -232], [150, -232], [238, -170], [262, -60], [262, 60], [238, 170], [150, 232], [-222, 232], [-262, 170]].map(([u, v]) => [-u, v]); h.prism('black', [566, H, 1190], UP, 2, lid.map(([u, v]) => [u * 1.035, v * 1.04]), { mir: 1, flat: 1, clean: 1 }); h.prism('paint', [566, H - 4, 1190], UP, 28, lid, { mir: 1, taper: 5, arm: 19 }); }
+    h.turned('paint', [540, H + 16, 1200], UP, 18, [[0, 108], [10, 106], [14, 92], [14, 0]], { mir: 1, arm: 5 }); h.box('paint', [540, H + 28, 1200], [14, 90], [150, 70, 44], { mir: 1, taper: 8, arm: 3 }); h.box('black', [548, H + 52, 1234], [14, 8], [116, 28, 3], { mir: 1, clean: 1 });
+    h.box('paint', [858, H, 1190], UP, [60, 220, 44], { mir: 1, taper: 6, arm: 5 }); h.tube('paint', 18, 7, [[832, H + 36, 1050], [832, H + 36, 1330]], { mir: 1 }); h.box('paint', [310, H - 2, 1508], UP, [216, 96, 22], { mir: 1, taper: 5, arm: 3 }); h.box('black', [310, H + 19, 1510], UP, [150, 42, 3], { mir: 1, clean: 1 }); loop(h, 'paint', 8, [366, H + 22, 1240], [398, H + 22, 1352], [0, 1, 0], 38, { mir: 1 });
+    h.tube('cast', 13, 6, [[-120, H + 4, 1150], [-130, H + 4, 1330], [-60, H + 4, 1412], [120, H + 4, 1412], [190, H + 4, 1330], [180, H + 4, 1150]]); h.box('paint', [310, H - 4, 1570], UP, [240, 22, 17], { mir: 1, arm: 5 }); h.tube('paint', 6, 5, [[452, H + 26, 1284], [452, H + 106, 1284], [612, H + 106, 1244], [612, H + 26, 1244]], { mir: 1 });
+    h.turned('cast', [-1110, H, 1053], UP, 20, [[0, 170], [14, 166], [34, 144], [52, 136], [54, 122], [40, 120]]); h.turned('cast', [-1110, H, 1053], UP, 16, [[30, 114], [62, 110], [74, 90], [78, 0]]);
+    // ---- plates welded on along the edges
+    h.box('paint', [1308, 1262, -250], L, [5040, 34, 8], { mir: 1, arm: 5 }); nut(h, 'paint', [1316, 1262, 2100], L, 11, 8, 9, 0, [0, 0, -580], { mir: 1 }); guards(h, 2278, 796);
+    h.plate('paint', [[1000, S, bz(S) - 2], [1306, S, bz(S) - 2], [1306, 1196, -2943], [1000, 1196, -2943]], 5, { mir: 1, foot: 1, out: [0, 1, -1] });
+    // ================================================================ the deck over the engine
+    // ---- the wall round the turret's foot, square behind (its top level: the turret passes over it)
+    h.turned('cast', [0, H - 6, 0], UP, 40, [[0, 1124], [48, 1106], [74, 1098], [74, 1078], [0, 1070]], { arm: 15 }); h.turned('black', [0, H + 2, 0], UP, 40, [[0, 1072], [0, 1000], [96, 1000]], { clean: 1, arm: 0 }); h.plate('paint', [[875, 1907, -640], [875, 1907, -1181], [875, 1785, -1181], [875, 1850, -640]], 18, { mir: 1, out: [1, 0, 0], arm: 10 }); h.box('paint', dk(0, -1172, -14), DK, [1732, 18, 102], { arm: 10 });
+    // ---- the two doors: bars over the dark, cross bars, frames, hinges, the latch
+    { const m = -1627; h.box('black', dk(0, m, 1), DK, [1490, 890, 1], { flat: 1, clean: 1 }); h.box('paint', dk(34, m, 9), DK, [11, 880, 3], { n: 35, step: [20, 0, 0], mir: 1, flat: 1, clean: 1 }); h.box('paint', dk(0, -1181, 0), DK, [1530, 26, 16], { n: 5, step: [0, -27, -223], arm: 5 });
+        h.box('paint', dk(0, m, 0), DK, [40, 900, 20], { arm: 5 }); h.box('paint', dk(754, m, 0), DK, [30, 900, 18], { mir: 1, arm: 5 }); h.box('paint', dk(780, -1290, 0), DK, [70, 130, 26], { mir: 1, n: 2, step: [0, -82, -670], arm: 5 }); }
+    h.box('black', dk(0, -2116, 0.6), DK, [1600, 5, 2], { clean: 1, flat: 1 }); h.box('black', dk(796, -1880, 0.6), DK, [5, 1530, 2], { mir: 1, clean: 1, flat: 1 }); nut(h, 'paint', pn(826, -1240, -3), DK, 14, 12, 8, 0, [0, -24, -196], { mir: 1 }); nut(h, 'paint', dk(-600, -2610), DK, 13, 9, 5, 0, [300, 0, 0]);
+    // ---- caps in round walls: the fuel's, the water's
+    { const y = pn(940, -1140)[1]; h.turned('cast', [940, y - 55, -1140], UP, 22, [[0, 188], [93, 180], [101, 172], [101, 158], [59, 154]], { mir: 1, arm: 12 }); h.turned('cast', [940, y - 34, -1140], UP, 16, [[0, 113], [40, 108], [60, 70], [66, 0]], { mir: 1, arm: 5 }); h.box('paint', [940, y + 24, -1140], UP, [56, 220, 20], { mir: 1, arm: 3 }); }
+    h.turned('cast', dk(260, -1040, -6), DK, 18, [[0, 126], [24, 120], [44, 84], [52, 0]], { arm: 5 }); h.box('paint', dk(260, -1040, 38), DK, [50, 210, 18], { arm: 3 });
+    // ---- the plate behind: handles, the wrench for the tracks, the hammer, the hinges of the flap
+    loop(h, 'paint', 8, dk(690, -2540), dk(690, -2630), [0, 1, 0], 36, { mir: 1 }); h.tube('steel', 15, 6, [dk(560, -2190, 26), dk(-420, -2190, 26)]); h.turned('steel', dk(590, -2190, 8), DK, 10, [[0, 52], [34, 52], [34, 28], [0, 28]], { clean: 1 }); h.box('steel', dk(-450, -2190, 12), DK, [120, 44, 24], { taper: 6 });
+    h.tube('wood', 18, 6, [dk(420, -2420, 34), dk(-400, -2420, 34)]); h.box('steel', dk(-440, -2420, 0), DK, [76, 170, 76], { taper: 10 }); h.box('steel', dk(300, -2420, 0), DK, [30, 90, 44], { n: 2, step: [-500, 0, 0], arm: 3 }); h.box('paint', at(-560, 1598), B, [120, 80, 30], { n: 3, step: [560, 0, 0], arm: 5 });
+    // ---- at the back corners: eyes, lamps with guards; stops
+    loop(h, 'cast', 21, pn(1080, -2210), pn(1080, -2300), [0.3, 0.95, 0], 116, { mir: 1 }); h.box('steel', pn(1190, -1660, -4), DK, [16, 110, 120], { mir: 1, arm: 3 });
+    { const [, y] = pn(1190, -2610); h.turned('paint', [1190, y + 62, -2560], BK, 14, [[0, 30], [14, 60], [92, 62], [96, 54], [96, 0]], { mir: 1, arm: 3 }); h.box('glass', [1190, y + 76, -2655], BK, [66, 20, 4], { mir: 1, clean: 1 }); h.tube('paint', 8, 5, [[1106, y + 20, -2590], [1108, y + 96, -2612], [1150, y + 146, -2618], [1230, y + 146, -2618], [1272, y + 96, -2612], [1274, y - 40, -2590]], { mir: 1 }); }
+    // ---- tools on the right: shovel, axe, bar; the cable on the left
+    h.tube('wood', 17, 6, [pn(-1060, -1420, 34), pn(-1060, -2010, 34)]); h.prism('steel', pn(-1060, -1300, 14), SK, 9, [[-88, -150], [88, -150], [96, 0], [70, 100], [0, 140], [-70, 100], [-96, 0]], { arm: 3 }); h.tube('wood', 17, 6, [pn(-950, -1430, 34), pn(-950, -2060, 34)]); h.prism('steel', pn(-960, -2090, 22), SK, 26, [[-70, -40], [40, -52], [100, -86], [100, 86], [40, 52], [-70, 40]], { arm: 5 });
+    h.tube('steel', 13, 6, [pn(-1210, -300, 24), pn(-1230, -1500, 24)]); h.box('steel', pn(-1010, -1560, -30), SK, [220, 26, 62], { n: 2, step: [0, -47, -380], arm: 3 });
+    h.tube('cable', 13, 7, [[1290, 1560, 1850], [1292, 1896, 1300], [1284, 1901, 450], [1284, sy(-900) + 14, -900], [1290, sy(-1900) + 14, -1900], [1230, sy(-2300) + 40, -2300]]); h.box('steel', [1284, sy(300) - 6, 300], DK, [60, 30, 34], { n: 4, step: [0, -83, -680], arm: 3 });
+    // ================================================================ behind
+    // ---- the louvre under the overhang: four sheets, walls between them
+    h.box('paint', [0, 1212, -2890], [180, 72], [1450, 270, 5], { n: 4, step: [0, -58, 0], foot: 1, arm: 3 }); h.plate('paint', [[728, 1250, -2762], [728, 1176, -3018], [728, 976, -3018], [728, 1020, -2762]], 6, { mir: 1, foot: 1, arm: 3, out: [1, 0, 0] }); h.plate('paint', [[250, 1250, -2762], [250, 1176, -3016], [250, 981, -3016], [250, 1020, -2762]], 6, { mir: 1, foot: 1, arm: 3, out: [1, 0, 0] });
+    // ---- the lower plate: two doors, ears with shackles, the hook, the brackets of the idlers
+    const lz = (y) => -2226 - (y - 580) * 0.176, LB = [180, -10]; h.box('paint', [0, 900, lz(900)], LB, [1040, 440, 14], { arm: 20 }); h.box('black', [0, 900, lz(900) - 15.4], LB, [7, 440, 1], { clean: 1, flat: 1 }); nut(h, 'steel', [-460, 720, lz(720) - 14], LB, 15, 11, 5, 0, [230, 0, 0]);
+    h.prism('cast', [430, 0, 0], L, 32, [[-2190, 700], [-2320, 690], [-2356, 640], [-2340, 590], [-2290, 566], [-2170, 560]].map(([z, y]) => [-z, y]), { mir: 1, n: 2, step: [90, 0, 0], foot: 1, arm: 15 }); h.turned('steel', [424, 636, -2306], L, 8, [[0, 0], [0, 17], [134, 17], [134, 0]], { mir: 1 });
+    h.box('cast', [0, 625, lz(625)], LB, [150, 120, 50], { arm: 15 }); h.turned('steel', [0, 628, lz(628) - 40], BK, 10, [[0, 42], [60, 36], [70, 52], [120, 50], [126, 0]], { arm: 15 });
+    h.box('cast', [712, 749, lz(749)], LB, [210, 300, 34], { mir: 1, arm: 20 }); h.turned('cast', [640, 752, -2430], L, 14, [[0, 0], [0, 46], [40, 60], [200, 74], [330, 74]], { mir: 1, arm: 30 }); h.box('cast', [740, 749, -2270], BK, [180, 170, 140], { mir: 1, arm: 20, foot: 1 });
+    // ---- what carries it
+    bogies(h, 1616, 1448);
+    // ---- marks
+    star(h, [1309.5, 1560, 560], L, 200, { mir: 1 }); star(h, at(0, 1405, 2.5), B, 130); h.box('white', at(560, 1405, 1.5), B, [26, 150, 2], { n: 2, step: [80, 0, 0], flat: 1, clean: 1 });
+    // ================================================================ the turret (its own 0: the ring's middle, on the roof)
+    const t = new Body('turret', M, [0, H, 0]), rf = 2743;
+    t.cast('cast', [
+        [[0, 1979, 1010], [462, 1979, 946], [604, 1979, 862], [794, 1979, 684], [985, 1979, 330], [1045, 1979, -100], [945, 1979, -436], [742, 1979, -726], [424, 1979, -936], [0, 1979, -1020]],
+        [[0, 2081, 1010], [500, 2081, 990], [645, 2081, 905], [800, 2081, 680], [980, 2081, 330], [1022, 2081, -120], [940, 2081, -540], [745, 2081, -880], [455, 2081, -1140], [0, 2081, -1175]],
+        [[0, 2211, 980], [510, 2211, 965], [648, 2211, 895], [780, 2211, 670], [955, 2211, 330], [990, 2211, -130], [908, 2211, -620], [722, 2211, -1015], [482, 2211, -1272], [0, 2211, -1298]],
+        [[0, 2331, 965], [515, 2331, 945], [645, 2331, 885], [765, 2331, 660], [925, 2331, 330], [962, 2331, -130], [882, 2331, -640], [712, 2331, -1085], [492, 2331, -1325], [0, 2331, -1350]],
+        [[0, 2531, 945], [510, 2531, 925], [630, 2531, 870], [735, 2531, 640], [880, 2531, 320], [930, 2531, -150], [845, 2531, -640], [695, 2531, -1085], [490, 2531, -1325], [0, 2531, -1350]],
+        [[0, 2631, 810], [495, 2631, 795], [610, 2631, 748], [728, 2631, 560], [852, 2631, 290], [925, 2631, -180], [820, 2631, -630], [672, 2631, -1080], [478, 2631, -1303], [0, 2631, -1333]],
+        [[0, 2701, 685], [470, 2701, 672], [596, 2701, 626], [712, 2701, 470], [836, 2701, 250], [922, 2701, -200], [785, 2701, -610], [640, 2701, -1020], [440, 2701, -1230], [0, 2701, -1268]],
+        [[0, 2743, 540], [420, 2743, 530], [552, 2743, 492], [648, 2743, 372], [742, 2743, 190], [872, 2743, -210], [730, 2743, -575], [570, 2743, -915], [372, 2743, -1115], [0, 2743, -1155]]], [1, 2], { foot: 1, arm: [64, 64, 64, 25] });
+    const side = wallOf(t, t.ops[0], 1), dir = (n) => [Math.atan2(n[0], n[2]) / rad, Math.asin(n[1]) / rad], out = (q, d) => q.p.map((v, i) => v + q.n[i] * d);
+    // ---- the lip over the shield, eyes to lift it by, the strips on the walls that lead the rain away (not in the same places on both sides)
+    t.box('cast', [0, 2521, 884], [0, 55], [1136, 118, 40], { taper: 10, arm: 5 }); nut(t, 'steel', [-480, 2557, 901], [0, 55], 14, 5, 5, 0, [240, 0, 0]); loop(t, 'cast', 19, [-50, 2651, 762], [50, 2651, 762], [0, 0.94, 0.34], 104); t.turned('cast', [606, 2453, 925], L, 14, [[0, 25], [0, 54], [36, 54], [36, 25], [0, 25]], { mir: 1 });
+    for (const s of [1, -1]) { const z = s > 0 ? -788 : -868, a = side(2541, z, s), c = side(2434, z, s); loop(t, 'cast', 21, a.p, c.p, [a.n[0], 0, a.n[2]], 100); }
+    for (const [s, q] of [[1, [[2560, 648, 4], [2584, 676, 12], [2602, 521, 12], [2602, 343, 12], [2591, 65, 12], [2602, -232, 12], [2616, -560, 6]]], [-1, [[2606, -1126, 6], [2584, -965, 12], [2553, -800, 12], [2533, -437, 12], [2541, -141, 6]]]]) t.tube('weld', 9, 5, q.map(([y, z, d]) => out(side(y, z, s), d)));
+    // ---- the port on the left with its door
+    { const q = side(2291, -398, 1), g = dir(q.n), G = [g[0], 4]; t.box('cast', out(q, -34), G, [320, 330, 56], { taper: 14, arm: 15 }); t.box('cast', out(q, 18), G, [228, 256, 44], { taper: 12, arm: 40 }); t.turned('cast', [q.p[0] + q.n[0] * 40 + Math.cos(g[0] * rad) * -110, 2425, q.p[2] + q.n[2] * 40 + Math.sin(g[0] * rad) * 110], [g[0] + 90, 0], 8, [[0, 0], [0, 20], [220, 20], [220, 0]]); }
+    // ---- the commander's cupola: six windows in its slope, the lid with a periscope, the hinge on the right
+    const cx = -475, cz = -239; t.turned('cast', [cx, rf - 80, cz], UP, 32, [[0, 474], [70, 468], [84, 454], [186, 326], [196, 306]], { arm: 51 }); t.turned('paint', [cx, rf + 110, cz], UP, 26, [[0, 312], [20, 310], [34, 284], [54, 190], [64, 90], [68, 0]], { arm: 25 });
+    { const a = 24, p = (r, y) => [cx + Math.sin(a * rad) * r, y, cz + Math.cos(a * rad) * r], o = { n: 6, how: 2, step: [60, cx, cz] }; t.box('cast', p(382, rf + 46), [a, 51.5], [196, 92, 24], { ...o, taper: 6, arm: 5 }); t.box('glass', p(388 + 14 * Math.cos(51.5 * rad), rf + 54 + 14 * Math.sin(51.5 * rad)), [a, 51.5], [140, 42, 3], { ...o, clean: 1 }); }
+    t.box('paint', [cx, rf + 164, cz + 110], [0, 84], [150, 72, 46], { taper: 8, arm: 3 }); t.box('black', [cx, rf + 192, cz + 147], [0, 8], [114, 30, 4], { clean: 1 }); loop(t, 'paint', 8, [cx - 70, rf + 166, cz - 120], [cx + 70, rf + 166, cz - 120], [0, 1, 0], 44);
+    t.box('cast', [cx - 330, rf + 26, cz + 130], UP, [120, 44, 114], { n: 2, step: [0, 0, -260], taper: 8, arm: 5 }); t.tube('cast', 26, 8, [[cx - 346, rf + 122, cz - 190], [cx - 346, rf + 122, cz + 190]]);
+    // ---- the loader's hatch: a low ring, two doors, a periscope in one
+    const lx = 455, lz2 = -244; t.turned('cast', [lx, rf - 88, lz2], UP, 32, [[0, 474], [70, 466], [92, 450], [100, 424], [86, 412]], { arm: 25 }); t.turned('paint', [lx, rf - 8, lz2], UP, 32, [[0, 416], [18, 412], [24, 396], [26, 0]], { arm: 13 }); t.box('black', [lx, rf + 18.6, lz2], [70, 90], [822, 9, 1], { flat: 1, clean: 1 });
+    t.turned('paint', [lx - 60, rf + 16, lz2 + 190], UP, 16, [[0, 116], [12, 114], [16, 100], [16, 0]], { arm: 5 }); t.box('paint', [lx - 60, rf + 30, lz2 + 190], [-20, 90], [150, 70, 56], { taper: 8, arm: 3 }); t.box('black', [lx - 72, rf + 62, lz2 + 222], [-20, 8], [116, 34, 4], { clean: 1 }); loop(t, 'paint', 8, [lx - 100, rf + 16, lz2 - 200], [lx + 80, rf + 16, lz2 - 200], [0, 1, 0], 40);
+    { const a = 70, u = [Math.cos(a * rad), 0, -Math.sin(a * rad)]; for (const s of [1, -1]) t.box('paint', [lx + s * 416 * Math.sin(a * rad), rf - 20, lz2 + s * 416 * Math.cos(a * rad)], [a, 90], [210, 70, 68], { taper: 6, arm: 5 }); }
+    // ---- periscopes: the gunner's under a hood, the loader's with a guard; the pots of the aerials
+    t.box('cast', [-566, rf - 88, 468], UP, [318, 128, 128], { taper: 10, arm: 10 }); t.box('black', [-566, rf + 10, 525], [0, 4.5], [270, 40, 4], { clean: 1 });
+    t.turned('cast', [600, rf - 80, 380], UP, 18, [[0, 132], [86, 126], [90, 112], [90, 0]], { arm: 5 }); t.box('paint', [600, rf + 8, 380], [-12, 90], [150, 72, 60], { taper: 8, arm: 3 }); t.box('black', [593, rf + 42, 414], [-12, 8], [116, 32, 4], { clean: 1 }); t.tube('paint', 7, 5, [[514, rf - 6, 440], [514, rf + 92, 440], [686, rf + 92, 440], [686, rf - 6, 440]]);
+    t.turned('cast', [-490, rf - 60, -850], UP, 18, [[0, 118], [52, 112], [66, 100], [66, 60], [90, 54], [92, 0]], { arm: 5 }); t.turned('cast', [510, rf - 42, -840], UP, 18, [[0, 118], [50, 112], [62, 100], [62, 0]], { arm: 5 });
+    // ---- the mouth of the smoke mortar, a plug
+    { const q = side(2675, 690, 1), g = dir(q.n); t.turned('cast', out(q, -8), g, 16, [[0, 62], [16, 56], [16, 40]], { arm: 5 }); t.turned('black', out(q, 6), g, 14, [[0, 42], [1, 0]], { clean: 1 }); } t.turned('steel', [150, rf - 4, 400], UP, 10, [[0, 24], [16, 21], [20, 0]], { n: 2, step: [-90, 0, -40] });
+    // ---- behind: the fan's hood, the bracket
+    t.prism('cast', [30, 2500, -1322], BK, 190, [[-168, -128], [168, -128], [168, 20], [130, 104], [50, 146], [-50, 146], [-130, 104], [-168, 20]], { taper: 34, arm: 30 }); t.box('cast', [160, 2482, -1446], [132, 0], [54, 74, 230], { arm: 5 }); t.turned('cast', [358, 2426, -1625], UP, 14, [[0, 0], [0, 46], [120, 46], [120, 27], [40, 25], [40, 0]], { arm: 5 });
+    // ---- the big machine gun (12.7 mm) on its post between the hatches: cradle, body, jacket and barrel, belt box, grips
+    { const mx = 20, my = 3063, mz = -790; t.turned('cast', [mx, rf - 14, mz], UP, 12, [[0, 62], [30, 58], [44, 36], [190, 34], [196, 26], [300, 24]], { arm: 5 }); t.box('steel', [mx, my - 62, mz], UP, [92, 250, 60], { foot: 1, taper: 4, arm: 3 }); t.box('steel', [mx, my, mz - 330], A, [62, 116, 560], { foot: 1, arm: 5 });
+        t.turned('steel', [mx, my + 10, mz + 230], A, 10, [[0, 32], [250, 32], [256, 19], [1010, 17], [1012, 0]], { arm: 5 }); t.box('paint', [mx + 118, my - 90, mz - 60], UP, [150, 290, 170], { foot: 1, taper: 3, arm: 3 }); t.tube('steel', 9, 5, [[mx - 46, my + 50, mz - 330], [mx - 46, my + 40, mz - 410], [mx - 46, my - 50, mz - 410], [mx + 46, my - 50, mz - 410], [mx + 46, my + 40, mz - 410], [mx + 46, my + 50, mz - 330]]); }
+    // ---- marks
+    { const q = side(2361, 90, 1), g = dir(q.n), f = frame(g); t.box('white', out(q, 2.4).map((v, i) => v - f.U[i] * 48), g, [32, 220, 2], { n: 2, step: f.U.map((v) => v * 96), mir: 1, flat: 1, clean: 1 }); }
+    // ================================================================ the gun (its own 0: the trunnions)
+    const GY = 2286, GZ = 1006, G = [0, GY, GZ], g = new Body('gun', M, G);
+    // the shield (the casting behind has no hole: so it counts only for what is lacking to 89), what it hangs on, its sleeve; the holes of the telescope and the machine gun
+    g.cast('cast', [[1985, 1030], [2037, 1115], [2109, 1180], [2251, 1200], [2381, 1190], [2472, 1172], [2541, 1108]].map(([y, z]) => [[0, y, z + 4], [470, y, z + 2], [560, y, z - 14], [602, y, z - 60], [645, y, 1004], [0, y, 1000]]), [1, 2], { foot: 1, arm: [25, 25, 0, 25] }); g.box('cast', [0, GY, 890], A, [1200, 300, 130], { arm: 3 });
+    g.turned('cast', [0, GY, 1170], A, 24, [[0, 204], [24, 176], [48, 150], [90, 126], [150, 112], [250, 104], [258, 98], [258, 80]], { arm: 10 });
+    for (const [x, y, r] of [[-358, 2406, 38], [348, 2321, 30]]) { g.turned('cast', [x, y, 1180], A, 14, [[0, r + 22], [18, r + 20], [24, r + 8], [24, r]], { arm: 5 }); g.turned('black', [x, y, 1201], A, 12, [[0, r + 2], [1, 0]], { clean: 1 }); } g.turned('steel', [348, 2321, 1170], A, 8, [[0, 15], [66, 15], [66, 0]], { clean: 1 });
+    // the barrel, the muzzle brake: two baffles between bars above and below
+    g.turned('paint', [0, GY, 1400], A, 24, [[0, 86], [150, 84], [154, 78], [300, 75], [1695, 50], [2630, 47], [2632, 62], [2700, 62], [2712, 54], [2750, 54]], { arm: 25 });
+    g.box('paint', [0, GY + 44, 4250], UP, [112, 240, 22], { arm: 15 }); g.box('paint', [0, GY - 66, 4250], UP, [112, 240, 22], { arm: 15, foot: 1 }); g.prism('paint', [0, GY, 4222], A, 32, [[-94, -44], [-66, -72], [66, -72], [94, -44], [94, 44], [66, 72], [-66, 72], [-94, 44]], { n: 2, step: [0, 0, 118], foot: 1, taper: 4, arm: 15 });
+    g.turned('black', [0, GY, 4140], A, 12, [[0, 40], [226, 40]], { clean: 1 }); g.turned('black', [0, GY, 4374], A, 14, [[0, 41], [1, 0]], { clean: 1 });
+    // ================================================================ the running gear, what is told about it
+    const SP = [755, 2466], ID = [752, -2438], mid = [1616, 168, -1280], ws = mid.flatMap((z) => [z + ARM, z - ARM]), W = way([{ z: SP[1], y: SP[0], r: 318 }, ...ws.map((z) => ({ z, y: AXLE, r: PIN })), { z: ID[1], y: ID[0], r: 318 }], [...mid].reverse().map((z) => ({ z: z - ARM, y: 927, r: 144 })), 79, PITCH);
+    return { name: 'M4A3(76)W 셔먼', bodies: [h, t, g, wheel(M, 'wheel1', 0), wheel(M, 'wheel2', 1), sprocket(M, SP, 1), idler(M, ID, 0), shoe(M, 'link', 0)], way: W, links: 79, pitch: PITCH, x: X, wheels: ws.map((z, i) => [z, AXLE, [0, 1, 0, 0, 0, 1][i]]), wheelR: 254, turret: [0, H, 0], gun: G, sprocket: [SP[1], SP[0], 318], idler: [ID[1], ID[0], 318], wide: [211, 77, 0], elev: [-12, 25],
+        muzzle: 3368, sight: { at: [-358, 2406, 1204], zoom: [5], fov: [13] }, eye: [cx, 3311, cz], mg: [[348, 2321, 1240, 'gun'], [-517, 1470, 2462, 'hull']], exhaust: [[430, 1120, -3000], [-430, 1120, -3000]], paint: [0.092, 0.078, 0.033, 0, 0, 0, 0, 0, 0, -9, -9, 9, 0.36, 0.62, 0.36, 0],
+        inside: [['commander', 'turret', -455, 2261, -270, 230, 430, 300], ['gunner', 'turret', -440, 2071, 330, 230, 430, 300], ['loader', 'turret', 460, 2151, -60, 230, 430, 300], ['driver', 'hull', 510, 1330, 1300, 220, 430, 290], ['radio', 'hull', -510, 1330, 1300, 220, 430, 290],
+            ['ammo', 'hull', 440, 610, 420, 300, 150, 520, 35], ['ammo', 'hull', -440, 610, 370, 300, 150, 460, 30], ['ammo', 'turret', 330, 1430, 330, 260, 90, 170, 6],
+            ['breech', 'gun', 0, 2286, 420, 170, 190, 500], ['traverse', 'turret', -630, 2131, 590, 90, 90, 110], ['engine', 'hull', 0, 960, -1480, 520, 400, 640], ['gearbox', 'hull', 0, 820, 1980, 400, 270, 420], ['fuel', 'hull', 1050, 1420, -1400, 190, 130, 480], ['fuel', 'hull', -1050, 1420, -1400, 190, 130, 480]],
+        about: ['젖은 탄약고와 500마력 포드 엔진, 76 mm 포를 갖춘 셔먼입니다.', '앞판은 47도로 누운 64 mm 한 장, 포탑은 둘레가 64 mm입니다.'],
+        spec: { nation: 'us', year: 1944, mass: 32.3, power: 500, speed: [42, 5.4], cross: 27, pivot: 0, turn: 20, traverse: 24, lay: 5, reload: 5.5, rounds: 71, crew: 5,
+            shells: [['APC M62', 'APHE', 76.2, 7, 792, 65, [125, 116, 106, 97, 89]], ['HVAP M93', 'APCR', 76.2, 4.26, 1036, 0, [239, 208, 175, 147, 124]], ['HE M42A1', 'HE', 76.2, 5.84, 823, 390, [16, 15, 14, 13, 12]]] } };
+}
