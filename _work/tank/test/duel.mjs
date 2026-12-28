@@ -9,5 +9,5 @@ await put(1, ka, X, Z, A); await put(6, kb, X + s * dist, Z + d * dist, A + 180 
 if (+shell > 1) { await tap(String(shell)); } await tap('v'); await p.waitForTimeout(500); await g.set({ rgS: +dist }); await p.waitForTimeout(2500);
 // (aim at the middle of the other one)
 const aim = () => p.evaluate((y) => { const r = Math.PI / 180, dx = L('TPX')[5] - G('cX'), dz = L('TPZ')[5] - G('cZ'), dy = L('TPY')[5] + y - G('cY'); S({ viA: Math.atan2(dx, dz) / r, viP: Math.atan2(dy, Math.hypot(dx, dz)) / r }); }, +(process.env.Y ?? 1.4)); for (let i = 0; i < 30; i++) { await aim(); await p.waitForTimeout(80); } await shot(2);
-await tap(' '); for (const [n, t] of [[3, 250], [4, 700], [5, 900], [6, 1500]]) { await p.waitForTimeout(t); await shot(n); }
+await tap('Enter'); for (const [n, t] of [[3, 250], [4, 700], [5, 900], [6, 1500]]) { await p.waitForTimeout(t); await shot(n); }
 console.log(JSON.stringify(await p.evaluate(() => ({ hits: G('htN'), result: G('hsR'), armour: G('hsA'), angle: G('hsG'), crew: G('hsM'), ammo: G('hsB'), fire: G('hsF'), dead: G('hsD'), ways: G('hcN'), range: G('tgD'), ms: G('qMs'), errors: window.player.vm.errors.map((e) => e.message) })))); console.log((await g.loops()).map((x) => `${x.name}:${x.state}`).join(' ')); await g.close();

@@ -72,7 +72,7 @@ function shellsStep(adt) {
           if (hK == 3 && hO > 0) strike(i);
           else if (k > 0 && (SHL[s + 1] < 5 || SHL[s + 1] == 7)) { breaks(k - 1); SHD[i] += 250; }
           else {
-            SHA[i] = 0; sndHit(x, y, z, 1);
+            SHA[i] = 0; if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) sndHit(x, y, z, 5); else sndHit(x, y, z, 1);
             if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) { fxEarth(x, y, z, l * 0.95); blast(i, x, y, z); }
             else if (hK == 3) { fxNew(); puffs(fxG, 4, 8, x - dx * 0.3, y, z - dz * 0.3, 0.3, 0 - dx * 3, 1.5, 0 - dz * 3, 2.5, 0.5, 1.6); }
             else { fxNew(); puffs(fxG, 7, 9, x, y + 0.2, z, 0.2, dx * 3, 5, dz * 3, 1.6, 0.28, 1.1); puffs(fxG, 4, 6, x, y + 0.3, z, 0.4, dx * 2, 1.2, dz * 2, 1.5, 0.5, 1.8); }
@@ -111,7 +111,7 @@ function bulletsClear() { BUX = []; BUY = []; BUZ = []; BUU = []; BUV = []; BUW 
 // tank ac's trigger is held
 function rattle(ac, adt) {
   let a = 0, b = 0;
-  if (mgS <= 0) { mgS = 0.45; sound('mg'); }
+  if (mgS <= 0) mgS += sndRattle();
   if (mgT <= 0 && BUT.length < 24) {
     mgT = 0.15; gunAt(ac, 1.5); a = rand(-100, 100) * 0.000012; b = rand(-100, 100) * 0.000012;
     if (mgL > 1.5) { fxNew(); mgG = fxG * 1; } mgL = 0;
@@ -121,7 +121,7 @@ function rattle(ac, adt) {
 }
 function bulletsStep(adt) {
   let i = 1, v = 0, l = 0, q = 0, x = 0, y = 0, z = 0;
-  mgT -= adt; mgS -= adt; mgL += adt;
+  mgT -= adt; if (mgS > 0) mgS -= adt * enR; if (mgS < -0.1) mgS = 0; mgL += adt;
   while (i <= BUT.length) {
     BUP[i] = BUX[i]; BUQ[i] = BUY[i]; BUR[i] = BUZ[i]; BUT[i] += adt; BUV[i] -= 9.81 * adt; v = Math.sqrt(BUU[i] * BUU[i] + BUV[i] * BUV[i] + BUW[i] * BUW[i]); q = 1 - 0.0009 * v * adt; BUU[i] = BUU[i] * q; BUV[i] = BUV[i] * q; BUW[i] = BUW[i] * q; l = v * q * adt;
     ox = BUX[i]; oy = BUY[i]; oz = BUZ[i]; q = q * v; dx = BUU[i] / q; dy = BUV[i] / q; dz = BUW[i] / q; anyH = 0; noTr = 1; trace(l); noTr = 0; q = 0;
@@ -345,15 +345,15 @@ function harm(adt) {
     if (URL[c] <= 0 && URD[c] < TKS[k + 47] && Math.abs(UVL[c]) < 0.5) { URN[c] += dt; if (URN[c] > TKS[k + 48]) { URN[c] = 0; URD[c] += 1; if (c == PL && URD[c] > AMO[1] + AMO[2] + AMO[3] + AMO[4]) URD[c] -= 1; } }
     if (UAL[c] > 0 && UFI[c] > 0) {
       // (they fight it; if they cannot, it takes them)
-      UFI[c] += dt; m = c * MMX - MMX; i = 1; while (i <= TKS[k + 29]) { q = INS[(TKS[k + 28] + i - 1) * INN + 1]; if (q < 6) MDS[m + i] -= dt * rand(0, 90) / 10; if (MDS[m + i] < 0) MDS[m + i] = 0; i++; }
+      UFI[c] += dt; if ((c != PL || auP == 1) && UEX[c] > 0 && UFI[c] > 2.6 + mod(c, 4) * 0.5) { UEX[c] -= 1; UFI[c] = 0; } m = c * MMX - MMX; i = 1; while (i <= TKS[k + 29]) { q = INS[(TKS[k + 28] + i - 1) * INN + 1]; if (q < 6) MDS[m + i] -= dt * rand(0, 90) / 10; if (MDS[m + i] < 0) MDS[m + i] = 0; i++; }
       fxBurn(c, TPX[c] - TRO[b + 7] * 1.8 + TRO[b + 4] * 1.5, TPY[c] + 1.5, TPZ[c] - TRO[b + 9] * 1.8, dt);
       if (crewAll(c) * 2 < TKS[k + 14]) lost(c, UFB[c], 3); else if (UFI[c] > UFX[c]) { if (rand(1, 100) < UFP[c]) lost(c, UFB[c], 1); else UFI[c] = 0; }
     }
     if (UAL[c] == 0 && UBN[c] > 0) { UBN[c] -= dt; if (TBR[c] < 1) TBR[c] += dt * 0.12; fxBurn(c, TPX[c], TPY[c] + 1.7, TPZ[c], dt); }
     if (UAL[c] > 0 && Math.abs(UVL[c]) < 0.3) {
-      // standing still they mend the tracks, then what else is broken
-      if (UKL[c] > 0) { UKL[c] -= dt; if (UKL[c] < 0) UKL[c] = 0; } else if (UKR[c] > 0) { UKR[c] -= dt; if (UKR[c] < 0) UKR[c] = 0; }
-      else if (UEN[c] < 1 || UGB[c] < 1 || UBR[c] < 1 || UTG[c] < 1) { UMN[c] += dt; if (UMN[c] > 18) { UMN[c] = 0; mended(c); } }
+      // standing still they mend the tracks, then what else is broken (the player's crew when it is told to: F)
+      if (c == PL && auP == 0 && rpO == 0) UMN[c] = 0; else if (UKL[c] > 0) { UKL[c] -= dt; if (UKL[c] < 0) UKL[c] = 0; } else if (UKR[c] > 0) { UKR[c] -= dt; if (UKR[c] < 0) UKR[c] = 0; }
+      else if (UEN[c] < 1 || UGB[c] < 1 || UBR[c] < 1 || UTG[c] < 1) { UMN[c] += dt; if (UMN[c] > 18) { UMN[c] = 0; mended(c); if (c == PL && auP == 0) big('수리를 마쳤습니다', '~', PALE); } }
     } else UMN[c] = 0;
     if (THW[c] > 0 && THW[c] < 90) {
       THW[c] += dt; THU[c] -= 9.81 * dt; q = 0 - TKI[TNK[c] * TKN2 - TKN2 + 13] + 0.75; if (Math.abs(THX[c]) < 1.5 && Math.abs(THZ[c]) < 2.6) q = 0.12; THY[c] += THU[c] * dt; THX[c] += THV[c] * dt * 1.6; THZ[c] -= dt * 1.1; THP[c] += dt * 105; THQ[c] += THV[c] * dt * 85;

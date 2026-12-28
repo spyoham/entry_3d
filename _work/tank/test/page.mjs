@@ -8,7 +8,7 @@ export async function open(work, { threads = 0, fresh = false, w = 1600, h = 900
     const { chromium } = createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'))('playwright');
     const profile = path.join(HERE, '..', 'out', process.env.PROFILE ?? 'gpu_profile'); if (fresh) fs.rmSync(profile, { recursive: true, force: true });
     const served = await serveSources(ACCEL, { isolated: true });
-    const browser = await chromium.launchPersistentContext(profile, { headless: !process.env.HEAD, channel: 'chromium', viewport: { width: w, height: h }, args: ['--enable-gpu', `--use-angle=${angle}`, '--ignore-gpu-blocklist'] });
+    const browser = await chromium.launchPersistentContext(profile, { headless: !process.env.HEAD, channel: 'chromium', viewport: { width: w, height: h }, args: ['--enable-gpu', `--use-angle=${angle}`, '--ignore-gpu-blocklist', ...(before ? ['--disable-audio-output'] : [])] }); // (before: test/hear.mjs, which must not depend on the loudspeakers)
     const page = await browser.newPage(); page.setDefaultTimeout(0); if (before) await page.addInitScript(before);
     page.on('pageerror', (e) => console.log('pageerror', e.message)); page.on('console', (m) => { if (!quiet && ['warning', 'error'].includes(m.type()) && !/404/.test(m.text())) console.log('    ', m.text().slice(0, 600)); });
     await page.goto(`${served.base}/player.html?mode=js${threads ? '&threads=' + threads : ''}`);

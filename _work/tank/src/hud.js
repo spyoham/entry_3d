@@ -87,12 +87,14 @@ function sightDraw() {
   // where the mouse has gone ahead of the gun
   project(cX + sind(viA) * cosd(viP) * 100, cY + sind(viP) * 100, cZ + cosd(viA) * cosd(viP) * 100); if (Math.abs(prU) + Math.abs(prV) > 2.5) { pen(PALE, 1, 20); arc(prU, prV, 4, 0, 360); }
 }
+// ---- the binoculars: a scale of thousandths
+function glassDraw() { let m = 0.057296 * 0.01745 / tanH * 240, i = -6, q = 0; pen('#0a0c0a', 1, 15); ln(-30 * m, 0, 30 * m, 0); while (i < 7) { q = 2; if (mod(i, 2) == 0) q = 4.5; ln(i * 5 * m, 0, i * 5 * m, q); i++; } }
 // ---- loading: a ring round the mark that shows where the gun points
 function markDraw() {
   let s = PALE, q = 0;
   if (gmC == 1) s = '#7be495'; if (gmC == 2) s = GOLD; if (gmC == 3) s = REDD; if (lvK > 3) s = PALE;
-  if (viM == 0) { pen(INK, 2.6, 55); arc(0, 0, 2.2, 0, 360); pen(PALE, 1, 0); ln(-9, 0, -4, 0); ln(4, 0, 9, 0); ln(0, -9, 0, -4); ln(0, 4, 0, 9); if (gmO == 1 && Math.abs(gmU) < 236 && Math.abs(gmV) < 130) { pen(INK, 3, 60); arc(gmU, gmV, 6.5, 0, 360); pen(s, 1.4, 0); arc(gmU, gmV, 6.5, 0, 360); disc(gmU, gmV, 1.2, s, 0); } }
-  else if (gmC > 0 && lvK < 4) { disc(0, 14, 2.2, s, 0); }
+  if (viM == 0) { pen(INK, 2.6, 55); arc(0, 0, 2.2, 0, 360); pen(PALE, 1, 0); ln(-9, 0, -4, 0); ln(4, 0, 9, 0); ln(0, -9, 0, -4); ln(0, 4, 0, 9); if (gmO == 1 && Math.abs(gmU) < 236 && Math.abs(gmV) < 130 && (hxS == 0 || gmU < 480 * hxX / sW - 249 || gmV < 123 - 270 * (hxY + hxH) / sH)) { pen(INK, 3, 60); arc(gmU, gmV, 6.5, 0, 360); pen(s, 1.4, 0); arc(gmU, gmV, 6.5, 0, 360); disc(gmU, gmV, 1.2, s, 0); } }
+  else if (viM == 1 && gmC > 0 && lvK < 4) { disc(0, 14, 2.2, s, 0); }
   if (URL[PL] > 0) { q = 360 - 360 * URL[PL] / rlW; if (q < 0) q = 0; if (viM == 0) { pen(INK, 3, 65); arc(0, 0, 13, 0, 360); pen(GOLD, 1.8, 0); arc(0, 0, 13, 0, q); } else { pen(INK, 3.4, 45); ln(-45, -112, 45, -112); pen(GOLD, 2, 0); ln(-45, -112, q / 4 - 45, -112); } }
 }
 // ---- who has been seen: the player's friends (not with the best crews), the others with crews that are no better than usual; the one nearest to the middle is named, of the others only with the weakest crews
@@ -144,11 +146,12 @@ function hudDraw() {
   if (state == 2) {
     // (behind the great words and the line of keys: a soft band, for bright skies)
     if (TX[11] != '~') { x = TXW[11]; y = 57; if (TX[12] != '~' && TX[12] != '') { y = 46; if (TXW[12] > x) x = TXW[12]; } x = x / 2 + 9; box(0 - x, y, x, 80, 3, INK, 62); }
-    if (TX[26] != '~') { x = TXW[26] / 2 + 6; y = TXY[26]; box(0 - x, y - 6.5, x, y + 6.5, 2, INK, 62); } if (viM == 0 && TX[19] != '~') box(13.5, -17, 18.5 + TXW[19], -7, 2, INK, 66); if (viM == 1 && TX[20] != '~') { box(TXW[19] * -0.5 - 6, -110, TXW[19] / 2 + 6, -96, 2, INK, 62); box(48, -117.5, 56 + TXW[20], -106.5, 2, INK, 62); }
-    if (plD == 0 && mpO == 0 && paU == 0) { if (viM == 1) sightDraw(); markDraw(); whoDraw(); } else if (TX[21] != '~') txOff(21, 21);
-    if (mpO == 1) { mapDraw(0, -4, 118); if (plD == 0 && paU == 0) { box(-238, -72, -122, 3, 3, INK, 45); box(122, -72, 238, 3, 3, INK, 45); } } else { mapDraw(200, -95, 36); if (plD == 0) { box(-238, -134, lbR, -64, 3, INK, 46); tankDraw(-206, -88); } }
+    if (TX[26] != '~') { x = TXW[26] / 2 + 6; y = TXY[26]; box(0 - x, y - 6.5, x, y + 6.5, 2, INK, 62); } if (viM == 0 && TX[19] != '~') box(13.5, -17, 18.5 + TXW[19], -7, 2, INK, 66); if (viM > 0 && TX[20] != '~') { box(TXW[19] * -0.5 - 6, -110, TXW[19] / 2 + 6, -96, 2, INK, 62); box(48, -117.5, 56 + TXW[20], -106.5, 2, INK, 62); }
+    if (plD == 0 && mpO == 0 && paU == 0 && tbH == 0) { if (viM == 1) sightDraw(); if (viM == 2) glassDraw(); markDraw(); whoDraw(); } else if (TX[21] != '~') txOff(21, 21);
+    if (mpO == 1) { mapDraw(0, -15, 118); if (plD == 0 && paU == 0) { box(-238, -72, -122, 3, 3, INK, 45); box(122, -72, 238, 3, 3, INK, 45); } } else { mapDraw(200, -95, 36); if (plD == 0) { box(-238, -134, lbR, -64, 3, INK, 46); tankDraw(-206, -88); } }
     barDraw(); if (hxS == 1) { hitDraw(); if (TX[17] != '~') { x = 240 * hxW / sW; y = TXY[17] + 8; box(TXX[17] - x, y - 31, TXX[17] + x, y, 0, INK, 46); } } i = 0; while (i < 4 && paU == 0) { i++; if (TX[12 + i] != '~') box(-240, TXY[12 + i] - 5.4, TXW[12 + i] - 226, TXY[12 + i] + 5.4, 0, INK, 55); }
     if (plD > 0 && TX[27] != '~') { box(-240, -135, -76, 135, 0, INK, 34); menuBox(TXY[27 + meR]); }
+    if (TX[25] != '~') { x = TXW[25] / 2 + 6; box(0 - x, TXY[25] - 6.5, x, TXY[25] + 6.5, 2, INK, 50); } if (tbH == 1) box(-160, -22, 160, 66, 3, INK, 34);
     if (paU == 1) box(-240, -135, 240, 135, 0, INK, 38);
   }
   if (state == 3) box(-240, -135, 240, 135, 0, INK, 34);

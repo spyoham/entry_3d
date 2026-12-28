@@ -20,18 +20,20 @@ let USD = [], USG = [], UYO = [], UPO = [], UWO = [], UEO = [];
 let bpP = 0, bpR = 0;
 // how often it can still throw smoke; the rounds that lie ready, how long the next one has been on its way there (s)
 let USM = [], URD = [], URN = [];
+// extinguishers it has left
+let UEX = [];
 // (an accident of the sums: nobody's tank goes faster than this)
 let drC = 0;
-function unitsClear() { UTM = []; UAL = []; UHD = []; UVL = []; UTN = []; UPA = []; UPV = []; URA = []; URV = []; UTH = []; UST = []; UYW = []; UPT = []; UTV = []; UGV = []; URL = []; UCH = []; USH = []; UKL = []; UKR = []; UEN = []; UGB = []; UBR = []; UTG = []; UFI = []; UBN = []; UMN = []; UFB = []; UFX = []; UFP = []; USD = []; USG = []; UYO = []; UPO = []; UWO = []; UEO = []; USM = []; URD = []; URN = []; tanksClear(); }
+function unitsClear() { UTM = []; UAL = []; UHD = []; UVL = []; UTN = []; UPA = []; UPV = []; URA = []; URV = []; UTH = []; UST = []; UYW = []; UPT = []; UTV = []; UGV = []; URL = []; UCH = []; USH = []; UKL = []; UKR = []; UEN = []; UGB = []; UBR = []; UTG = []; UFI = []; UBN = []; UMN = []; UFB = []; UFX = []; UFP = []; USD = []; USG = []; UYO = []; UPO = []; UWO = []; UEO = []; USM = []; URD = []; URN = []; UEX = []; tanksClear(); }
 // one more tank: kind ak, team at, at ax az, heading ah
 function unitNew(ak, at, ax, az, ah) {
-  tankNew(ak, ak); UTM.push(at * 1); UAL.push(1); UHD.push(0); UVL.push(0); UTN.push(0); UPA.push(0); UPV.push(0); URA.push(0); URV.push(0); UTH.push(0); UST.push(0); UYW.push(0); UPT.push(0); UTV.push(0); UGV.push(0); URL.push(0); UCH.push(1); USH.push(1); UKL.push(0); UKR.push(0); UEN.push(1); UGB.push(1); UBR.push(1); UTG.push(1); UFI.push(0); UBN.push(0); UMN.push(0); UFB.push(0); UFX.push(0); UFP.push(0); USD.push(0); USG.push(0); UYO.push(0); UPO.push(0); UWO.push(0); UEO.push(0); USM.push(0); URD.push(0); URN.push(0);
+  tankNew(ak, ak); UTM.push(at * 1); UAL.push(1); UHD.push(0); UVL.push(0); UTN.push(0); UPA.push(0); UPV.push(0); URA.push(0); URV.push(0); UTH.push(0); UST.push(0); UYW.push(0); UPT.push(0); UTV.push(0); UGV.push(0); URL.push(0); UCH.push(1); USH.push(1); UKL.push(0); UKR.push(0); UEN.push(1); UGB.push(1); UBR.push(1); UTG.push(1); UFI.push(0); UBN.push(0); UMN.push(0); UFB.push(0); UFX.push(0); UFP.push(0); USD.push(0); USG.push(0); UYO.push(0); UPO.push(0); UWO.push(0); UEO.push(0); USM.push(0); URD.push(0); URN.push(0); UEX.push(0);
   unitPut(NT, ax, az, ah);
 }
 // tank ac new again, at ax az
 function unitPut(ac, ax, az, ah) {
   let c = ac * 1, i = 0;
-  UAL[c] = 1; UHD[c] = ah * 1; UVL[c] = 0; UTN[c] = 0; UTH[c] = 0; UST[c] = 0; UYW[c] = ah * 1; UPT[c] = 0; UTV[c] = 0; UGV[c] = 0; URL[c] = 0; UCH[c] = 1; USH[c] = 1; UKL[c] = 0; UKR[c] = 0; UEN[c] = 1; UGB[c] = 1; UBR[c] = 1; UTG[c] = 1; UFI[c] = 0; UBN[c] = 0; UMN[c] = 0; UFB[c] = 0; UFX[c] = 9; USD[c] = 0; USG[c] = 0; USM[c] = TKS[TNK[c] * SPN - SPN + 46]; URD[c] = TKS[TNK[c] * SPN - SPN + 47]; URN[c] = 0; i = c * MMX - MMX; while (i < c * MMX) { i++; MDS[i] = 100; } i = 0;
+  UAL[c] = 1; UHD[c] = ah * 1; UVL[c] = 0; UTN[c] = 0; UTH[c] = 0; UST[c] = 0; UYW[c] = ah * 1; UPT[c] = 0; UTV[c] = 0; UGV[c] = 0; URL[c] = 0; UCH[c] = 1; USH[c] = 1; UKL[c] = 0; UKR[c] = 0; UEN[c] = 1; UGB[c] = 1; UBR[c] = 1; UTG[c] = 1; UFI[c] = 0; UBN[c] = 0; UMN[c] = 0; UFB[c] = 0; UFX[c] = 9; USD[c] = 0; USG[c] = 0; USM[c] = TKS[TNK[c] * SPN - SPN + 46]; URD[c] = TKS[TNK[c] * SPN - SPN + 47]; URN[c] = 0; UEX[c] = 1; if (TKS[TNK[c] * SPN - SPN + 37] > 1959) UEX[c] = 2; i = c * MMX - MMX; while (i < c * MMX) { i++; MDS[i] = 100; } i = 0;
   TPX[c] = ax * 1; TPZ[c] = az * 1; TTU[c] = 0; TGU[c] = 0; TBR[c] = 0; THW[c] = 0; while (i < 32) { TWH[c * 32 - 31 + i] = 0; i++; } i = 1; while (i <= ERU.length) { if (Math.floor(ERU[i] / 1048576) == c) ERU.removeAt(i); else i++; }
   UPV[c] = 0; URV[c] = 0; stand(c); UPA[c] = stP; URA[c] = stR; stand(c);
 }
@@ -52,7 +54,7 @@ function drive(ac, adt) {
   let c = ac * 1, dt = adt * 1, k = TNK[c] * SPN - SPN, b = c * 9 - 9, v = UVL[c], th = UTH[c], s = UST[c], P = TKS[k + 2] / TKS[k + 1] * UEN[c], q = 0, r = 0, h = 0, vm = 0, f = 0, a = 0, w = 0, e = 0, i = 0, n = 0, x = 0, y = 0, z = 0, side = 0, t = 0, near = 0;
   if (UAL[c] == 0 || UGB[c] <= 0 || UKL[c] > 0 || UKR[c] > 0 || UEN[c] <= 0 || USD[c] > 0) { th = 0; s = 0; if (UAL[c] == 0 || UKL[c] > 0 || UKR[c] > 0) { v = v * (1 - dt * 3); } }
   // (how warm it is)
-  q = 0.25; if (UAL[c] > 0 && UEN[c] > 0) q = 0.6 + 0.4 * Math.abs(th); THE[c] += (q - THE[c]) * dt * 0.05; q = Math.abs(v) / 9; if (q > 1) q = 1; THR[c] += (q - THR[c]) * dt * 0.04; THG[c] -= THG[c] * dt * 0.02;
+  q = 0.25; if (UAL[c] > 0 && UEN[c] > 0 && (c != PL || egO == 0)) q = 0.6 + 0.4 * Math.abs(th); THE[c] += (q - THE[c]) * dt * 0.05; q = Math.abs(v) / 9; if (q > 1) q = 1; THR[c] += (q - THR[c]) * dt * 0.04; THG[c] -= THG[c] * dt * 0.02;
   // the ground: road, field, a hedge (src/load.js $GPU_I)
   x = Math.floor(TPX[c] / 2); z = Math.floor(TPZ[c] / 2); if (x < 0) x = 0; if (z < 0) z = 0; if (x > 1023) x = 1023; if (z > 1023) z = 1023; q = $GPU_I[z * 1024 + x + 1]; r = Math.floor(q / 4096); h = q - r * 4096; r = (r - Math.floor(r / 64) * 64) / 63;
   // (what is uneven in it: smaller than the heights every 2 m can say; a field's ruts and clods, a road's little)

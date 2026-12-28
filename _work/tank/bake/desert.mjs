@@ -5,7 +5,7 @@ const T = path.join(path.dirname(url.fileURLToPath(import.meta.url)), '..'), MAP
 const H = f32('height'), D = Math.PI / 180, up = (x, z) => { x = Math.max(0, Math.min(1022.9, x / 2)); z = Math.max(0, Math.min(1022.9, z / 2)); const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, k = j * 1024 + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + 1024] * (1 - u) + H[k + 1025] * u) * v; }, steep = (x, z) => Math.hypot(up(x + 3, z) - up(x - 3, z), up(x, z + 3) - up(x, z - 3)) / 6;
 let seed = 4711; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const mats = [], M = {}, mat = (name, tex, col, rough = 0.95, more = {}) => { M[name] = mats.length; mats.push({ k: 0, g: 0, rough, metal: 0, coat: 0, col, ...(tex ? { tex } : {}), ...more }); return M[name]; };
-mat('fels1', null, [0.27, 0.212, 0.142]); mat('fels2', null, [0.215, 0.17, 0.117]); mat('fels3', null, [0.33, 0.265, 0.18]); mat('dunkel', null, [0.02, 0.02, 0.02]); mat('holz', 'planks', [0.9, 0.8, 0.62]); mat('blech', null, [0.17, 0.15, 0.1], 0.6);
+mat('fels1', null, [0.27, 0.212, 0.142]); mat('fels2', null, [0.215, 0.17, 0.117]); mat('fels3', null, [0.33, 0.265, 0.18]); mat('dunkel', null, [0.02, 0.02, 0.02]); mat('holz', 'planks', [0.9, 0.8, 0.62]); mat('blech', null, [0.17, 0.15, 0.1], 0.6); mat('damm', null, [0.36, 0.285, 0.2]);
 const w = new Parts(), blocks = [], block = (x, z, hx, hz, dx, dz, top) => blocks.push([Math.round(x * 100), Math.round(z * 100), Math.round(hx * 100), Math.round(hz * 100), Math.round(Math.atan2(dz, dx) / D * 10), Math.round(top * 10)]);
 /** a rock: a lump with 5 or 6 corners round its foot, wider at its waist if it is large, a crooked top; its foot in the ground; s: half its width */
 function rock(x, z, s, m) {
@@ -17,7 +17,9 @@ function rock(x, z, s, m) {
 // ---- a village of containers (as they stand on that training ground to practise in): sheet iron with its doors at one end, openings cut into some of them
 ['#a08a62', '#6d7a72', '#8a4d35', '#c0b49a'].forEach((c, i) => { const v = [1, 3, 5].map((k) => (parseInt(c.slice(k, k + 2), 16) / 255) ** 2.2); mat('cont' + i, 'well', v.map((x) => x * 2.3), 0.75); mat('rahmen' + i, null, v.map((x) => x * 0.8), 0.7); });
 const [PX, PZ] = CFG.fight.point; for (const [dx0, dz0, turn, lng, col, n] of CFG.boxes ?? []) {
-    const x = PX + dx0, z = PZ + dz0, C = Math.cos(turn * D), S = Math.sin(turn * D), hx = lng / 2, hz = 1.22, hy = 1.295, ys = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => up(x + a * hx * C - b * hz * S, z + a * hx * S + b * hz * C)), y0 = Math.max(...ys) - 0.12; block(x, z, hx, hz, C, S, n * 2.59);
+    const x = PX + dx0, z = PZ + dz0, C = Math.cos(turn * D), S = Math.sin(turn * D), hx = lng / 2, hz = 1.22, hy = 1.295, ys = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => up(x + a * hx * C - b * hz * S, z + a * hx * S + b * hz * C)), y0 = Math.max(...ys) - 0.12, low = Math.min(...ys) - 0.3; block(x, z, hx, hz, C, S, n * 2.59);
+    // (earth heaped up under it where the ground falls away)
+    w.box(M.damm, x, (y0 + 0.03 + low) / 2, z, hx + 0.3, (y0 + 0.03 - low) / 2, hz + 0.35, C, S, { faces: 'xXzZY' });
     for (let k = 0; k < n; k++) { const c = (col + k * 3) % 4, y = y0 + hy + k * 2 * hy, B = (m, u, v, w0, a, b, d, faces) => w.box(m, x + u * C - w0 * S, y + v, z + u * S + w0 * C, a, b, d, C, S, { faces, s: [1.6, 1.6] });
         B(M['cont' + c], 0, 0, 0, hx - 0.03, hy - 0.05, hz - 0.03, 'zZxX'); B(M['rahmen' + c], 0, hy - 0.05, 0, hx, 0.05, hz, 'xXzZY'); B(M['rahmen' + c], 0, 0.06 - hy, 0, hx, 0.09, hz, 'xXzZ'); for (const u of [-1, 1]) for (const v of [-1, 1]) B(M['rahmen' + c], u * (hx - 0.05), 0, v * (hz - 0.05), 0.06, hy, 0.06, 'xXzZ');
         B(M['rahmen' + c], hx - 0.02, 0, 0, 0.035, hy - 0.1, 0.025, 'X'); for (const v of [-0.75, -0.35, 0.35, 0.75]) B(M.dunkel, hx + 0.02, 0, v, 0.02, hy - 0.2, 0.018, 'XzZ');

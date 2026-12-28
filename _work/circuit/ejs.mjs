@@ -338,6 +338,8 @@ export function compileProgram(sources, { consts: extConsts = {}, funcWeights = 
             case 'cloneSelf': return B('create_clone', ['self', null]);
             case 'deleteClone': return B('delete_clone', [null]);
             case 'sound': return B('sound_something_with_block', [A(0), null]);
+            // (a piece of a sound: from .. to, seconds)
+            case 'soundRange': return B('sound_from_to', [A(0), A(1), A(2), null]);
             case 'stopSounds': return B('sound_silent_all', ['all', null]);
             case 'volume': return B('sound_volume_set', [A(0), null]);
             // v7: playback rate of every sound (Entry and tessvm clamp it to 0.5 .. 2)

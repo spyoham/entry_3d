@@ -2,17 +2,21 @@
 //   node build.mjs [out.ent] [--lint]   (out/test.ent; the one to open: node build.mjs "../../전차전 v0.1.ent")
 import fs from 'node:fs'; import path from 'node:path'; import url from 'node:url';
 import { compileProgram } from '../circuit/ejs.mjs'; import { expandMacros, declareImplicit } from '../circuit/inline.mjs'; import { packEnt } from '../circuit/pack.mjs';
-import { files as sounds } from './sounds.mjs'; import { WEN } from './bake/weak.mjs';
+import { files as sounds, tables as soundTables } from './sounds.mjs'; import { WEN } from './bake/weak.mjs';
 import { ALPHA, RADIX, TOP, LOWEST, LETTERS } from '../circuit/tools/codec.mjs'; import { trim, lint } from '../glasscity/build.mjs'; import { chill } from './cold.mjs';
 const HERE = path.dirname(url.fileURLToPath(import.meta.url)), C = '../circuit/src/';
-export const VERSION = '0.3', NAME = '전차전', JSON_MAX = 15.5e6, SPEED = 60, OUT = path.join(HERE, 'out', 'test.ent');
+export const VERSION = '0.4', NAME = '전차전', JSON_MAX = 15.5e6, SPEED = 60, OUT = path.join(HERE, 'out', 'test.ent');
 export const FILES = [C + 'codec.js', 'src/load.js', 'src/world.js', 'src/tank.js', 'src/ears.js', 'src/trace.js', 'src/shade.js', 'src/smoke.js', 'src/render.js', 'src/place.js', 'src/nav.js', 'src/drive.js', 'src/shell.js', 'src/mind.js', 'src/wits.js', 'src/aim.js', 'src/hitcam.js', 'src/hud.js', 'src/battle.js', 'src/garage.js', 'src/sound.js', 'src/probe.js', 'src/main.js'];
 // what runs as a text (cold.mjs): all of these files but the functions named after them
 export const COLD = { 'src/ears.js': [], 'src/hud.js': ['houses'], 'src/battle.js': [], 'src/garage.js': ['glass'], 'src/hitcam.js': [], 'src/sound.js': [], 'src/mind.js': [], 'src/wits.js': [], 'src/aim.js': [], 'src/shell.js': [] };
 const num = (x) => (Number.isInteger(x) ? String(x) : String(+x.toPrecision(7)));
 /** A text in so many lines, none wider than so many Hangul letters (others count a little more than half) */
 const wide = (s) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 0x2fff ? 1 : c === ' ' ? 0.3 : 0.6), 0);
-export function lines(s, w, n, who = '') { const out = ['']; for (const x of s.split(/\s+/).filter(Boolean)) { const t = out.at(-1) ? out.at(-1) + ' ' + x : x; if (wide(t) <= w || !out.at(-1)) out[out.length - 1] = t; else out.push(x); } if (out.length > n) throw new Error(`${who}: ${out.length} lines: ${s}`); while (out.length < n) out.push(''); return out; }
+// (a number and its unit stay together; the lines about as long as each other, not one word alone in the last)
+export function lines(s, w, n, who = '') {
+    const words = s.replace(/(\d) (?=(mm|cm|km|kg|m|t)(?![a-zA-Z]))/g, '$1~').split(/\s+/).filter(Boolean).map((x) => x.replace(/~/g, ' ')), at = (w) => { const out = ['']; for (const x of words) { const t = out.at(-1) ? out.at(-1) + ' ' + x : x; if (wide(t) <= w || !out.at(-1)) out[out.length - 1] = t; else out.push(x); } return out; };
+    let out = at(w); if (out.length > n) throw new Error(`${who}: ${out.length} lines: ${s}`); for (let v = w - 0.5; v > w * 0.6; v -= 0.5) { const l = at(v); if (l.length > out.length || l.some((x) => wide(x) > w)) break; out = l; } while (out.length < n) out.push(''); return out;
+}
 const list = (n, a) => `let ${n} = [${a.map((x) => (typeof x === 'number' ? num(x) : JSON.stringify(x))).join(',')}];`;
 // paints: three colours, how much of the second and the third, how sharp the borders are; dust, how high the mud goes (m), how worn the edges are, 0
 export const PAINTS = [
@@ -39,9 +43,11 @@ export function specs(tanks) {
     return { TKS, SHL, SHM, INS, TNM };
 }
 const SPN = 50, SHN = 11, INN = 9;
-// which engine is heard (sounds.mjs)
+// which engine is heard (snd/engines.py)
 const SOUND = { pz3j: 5, t3476: 2, matilda2: 6, b1bis: 7, m4a1: 8, tiger1: 1, t3485: 2, firefly: 3, arl44: 1, m4a3: 4, pantherg: 1, is2: 2, centurion3: 10, amx13: 9, m26: 4,
     leopard1: 11, t62: 2, chieftain: 12, amx30: 13, m60a1: 11, leopard2: 11, t72b: 2, challenger1: 11, leclerc: 14, m1a1: 15 };
+// which tanks can spray oil into their exhaust to make smoke
+const FUMES = new Set(['t62', 't72b', 'm1a1']);
 // (release: without src/probe.js and the lines that end with “// (tests)”)
 export function sources(release = false) {
     const d = JSON.parse(fs.readFileSync(path.join(HERE, 'data', (process.env.PACK ?? 'pack') + '.json'), 'utf8')), t = [], first = []; for (const x of d.texts) { first.push(t.length + 1); for (let i = 0; i < x.length; i += LETTERS) t.push('P' + x.slice(i, i + LETTERS)); }
@@ -55,7 +61,8 @@ export function sources(release = false) {
     const K = { RADIX, TOP, LOWEST, LETTERS, NMAP: d.maps.length, MPN: SET[0].length, HM: 1048576, HF: 2446677, HFM: 2708821, NF: 1048576, TRN: 699040, NODDS: d.ctx.all, TREEIMG: d.trees.rgb, NMAT: d.mats.length, TKN2: TN, PNN: PN, ITKC: d.tk.cam, ITKG: d.tk.grime, TKB: d.tk.bump, ITKP: d.tk.puff };
     const S = specs(d.tanks); if (S.TKS.length !== SPN * d.tanks.length || S.TKS.some((v) => !Number.isFinite(v)) || S.INS.some((v) => !Number.isFinite(v)) || S.SHL.some((v) => !Number.isFinite(v))) throw new Error('specs ' + S.TKS.length / d.tanks.length); Object.assign(K, { ITRK: d.mats.findIndex((x) => x[9] === 'track') + 1, SPN, SHN, INN, WEN, NERA: d.eras.length, FGN: FGT.length / d.maps.length });
     Object.assign(K, { IALB: d.nShared + 1, IFAR: d.nShared + 2, IASP: d.images.findIndex((i) => i[0] === 'g_road') + 1 });
-    const head = [...Object.entries(K).map(([k, v]) => `const ${k} = ${v};`), `const NAME = ${JSON.stringify(NAME)};`, `let PKA = ${JSON.stringify(ALPHA)};`, list('ENG', d.tanks.map((t) => SOUND[t.id] ?? 1)), list('PKS', t), list('JB', jobs.flat()), list('JBS', begin), list('ERF', d.eras.reduce((a, n) => [...a, a.at(-1) + n], [0])), list('ERT', d.eraNames), list('ERP', d.eraMaps ?? d.eras.map(() => 1)), list('PKP', first), list('MPS', SET.flat()), list('IMS', d.images.flatMap((i) => [i[1], i[2]])),
+    const snd = soundTables(); Object.assign(K, snd.K);
+    const head = [...Object.entries(K).map(([k, v]) => `const ${k} = ${v};`), `const NAME = ${JSON.stringify(NAME)};`, `let PKA = ${JSON.stringify(ALPHA)};`, list('ENG', d.tanks.map((t) => SOUND[t.id] ?? 1)), ...Object.entries(snd.L).map(([n, l]) => list(n, l)), list('ESK', d.tanks.map((t) => (FUMES.has(t.id) ? 1 : 0))), list('PKS', t), list('JB', jobs.flat()), list('JBS', begin), list('ERF', d.eras.reduce((a, n) => [...a, a.at(-1) + n], [0])), list('ERT', d.eraNames), list('ERP', d.eraMaps ?? d.eras.map(() => 1)), list('PKP', first), list('MPS', SET.flat()), list('IMS', d.images.flatMap((i) => [i[1], i[2]])),
         list('MT', d.mats.flatMap((m) => [...m.slice(0, 9).map((x) => +(+x).toPrecision(5)), 0, 0, 0])), list('SKY', d.sky.flatMap((s) => [...s.sun, ...s.E, s.top, s.img, ...s.sh.flat()])), 'const SKN = 35;', list('TKI', TKI), list('TWL', TWL), list('TWZ', TWZ), list('TWY', TWY), list('TKS', S.TKS), list('SHL', S.SHL), list('SHM', S.SHM), list('INS', S.INS), list('TNM', S.TNM), list('ABT', d.tanks.flatMap((t) => lines((t.about ?? []).join(' '), 27, 3, t.name))), list('FGT', FGT), list('WEK', d.tanks.flatMap((t) => t.weak ?? d.tanks.find((x) => x.weak).weak)), list('RDS', RDS), list('MTI', d.maps.flatMap((m) => [m.title, m.info, m.goal])), list('PNT', d.tanks.flatMap((t, i) => t.paint ?? PAINTS[i % 3]))].join('\n');
     const raw = head + '\n' + FILES.filter((f) => fs.existsSync(path.join(HERE, f)) && !(release && f === 'src/probe.js')).map((f) => fs.readFileSync(path.join(HERE, f), 'utf8')).join('\n').split('\n').filter((l) => !release || !/\/\/ \(tests\)\s*$/.test(l)).join('\n'), { src, count } = expandMacros(raw);
     return { src: declareImplicit(src), count, letters: d.texts.reduce((a, x) => a + x.length, 0) };
@@ -64,7 +71,7 @@ export function sources(release = false) {
 export function program(release = false, set = COLD) {
     const { src: whole, count, letters } = sources(release), { src: warm } = trim(whole); if (process.env.COLD === '0') return { src: warm, count, letters, cold: null };
     const there = new Set([...warm.matchAll(/(?:^|[\s;}])function ([\w$]+)\(/g)].map((m) => m[1])), names = Object.entries(set).flatMap(([f, not]) => [...fs.readFileSync(path.join(HERE, f), 'utf8').matchAll(/^function ([\w$]+)\(/gm)].map((m) => m[1]).filter((n) => !/^M_/.test(n) && there.has(n) && !not.includes(n)));
-    const cold = chill(warm, names, { alphabet: ALPHA, letters: LETTERS, profile: !!process.env.COLD_PROFILE, rooms: { GAL: 80, GE: 32, GF: 0, SEE: 256, HCS: 0, SKX: 72, SKZ: 72, SKT: 72, SDQ: 0, ...Object.fromEntries([...'XYZUVWPQRT'].map((c) => ['BU' + c, 24])) } }); return { src: cold.src, count, letters: letters + cold.stats.letters, cold };
+    const cold = chill(warm, names, { alphabet: ALPHA, letters: LETTERS, profile: !!process.env.COLD_PROFILE, keep: ['WEK'], rooms: { GAL: 80, GE: 32, GF: 0, SEE: 0, HCS: 0, SKX: 72, SKZ: 72, SKT: 72, SDQ: 16, SDN: 16, SDX: 16, SDZ: 16, SDV: 16, ...Object.fromEntries([...'XYZUVWPQRT'].map((c) => ['BU' + c, 24])) } }); return { src: cold.src, count, letters: letters + cold.stats.letters, cold };
 }
 export function build(out = OUT, release = false) {
     // (only the engines that are there)
@@ -74,7 +81,7 @@ export function build(out = OUT, release = false) {
     // (a function of nothing but a `return` gets an "if false {}" from the compiler, for one with an empty body costs a frame at every call; the accelerator takes the empty branch for a frame that may go by and refuses such a one for the card. Looked for here, for trim() may have emptied it)
     const empty = prog.functions.filter((f) => { const b = JSON.parse(f.content)[0][0].statements?.[0] ?? []; return !b.length || b.length === 1 && b[0].type === '_if' && b[0].params[0]?.type === 'False'; }).map((f) => (f.content.match(/"function_field_label","params":\["([^"]+)/) ?? [])[1]); if (empty.length) throw new Error('nothing in the body of ' + empty.join(', '));
     const main = { id: 'main', name: NAME, objectType: 'textBox', text: ' '.repeat(60), script: prog.objectScripts.main, entity: { x: 0, y: 0, colour: '#ffffff', bgColor: '#00000000', font: '13px Nanum Gothic', textAlign: 0, lineBreak: false, bold: false, underLine: false, strike: false, italic: false, fontSize: 13, width: 10, height: 15, visible: false } };
-    main.sounds = sounds().filter((s) => { const e = s.name.match(/^eng(\d+)\d$/); return !e || ENGS.has(+e[1]); }); const sizes = {}, tmpDir = path.join(HERE, '.pack', String(process.pid)); fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+    main.sounds = sounds(ENGS); const sizes = {}, tmpDir = path.join(HERE, '.pack', String(process.pid)); fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
     packEnt(out, { name: `${NAME} v${VERSION}`, tmpDir, variables: prog.variables, functions: prog.functions, messages: prog.messages, objects: [main], speed: SPEED, slim: true, sizes }); fs.rmSync(tmpDir, { recursive: true, force: true });
     // (where the tests find what lies in the machine's memory)
     fs.writeFileSync(out + '.json', JSON.stringify({ map: cold?.map ?? {}, fns: cold?.fns ?? [] }));

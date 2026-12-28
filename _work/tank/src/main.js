@@ -109,8 +109,8 @@ on('start', 'main', function () {
       // (the tests put a tank somewhere, whole again)
       if (tsC > 0) { TNK[tsC] = tsK; TSC[tsC] = tsK; unitPut(tsC, tsX, tsZ, tsA); AIW[tsC] = tsW; URL[tsC] = tsW; AIC[tsC] = tsW; WMO[tsC] = 2; WTI[tsC] = 0 - tsW * 9; WGA[tsC] = tsA * 1; WGX[tsC] = tsX * 1; WGZ[tsC] = tsZ * 1; tsC = 0; } // (tests)
       if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); if (kyN == 13 || kyN == 32) titleNew(); } else if (state == 4) garageStep(dt);
-      if (state == 2 && paU == 0) sndStep(dt);
-      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows(); picture();
+      if (state == 2 && paU == 0) sndStep(dt); if (state > 0 && paU == 0) sndAir(dt);
+      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } if (state == 2 && viM == 2 && plD == 0) sgK = 1.3; tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows(); picture();
     }
   }
 });

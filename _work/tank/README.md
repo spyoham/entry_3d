@@ -10,7 +10,7 @@
 
 ```
 node build.mjs                                   # data/pack.json + src/*.js → out/test.ent (시험용 갈고리가 든 것)
-node build.mjs "../../전차전 v0.3.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
+node build.mjs "../../전차전 v0.4.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
 node bake/data.mjs                               # 전차·그림·맵을 고친 뒤: → data/pack.json
 node bake/armour.mjs tiger1                      # 전차의 장갑 지도와 속, 잘못된 데
 node bake/weak.mjs tiger1,t3485                  # 인공지능이 겨눌 자리
@@ -33,7 +33,7 @@ py -3 bake/tex.py; py -3 bake/puff.py; py -3 bake/planes.py   # 그림 → out/p
 
 - 어느 파일의 함수가 글이 되는지는 `build.mjs`의 `COLD`. `$GPU` 함수와 거기서 부르는 것은 저절로 빠진다. `COLD=0`이면 모두 블록으로 만든다(견줄 때), `COLD_PROFILE=1`이면 명령을 센다.
 - 글이 되는 함수는 기다리거나(`for(;;)`, `wait`) 저를 다시 부를 수 없고, 오브젝트의 변수를 못 쓴다.
-- 늘었다 줄었다 하는 리스트도 이 함수들만 쓰면 기계의 기억에 방을 얻는다. 방은 16칸이고, 더 길어질 수 있는 것은 `build.mjs`의 `rooms`에 길이를 적는다(0이면 보통 리스트로 남는다). **방보다 길게 넣은 것은 말없이 사라진다.**
+- 늘었다 줄었다 하는 리스트도 이 함수들만 쓰면 기계의 기억에 방을 얻는다. 방은 16칸이고, 더 길어질 수 있는 것은 `build.mjs`의 `rooms`에 길이를 적는다(0이면 보통 리스트로 남는다. 처음부터 값이 든 표를 보통 리스트로 두려면 `keep`). **방보다 길게 넣은 것은 말없이 사라진다.**
 - 기억의 자리는 명령에 두 글자로 적히므로 7224번까지다. 긴 리스트를 뒤에 두어서 넘치는 일은 드물지만, 넘치면 `cold: … does not fit`으로 멈춘다. 그때는 긴 방 하나를 0으로.
 - 이런 함수의 변수와 리스트는 기계의 기억(`vmS`, `vmT`)에 산다. 시험은 `out/….ent.json`(변수가 사는 자리)을 읽어 찾으므로 `w.get`·`w.items`·`w.live`가 그대로 된다.
 
@@ -58,7 +58,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | `src/nav.js`, `mind.js`, `wits.js` | 길 찾기, 누가 누구를 보는지, 승무원의 판단 |
 | `src/aim.js`, `hitcam.js`, `hud.js`, `sound.js`, `battle.js`, `main.js` | 조작과 조준경, 맞힌 장면, 화면 글자, 소리, 싸움의 규칙과 제목 화면, 한 장의 차례 |
 | `src/probe.js` | 시험용. 배포판에는 안 들어간다 |
-| `sounds.mjs` | 소리를 셈해서 만든다(녹음 없음) |
+| `snd/`, `sounds.mjs` | 소리: 녹음을 조각으로 만들고(`snd/README.md`), 조각의 자리를 게임의 표로 |
 
 ### 싸움을 셈하는 법
 
@@ -120,7 +120,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | 한 판의 일지 | `node test/battle.mjs out/test.ent 300 --log` |
 | **그림으로** | |
 | 사람이 하듯이(키·마우스, 화면 그대로) | `node test/play.mjs out/test.ent 이름 "shot 1;key Enter 90;…"` |
-| (그 안에서 쓰는 말: `js` 뒤에 `G('변수')`, `S({변수: 값})`, `L('리스트')`, `SL('리스트', 0부터 몇째, 값)`. `until 변수 ms`는 그 변수가 0보다 커질 때까지 기다린다. `S({auP:1})`이면 내 전차도 컴퓨터가 몬다) | |
+| (그 안에서 쓰는 말: `js` 뒤에 `G('변수')`, `S({변수: 값})`, `L('리스트')`, `SL('리스트', 0부터 몇째, 값)`. `until 변수 ms`는 그 변수가 0보다 커질 때까지 기다린다. `S({auP:1})`이면 내 전차도 컴퓨터가 몬다. 제목에서 전차를 고르려면 `S({meR:0~4})` 뒤에 Enter. `HEAR=파일.wav`를 주면 들리는 소리를 그대로 적고, `mark 이름`이 그때의 초를 찍는다) | |
 | 진짜 마우스 잠금(창이 20초쯤 뜬다) | `HEAD=1 node test/lock.mjs` |
 | 정한 거리에서 한 발, 맞힌 장면 | `node test/duel.mjs`, 한복판의 싸움 `node test/scene.mjs` |
 | 정한 자리의 그림, **카드와 CPU 견주기** | `node test/views.mjs out/test.ent test/shots/x.png "215,12,11,50" --tanks "1548,1848,30,-40,3,2,1,0,1" --cmp` (전차: x,z,방향,포탑,포,궤도,칠(1부터),탄 것,종류. 종류는 시대를 통틀어 센 번호이고 그 시대를 `ERAN`으로 올려 두어야 한다: 1시대 1~5, 2시대 6~10, 3시대 11~15. 눈을 따로 두려면 `e x,땅에서의 높이,z,방향,위아래,시야각`) |
@@ -136,7 +136,8 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 ## 자료
 
 - **전차의 치수와 제원**: 파일마다 머리말에 출처를 적었다. 3D 모델이나 도면을 옮겨 담지 않았고, 사진은 재 보기만 했다(`bake/commons.mjs`). 자료마다 다르거나 어림한 값, 남은 흠은 `TANKS.md`.
-- **전차의 무늬·먼지·연기 그림, 소리**: 모두 셈해서 만든 것(`bake/tex.py`, `bake/puff.py`, `sounds.mjs`). 나치 상징과 실제 부대의 마크는 넣지 않는다. 식별 표시(발켄크로이츠, 흰 별)와 지어낸 전술 번호만.
+- **소리**: Freesound의 녹음 68개(FSD50K에서 받음, CC0 64개와 CC BY 3.0 네 개). 이름과 쓰는 법은 `snd/README.md`.
+- **전차의 무늬·먼지·연기 그림**: 모두 셈해서 만든 것(`bake/tex.py`, `bake/puff.py`). 나치 상징과 실제 부대의 마크는 넣지 않는다. 식별 표시(발켄크로이츠, 흰 별)와 지어낸 전술 번호만.
 - **맵** (`data/pack.json`과 `.ent` 안에 들어 있다): 땅의 높이 RGE ALTI, 1950~65년 항공사진 BD ORTHO Historique, 건물·길·물 BD TOPO — © IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf), 격자를 바꾸고 색과 건물을 고쳤다. **풀다**: 헤센주 측량청(HVBG)의 DGM1·DOM1·DOP20·ALKIS·Basis-DLM·LoD2 — 어떤 쓰임에도 제한이나 조건이 없다(HVGG § 18: "ohne Einschränkung oder Bedingung"). 격자와 색을 바꾸고 집을 단순하게 했으며, 먼 땅의 한 귀퉁이(옛 국경 너머)는 지어냈다. **모하비**: 미국 지질조사국(USGS) 3DEP 1 m 지형과 NAIP 항공사진, 저작권 없음(Map services and data available from U.S. Geological Survey, National Geospatial Program). 전차호와 컨테이너 마을, 바위는 지어냈다.
 - **땅·벽·지붕의 결, 나무, 하늘**: Poly Haven, CC0.
 - 0단계의 `전차 시험 v0.0.ent`에는 레드불 링의 지형과 항공사진(BEV 오스트리아 연방 측량청, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), 격자를 바꾸고 색을 고침)과 길·건물의 자리(© OpenStreetMap 기여자, ODbL)가 들어 있다.
