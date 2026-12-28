@@ -311,7 +311,8 @@ node _work/accel/pack.mjs         # 크롬 웹스토어에 올릴 zip (엔트리
 | `node test/ext.mjs --id <작품 id> [--cloud] [--played]` | 확장을 크롬에 넣고 실제 사이트의 공개 작품에서(로그인 없이, 저장 없이). `--cloud`: 실시간 변수가 있는 작품에서 서버가 돌려보내는 경우. `--played`: 그 작품의 실시간 소켓만 흉내 서버가 대신 받아, 이어진 상태의 화면까지 | 통과 |
 | `node test/macbench.mjs [--browser] [--tessvm]` | 곱하고 더하기 처리량(tessvm 벤치와 같은 작품) | `엔트리 가속기/README.md` 표 |
 | `node test/pace.mjs [--turbo] [--headed] 작품.ent …` | 시간이 프레임·그리기·나머지 중 어디에 드는지 | |
-| `node bungae/compare.mjs --part step\|live 작품.ent …`, `node bungae/site.mjs` | 번개 실행기(`bungae-extension-0.25.0/`, 저장소에 없음)와 비교: 가짜 시계로 틱마다 시간과 값, 실제 시계로 화면·스레드·그래픽 카드까지, 실제 사이트의 작품 | 위키 05쪽 24장 |
+| `node bungae/compare.mjs --part step\|live [--bungae 폴더] [--linger 초] [--wide 폭] 작품.ent …`, `node bungae/site.mjs` | 번개 실행기(`bungae-extension-0.25.0/`, 저장소에 없음)와 비교: 가짜 시계로 틱마다 시간과 값, 실제 시계로 화면·스레드·그래픽 카드까지, 실제 사이트의 작품 | 위키 05쪽 24장 |
+| `node bungae/blocks.mjs --part script\|draw [--bungae 폴더]` | 블록 하나하나의 시간(번개, JS 연산, 엔트리 연산; 변수와 리스트가 같은지도 봄)과 60 fps로 한 프레임에 그릴 수 있는 수. 다른 일이 없을 때 혼자 돌릴 것 | 위키 05쪽 24.1 |
 | `node test/src.mjs 작품.ent [--mode js]` | 번역된 자바스크립트 보기 | |
 | `node test/prof.mjs [--frames 150] [--tessvm \| --entry] 작품.ent …` | 두 계산 방식의 스크립트 시간, 커널 호출 수와 그 갈래(정수·0과 1·짧은 소수·긴 소수), BigInt까지 간 횟수 | |
 

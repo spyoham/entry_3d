@@ -1,7 +1,10 @@
-// 번개 실행기(bungae-extension-0.25.0) against the accelerator: the same works, the same Chromium, the same input.
+// 번개 실행기 (0.25.0, 0.38.0) against the accelerator: the same works, the same Chromium, the same input.
 //   node bungae/compare.mjs --part step [--frames 120] work.ent ...     scripts only, frame by frame on a made-up clock
 //   node bungae/compare.mjs --part live [--seconds 6] [--keys w] work.ent ...   as a viewer has it: real clock, drawing, threads, graphics card
 //   [--sides bungae,js,entry] [--rounds 1] [--shots dir] [--out file.jsonl] [--bungae folder]
+//   [--linger 20]   so many seconds pass between the opening of the page and the click on start (at once, when it is not given)
+//   [--wide 900]    for a work that draws with the processor until its shaders are ready: after the keys, wait for pictures at least so wide
+// In `live` the clock starts when the work is opened: Bungae makes its shaders before the click since 0.38, the accelerator after it.
 // Bungae's files are served as they are but for hooks that count and time its ticks and let its variables be read
 // (hook() below: every replacement must hit exactly once). In `live` its own content.js picks the engine and starts
 // the work, over a stand-in for the site's Entry object. The page is cross-origin isolated, as the accelerator's
@@ -15,7 +18,7 @@ import { loadProjectWithPictures } from '../test/harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const VALUED = ['part', 'frames', 'seconds', 'keys', 'sides', 'rounds', 'shots', 'out', 'bungae', 'warm', 'list', 'limit', 'show', 'hooked'];
+const VALUED = ['part', 'frames', 'seconds', 'keys', 'sides', 'rounds', 'shots', 'out', 'bungae', 'warm', 'list', 'limit', 'show', 'hooked', 'linger', 'wide'];
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const files = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && VALUED.includes(args[i - 1].slice(2))));
 if (opt('list', null)) files.push(...fs.readFileSync(opt('list'), 'utf8').split(/\r?\n/).filter(Boolean)); // (a list of works, one a line)
@@ -26,6 +29,8 @@ const sides = opt('sides', 'bungae,js,entry').split(',');
 const rounds = Number(opt('rounds', 1));
 const seconds = Number(opt('seconds', 6));
 const warm = Number(opt('warm', 3));
+const linger = Number(opt('linger', 0));
+const wide = Number(opt('wide', 0));
 const limit = Number(opt('limit', 45)); // seconds for one side of one work
 const frames = Number(opt('frames', 120));
 const shots = opt('shots', null);
@@ -50,7 +55,10 @@ function hook(name, text) {
         swap('    const a = performance.now();\n    for (let i = 0; i < threads.length; i++) {', '    __h.ticks++;\n    const a = performance.now();\n    for (let i = 0; i < threads.length; i++) {');
         swap('return { stop() { dead = true;', "return { engine: 'gpu', get inner() { return api; }, read: () => ({ ...Object.fromEntries(Object.entries(api.game.get).map(([k, f]) => [k, f()])), ...api.game.lists }), stop() { dead = true;");
     } else if (name === 'content.js') {
-        swap('ctl = run_(P, IMG, SND, preview);', 'ctl = window.__ctl = run_(P, IMG, SND, preview);');
+        if (text.includes('ctl = run_(P, IMG, SND, false);')) { // (0.38: what is seen before the start is no engine at work, and the shaders are made meanwhile)
+            swap('ctl = run_(P, IMG, SND, false);', 'ctl = window.__ctl = run_(P, IMG, SND, false);');
+            swap("finally { converting = false; loading.style.display = 'none'; }", "finally { converting = false; loading.style.display = 'none'; window.__converted = true; }");
+        } else swap('ctl = run_(P, IMG, SND, preview);', 'ctl = window.__ctl = run_(P, IMG, SND, preview); window.__converted = true;');
     }
     return text;
 }
@@ -93,7 +101,16 @@ const PAGE_TOOLS = () => {
     window.__special = (name) => /^\$/.test(name);
     /** From now on: every time the browser gives no frame for 0.3 s or longer: [seconds since, how long]. (The script of the page may go on meanwhile: a driver at work stops the picture of the whole browser.) */
     window.__watch = () => { const from = performance.now(); let last = from; window.__stops = []; const f = () => { const now = performance.now(); if (now - last > 300) window.__stops.push([+((last - from) / 1000).toFixed(1), +((now - last) / 1000).toFixed(1)]); last = now; requestAnimationFrame(f); }; requestAnimationFrame(f); };
+    /** Four times a second: [seconds since __watch, pictures so far, their width]. look() gives the last two, or null while nothing runs. */
+    window.__log = (look) => { const from = performance.now(); window.__seen = []; setInterval(() => { let x = null; try { x = look(); } catch { /* not yet */ } if (x) window.__seen.push([+((performance.now() - from) / 1000).toFixed(2), ...x]); }, 250); };
 };
+/** When the pictures have their last size and come at 30 a second or more, and go on so: seconds, or null. */
+function runsFrom(seen, least = 0) {
+    if (seen.length < 8) return null;
+    const last = seen.at(-1)[2]; let from = null;
+    for (let i = 4; i < seen.length; i++) { const [t, n, w] = seen[i], [t0, n0] = seen[i - 4]; if ((least ? w >= least : w === last) && (n - n0) / (t - t0) >= 30) from ??= t0; else from = null; }
+    return from;
+}
 
 async function bungaePage(browser, project) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 720 } });
@@ -122,13 +139,18 @@ async function live(browser, file, side) {
     const t0 = Date.now();
     if (side === 'bungae') {
         page = await bungaePage(browser, project);
+        await page.evaluate((ids) => { // (the clock starts with its page script, which sets to work by itself)
+            const [n, w] = ['$SCREEN_FRAME', '$SCREEN_W'].map((x) => ids.find((i) => i[1] === x)?.[0]);
+            window.__watch(); window.__log(() => { const V = window.__ctl.read(); return [V[n], V[w]]; }); window.__opened = performance.now();
+        }, byName(project));
         await page.addScriptTag({ url: '/bungae/content.js' });
-        await page.waitForFunction(() => window.__ctl, null, { timeout: 60000 });
+        await page.waitForFunction(() => window.__converted, null, { timeout: 90000 });
+        r.converted = await page.evaluate(() => performance.now() - window.__opened);
+        await page.waitForTimeout(linger * 1000);
         const t = await page.evaluate(() => new Promise((res) => {
-            const a = performance.now();
-            let done;
-            Object.defineProperty(window, '__bungaeStarted', { configurable: true, get: () => () => { done?.(); res(performance.now() - a - 60); }, set: (f) => { done = f; } });
-            window.__watch();
+            const a = performance.now(); window.__clicked = a - window.__opened;
+            let done = window.__bungaeStarted;
+            Object.defineProperty(window, '__bungaeStarted', { configurable: true, get: () => () => { done?.(); res(performance.now() - a); }, set: (f) => { done = f; } });
             [...document.querySelectorAll('button')].find((b) => b.textContent === '시작하기').click();
         }));
         r.ready = t;
@@ -145,12 +167,17 @@ async function live(browser, file, side) {
         await page.goto(`${base}/player.html?mode=${side.startsWith('js') ? 'js' : 'entry'}${side === 'js1' ? '&threads=0' : ''}`);
         await page.waitForFunction(() => window.openProject);
         const t = Date.now();
+        await page.evaluate(PAGE_TOOLS);
+        await page.evaluate(() => {
+            window.__watch(); window.__opened = performance.now();
+            window.__log(() => { const vm = window.player.vm, at = (n) => vm.globalGet[vm.model.globals.findIndex((v) => v.name === n)](); return [at('$SCREEN_FRAME'), at('$SCREEN_W')]; });
+        });
         await page.setInputFiles('#file', file).catch(async () => { /* over 50 MB */ await page.evaluate((p) => window.openProject(p), project); });
         await page.waitForFunction(() => window.player?.vm && !document.querySelector('.ea-cover button').hidden, null, { timeout: 180000 });
         r.ready = Date.now() - t;
         r.compile = await page.evaluate(() => window.player.compileMs);
-        await page.evaluate(PAGE_TOOLS);
-        await page.evaluate(() => window.__watch());
+        await page.waitForTimeout(linger * 1000);
+        await page.evaluate(() => { window.__clicked = performance.now() - window.__opened; });
         await page.click('.ea-cover button');
         read = () => page.evaluate((show) => {
             const p = window.player; const vm = p.vm;
@@ -163,17 +190,19 @@ async function live(browser, file, side) {
     await cdp.send('Performance.enable');
     const box = await page.locator(side === 'bungae' ? '#cv, #entryCanvas' : '.ea-player canvas').first().boundingBox();
     await page.waitForTimeout(700);
-    if (side !== 'bungae') { // $GPU_LEFT is 0 before the first loop is met as well: done is when it has stayed 0 for 4 s
-        const t = await page.evaluate((most) => new Promise((res) => {
-            const vm = window.player.vm; const i = vm.model.globals.findIndex((v) => v.name === '$GPU_LEFT');
-            if (i < 0) { res(null); return; }
-            const a = performance.now(); let last = a;
-            const timer = setInterval(() => { const now = performance.now(); if (Number(vm.globalGet[i]()) !== 0) last = now; if (now - last > 4000 && now - a > 8000) { clearInterval(timer); res(last - a); } else if (now - a > most) { clearInterval(timer); res(-1); } }, 100);
-        }), 1000 * Math.max(5, limit - warm - seconds - 12));
-        if (t !== null) { r.shaders = t; console.log(t < 0 ? '  the shaders were not ready in time' : `  shaders ready ${(t / 1000).toFixed(1)} s after the start`); }
+    // a work that draws $SCREEN is measured from when it has run as it should for 3 s: maps are loaded and shaders made until then
+    const steady = async (since, least = 0) => {
+        const end = t0 + 1000 * (limit - warm - seconds - 4);
+        while (Date.now() < end) { const seen = (await page.evaluate(() => window.__seen)).filter(([t]) => t >= since), from = runsFrom(seen, least); if (from !== null && seen.at(-1)[0] - from > 3) return from; await page.waitForTimeout(500); }
+        return null;
+    };
+    if (project.variables.some((v) => v.name === '$SCREEN_FRAME')) {
+        if (wide && keys.length) await page.waitForFunction(() => window.__seen.some(([, n]) => n > 20), null, { timeout: 60000 }); // (the keys as soon as it draws at all)
+        else r.runs = await steady(0, wide);
     }
     if (keys.length) { await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.waitForTimeout(400); }
     for (const k of keys) { if (k.startsWith('+')) await page.keyboard.down(k.slice(1)); else { await page.keyboard.down(k); await page.waitForTimeout(80); await page.keyboard.up(k); await page.waitForTimeout(400); } }
+    if (keys.length && (wide || r.runs !== undefined)) r.again = await steady(await page.evaluate(() => (performance.now() - window.__opened) / 1000), wide); // (what the keys have led to, a race or another way to draw, is made ready first)
     r.untilWarm = Date.now() - t0;
     await page.waitForTimeout(warm * 1000);
     const [m0, a] = [await metrics(cdp), await read()];
@@ -184,8 +213,9 @@ async function live(browser, file, side) {
     const ticks = b.ticks - a.ticks;
     r.before = a.shown; Object.assign(r, { took, ticks, tps: ticks / took, busy: (m1.TaskDuration - m0.TaskDuration) / took, msPerTick: (m1.TaskDuration - m0.TaskDuration) * 1000 / ticks,
         scriptPerTick: (m1.ScriptDuration - m0.ScriptDuration) * 1000 / ticks, heapMB: m1.JSHeapUsedSize / 1e6, state: b, problems: [...new Set(page.problems)].slice(0, 5) });
-    r.stops = await page.evaluate(() => window.__stops);
-    if (r.stops.length) console.log(`  ${side}: the picture stood still at (s after the click, for how long) ${r.stops.map((x) => x.join(' s: ')).join(', ')}`);
+    const seen = await page.evaluate(() => ({ stops: window.__stops, seen: window.__seen, clicked: window.__clicked }));
+    r.stops = seen.stops; r.clicked = seen.clicked / 1000; r.seen = seen.seen.filter((_, i) => i % 4 === 0);
+    console.log(`  ${side}: start pressed ${r.clicked.toFixed(1)} s after the work was opened${r.runs ? `, runs as it should from ${r.runs.toFixed(1)} s` : ''}${r.again ? `, after the keys from ${r.again.toFixed(1)} s` : ''}; the picture stood still at (s, for how long) ${r.stops.map((x) => x.join(' s: ')).join(', ') || 'no time'}`);
     if (Number.isFinite(b.pictures)) r.pps = (b.pictures - a.pictures) / took;
     if (side === 'bungae') { r.tickMs = (b.tickMs - a.tickMs) / ticks; r.drawMs = (b.drawMs - a.drawMs) / ticks; }
     void s0;
@@ -220,7 +250,7 @@ async function step(browser, file, side) {
             window.__seed = window.__seeded(7); Math.random = window.__seed;
         });
         await page.addScriptTag({ url: '/bungae/content.js' });
-        await page.waitForFunction(() => window.__ctl, null, { timeout: 60000 });
+        await page.waitForFunction(() => window.__converted, null, { timeout: 90000 });
         r.engine = await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => b.textContent === '시작하기').click(); return new Promise((res) => setTimeout(() => res(window.__ctl.engine), 400)); });
         if (r.engine === 'gpu') return { r: { ...r, note: 'a work for its graphics card engine: only live' }, page };
         got = await page.evaluate(async ({ frames, ids }) => {
