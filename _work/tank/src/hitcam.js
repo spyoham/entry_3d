@@ -18,27 +18,32 @@ function hitOpen(ac) { let i = 0, m = ac * MMX - MMX; while (HMD.length < MMX) H
 function hitDone(ac) { hxC = ac * 1; hxT = 5.5; hsR = htR; hsA = htA; hsM = htM; hsB = htB; hsF = htF; hsD = htD; hsG = htG; hsO = htO; hxA = ang(HCS[4] - HCS[1], HCS[6] - HCS[3]); }
 // ---- where its eye is now, and what the card has to know
 function xrayPlace(adt) {
-  let c = hxC, b = c * 9 - 9, a = 0, p = -17, s = 0, d = 0, q = 0, r = 0, x = 0, y = 0, z = 0, k = TNK[c] * SPN - SPN, n = 0, j = 0, m = c * MMX - MMX, e = 0, i = 0;
+  let c = hxC, b = c * 9 - 9, a = 0, p = -17, s = 0, d = 0, q = 0, r = 0, x = 0, y = 0, z = 0, n = 0, m = c * MMX - MMX, i = 0;
   hxT -= adt; hxG += adt; hxS = 0;
-  if (hxT > 0 && NT >= c) {
+  if (hxT > 0 && NT >= c && mpO == 0) {
     hxS = 1; a = hxA + 26 + (5.5 - hxT) * 7; s = sind(a); d = cosd(a); q = sind(p); r = cosd(p);
     x = s * r; y = q; z = d * r; xF1 = trC3(b + 1, x, y, z); xF2 = trC3(b + 2, x, y, z); xF3 = trC3(b + 3, x, y, z);
     x = 0 - d; z = s; xR1 = x * TRO[b + 1] + z * TRO[b + 7]; xR2 = x * TRO[b + 2] + z * TRO[b + 8]; xR3 = x * TRO[b + 3] + z * TRO[b + 9];
     x = 0 - s * q; y = r; z = 0 - d * q; xU1 = trC3(b + 1, x, y, z); xU2 = trC3(b + 2, x, y, z); xU3 = trC3(b + 3, x, y, z);
-    xT = 0.36; q = 11.5; xE1 = TPX[c] + TRO[b + 4] * 1.3 - xF1 * q; xE2 = TPY[c] + TRO[b + 5] * 1.3 - xF2 * q; xE3 = TPZ[c] + TRO[b + 6] * 1.3 - xF3 * q;
-    // (the tank's ball in the list of them)
-    xrB = 1; while (xrB < NTB && TBA[xrB * 6 - 1] != TFE[c]) xrB++;
+    // (towards the middle of its hull, not of its turret; the longer it is, the farther off)
+    xT = 0.36; i = TNK[c] * SPN - SPN; a = (TKS[i + 30] + TKS[i + 31]) / 2; q = 1.9 * (TKS[i + 30] - TKS[i + 31]); if (q < 11) q = 11; xE1 = TPX[c] + TRO[b + 4] * 1.3 + TRO[b + 7] * a - xF1 * q; xE2 = TPY[c] + TRO[b + 5] * 1.3 + TRO[b + 8] * a - xF2 * q; xE3 = TPZ[c] + TRO[b + 6] * 1.3 + TRO[b + 9] * a - xF3 * q;
     hxW = Math.floor(sW * 0.325); hxH = Math.floor(sH * 0.36); hxX = sW - hxW - Math.floor(sW * 0.012); hxY = Math.floor(sH * 0.1); while ($GPU_XR.length < 200000) $GPU_XR.push(0);
-    xbN = TKS[k + 29]; e = TKS[k + 28] * INN; n = 0; while (XBX.length < MMX * 10) XBX.push(0);
-    while (n < xbN) {
-      i = n * 10; j = (TFO[c] + INS[e + 2] + 1) * 16 - 16; x = INS[e + 3]; y = INS[e + 4]; z = INS[e + 5]; n++;
-      XBX[i + 1] = OBJ[j + 10] + obC(j + 1, x, y, z); XBX[i + 2] = OBJ[j + 11] + obC(j + 2, x, y, z); XBX[i + 3] = OBJ[j + 12] + obC(j + 3, x, y, z);
-      XBX[i + 4] = INS[e + 6]; XBX[i + 5] = INS[e + 7]; XBX[i + 6] = INS[e + 8]; XBX[i + 7] = j; XBX[i + 8] = INS[e + 1]; XBX[i + 9] = MDS[m + n] / 100; XBX[i + 10] = 0; if (MDS[m + n] < HMD[n] - 1 && 5.5 - hxT > 0.8) XBX[i + 10] = 1; if (5.5 - hxT <= 0.8) XBX[i + 9] = HMD[n] / 100; e += INN;
-    }
+    xrayThings(c); while (n < xbN) { i = n * 10; n++; if (MDS[m + n] < HMD[n] - 1 && 5.5 - hxT > 0.8) XBX[i + 10] = 1; if (5.5 - hxT <= 0.8) XBX[i + 9] = HMD[n] / 100; }
   } else xrB = 0;
 }
+// what sits in tank ac, where it is now; and which ball of the list is the tank's
+function xrayThings(ac) {
+  let c = ac * 1, k = TNK[c] * SPN - SPN, m = c * MMX - MMX, n = 0, i = 0, j = 0, e = 0, x = 0, y = 0, z = 0;
+  xrB = 1; while (xrB < NTB && TBA[xrB * 6 - 1] != TFE[c]) xrB++;
+  xbN = TKS[k + 29]; e = TKS[k + 28] * INN; while (XBX.length < MMX * 10) XBX.push(0);
+  while (n < xbN) {
+    i = n * 10; j = (TFO[c] + INS[e + 2] + 1) * 16 - 16; x = INS[e + 3]; y = INS[e + 4]; z = INS[e + 5]; n++;
+    XBX[i + 1] = OBJ[j + 10] + obC(j + 1, x, y, z); XBX[i + 2] = OBJ[j + 11] + obC(j + 2, x, y, z); XBX[i + 3] = OBJ[j + 12] + obC(j + 3, x, y, z);
+    XBX[i + 4] = INS[e + 6]; XBX[i + 5] = INS[e + 7]; XBX[i + 6] = INS[e + 8]; XBX[i + 7] = j; XBX[i + 8] = INS[e + 1]; XBX[i + 9] = MDS[m + n] / 100; XBX[i + 10] = 0; e += INN;
+  }
+}
 // what kind av is painted like (3 colours)
-let XCO = [0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.86, 0.6, 0.16, 0.42, 0.5, 0.56, 0.5, 0.46, 0.58, 0.66, 0.42, 0.2, 0.55, 0.58, 0.62, 0.36, 0.55, 0.48];
+let XCO = [0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.72, 0.8, 0.84, 0.86, 0.6, 0.16, 0.42, 0.5, 0.56, 0.5, 0.46, 0.58, 0.66, 0.42, 0.2, 0.55, 0.58, 0.62, 0.36, 0.55, 0.48, 0.86, 0.6, 0.16];
 function $GPU_xray(aw, ah) {
   let w = aw * 1, h = ah * 1, x = 0, y = 0, i = 0, n = 0, b = 0, j = 0, u = 0, v = 0, f = 0, near = 0, kd = 0, sh = 0, st = 0, hi = 0, wx = 0, wy = 0, wz = 0, lx = 0, ly = 0, lz = 0, ex = 0, ey = 0, ez = 0, t0 = 0, t1 = 0, a = 0, c = 0, d = 0, e = 0, T = 0, r = 0, g = 0, l = 0, q = 0, hx = 0, hy = 0, hz = 0;
   while (y < h) {

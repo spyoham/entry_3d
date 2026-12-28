@@ -3,12 +3,17 @@
 import fs from 'node:fs'; import path from 'node:path'; import url from 'node:url';
 import { compileProgram } from '../circuit/ejs.mjs'; import { expandMacros, declareImplicit } from '../circuit/inline.mjs'; import { packEnt } from '../circuit/pack.mjs';
 import { files as sounds } from './sounds.mjs'; import { WEN } from './bake/weak.mjs';
-import { ALPHA, RADIX, TOP, LOWEST, LETTERS } from '../circuit/tools/codec.mjs'; import { trim, lint } from '../glasscity/build.mjs';
+import { ALPHA, RADIX, TOP, LOWEST, LETTERS } from '../circuit/tools/codec.mjs'; import { trim, lint } from '../glasscity/build.mjs'; import { chill } from './cold.mjs';
 const HERE = path.dirname(url.fileURLToPath(import.meta.url)), C = '../circuit/src/';
-export const VERSION = '0.1', NAME = '전차전', JSON_MAX = 15.5e6, SPEED = 60, OUT = path.join(HERE, 'out', 'test.ent');
-export const FILES = [C + 'codec.js', 'src/load.js', 'src/world.js', 'src/tank.js', 'src/trace.js', 'src/shade.js', 'src/smoke.js', 'src/render.js', 'src/place.js', 'src/nav.js', 'src/drive.js', 'src/shell.js', 'src/mind.js', 'src/wits.js', 'src/aim.js', 'src/hitcam.js', 'src/hud.js', 'src/battle.js', 'src/sound.js', 'src/probe.js', 'src/main.js'];
+export const VERSION = '0.2', NAME = '전차전', JSON_MAX = 15.5e6, SPEED = 60, OUT = path.join(HERE, 'out', 'test.ent');
+export const FILES = [C + 'codec.js', 'src/load.js', 'src/world.js', 'src/tank.js', 'src/ears.js', 'src/trace.js', 'src/shade.js', 'src/smoke.js', 'src/render.js', 'src/place.js', 'src/nav.js', 'src/drive.js', 'src/shell.js', 'src/mind.js', 'src/wits.js', 'src/aim.js', 'src/hitcam.js', 'src/hud.js', 'src/battle.js', 'src/garage.js', 'src/sound.js', 'src/probe.js', 'src/main.js'];
+// what runs as a text (cold.mjs): all of these files but the functions named after them
+export const COLD = { 'src/ears.js': [], 'src/hud.js': ['houses'], 'src/battle.js': [], 'src/garage.js': ['glass'], 'src/hitcam.js': [], 'src/sound.js': [], 'src/mind.js': [], 'src/wits.js': [], 'src/aim.js': [], 'src/shell.js': [] };
 const num = (x) => (Number.isInteger(x) ? String(x) : String(+x.toPrecision(7)));
-const list = (n, a) => { if (a.length > 5000) throw new Error(`the list ${n} has ${a.length} items: the site keeps 5000`); return `let ${n} = [${a.map((x) => (typeof x === 'number' ? num(x) : JSON.stringify(x))).join(',')}];`; };
+/** A text in so many lines, none wider than so many Hangul letters (others count a little more than half) */
+const wide = (s) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 0x2fff ? 1 : c === ' ' ? 0.3 : 0.6), 0);
+export function lines(s, w, n, who = '') { const out = ['']; for (const x of s.split(/\s+/).filter(Boolean)) { const t = out.at(-1) ? out.at(-1) + ' ' + x : x; if (wide(t) <= w || !out.at(-1)) out[out.length - 1] = t; else out.push(x); } if (out.length > n) throw new Error(`${who}: ${out.length} lines: ${s}`); while (out.length < n) out.push(''); return out; }
+const list = (n, a) => `let ${n} = [${a.map((x) => (typeof x === 'number' ? num(x) : JSON.stringify(x))).join(',')}];`;
 // paints: three colours, how much of the second and the third, how sharp the borders are; dust, how high the mud goes (m), how worn the edges are, 0
 export const PAINTS = [
     [0.40, 0.29, 0.135, 0.105, 0.105, 0.042, 0.105, 0.040, 0.022, 0.30, 0.24, 9, 0.34, 0.62, 0.34, 0],      // German 1943: dark yellow, olive green, red brown (sprayed)
@@ -17,7 +22,7 @@ export const PAINTS = [
 ];
 const TN = 28, PN = 16;
 // what a kind of tank is, SPN numbers (src/drive.js says which), its shells (SHN numbers: src/shell.js), what is inside it (INN numbers)
-const NATION = { de: 1, su: 2, uk: 3, fr: 4, us: 5 }, KIND = { AP: 1, APHE: 2, APCR: 3, APDS: 4, HE: 5, HEAT: 6 }, WHAT = { commander: 1, gunner: 2, loader: 3, driver: 4, radio: 5, ammo: 6, engine: 7, gearbox: 8, fuel: 9, breech: 10, traverse: 11 }, IN = { hull: 0, turret: 1, gun: 2 };
+const NATION = { de: 1, su: 2, uk: 3, fr: 4, us: 5 }, KIND = { AP: 1, APHE: 2, APCR: 3, APDS: 4, HE: 5, HEAT: 6, APFSDS: 7, HESH: 8 }, WHAT = { commander: 1, gunner: 2, loader: 3, driver: 4, radio: 5, ammo: 6, engine: 7, gearbox: 8, fuel: 9, breech: 10, traverse: 11, apart: 12 }, IN = { hull: 0, turret: 1, gun: 2 };
 // (what a tank lacks that is not finished yet)
 const BLANK = { elev: [-5, 15], muzzle: 4000, sight: { at: [0, 2000, 500], zoom: [2.5], fov: [25] }, eye: [0, 2600, 0], mg: [], exhaust: [[0, 1200, -3000]], paint: PAINTS[1], inside: [['driver', 'hull', 0, 900, 1000, 230, 430, 300]], spec: { nation: 'uk', year: 1944, mass: 30, power: 400, speed: [40, 8], cross: 20, pivot: 0, turn: 16, traverse: 15, lay: 4, reload: 7, rounds: 60, crew: 1, shells: [['?', 'AP', 75, 7, 700, 0, [100, 90, 80, 70, 60]]] } };
 export function specs(tanks) {
@@ -25,44 +30,57 @@ export function specs(tanks) {
     for (const t0 of tanks) {
         const t = t0.spec && t0.inside ? t0 : (console.log('no spec yet:', t0.name), { ...some, ...Object.fromEntries(Object.entries(t0).filter(([, v]) => v !== undefined)) }), s = t.spec, G = t.gun, at = [t.origins[0], t.turret, t.gun], kw = s.power * 0.7355 * 0.72; TNM.push(t.name);
         TKS.push(s.mass, kw, s.speed[0] / 3.6, s.speed[1] / 3.6, s.cross / 3.6, s.turn, s.pivot, s.traverse, s.lay, t.elev[0], t.elev[1], s.reload, s.rounds, s.crew, m(t.muzzle), ...t.sight.at.map((v, i) => m(v - G[i])), t.sight.fov[0], t.sight.fov[1] ?? t.sight.fov[0], t.sight.zoom[0], t.sight.zoom[1] ?? t.sight.zoom[0], ...t.eye.map((v, i) => m(v - t.turret[i])),
-            SHL.length / SHN, s.shells.length, INS.length / INN, t.inside.length, m(Math.max(...t.way.z)), m(Math.min(...t.way.z)), m(t.x + t.wide[0]), ...t.exhaust[0].map(m), NATION[s.nation], s.year);
+            SHL.length / SHN, s.shells.length, INS.length / INN, t.inside.length, m(Math.max(...t.way.z)), m(Math.min(...t.way.z)), m(t.x + t.wide[0]), ...t.exhaust[0].map(m), NATION[s.nation], s.year, s.stab ?? 0, t.inside.some((x) => x[0] === 'loader') ? 3 : s.auto ? 0 : 1, t.inside.some((x) => x[0] === 'gunner') ? 2 : 1,
+            (t.barrel ?? 1500) / 1000, { eye: 0, optical: 1, laser: 2 }[s.range ?? 'eye'], s.thermal ? 1 : 0, s.computer ? 1 : 0, Math.max(-9, ...t.inside.filter((x) => x[0] === 'engine').map((x) => m(x[4] - at[0][2] + x[7]))), s.smoke ?? 0, ...(s.ready ?? [0, 0]), ...(t.stop ?? [180, t.elev[0]]));
         // (slower the farther it has flown: air on its face, by its calibre and weight)
-        for (const [name, kind, cal, kg, v0, fill, pen] of s.shells) { SHM.push(name); SHL.push(KIND[kind], cal, kg, v0, fill, ...pen, 0.5 * 1.225 * (kind === 'HE' ? 0.3 : kind === 'APCR' ? 0.42 : 0.32) * Math.PI / 4 * (cal / 1000 * (kind === 'APDS' ? 0.6 : 1)) ** 2 / kg); }
+        for (const [name, kind, cal, kg, v0, fill, pen] of s.shells) { if (name.length > 19) console.log('too long for its place on the screen:', t.name, name); SHM.push(name); SHL.push(KIND[kind], cal, kg, v0, fill, ...pen, 0.5 * 1.225 * (kind === 'HE' || kind === 'HESH' ? 0.3 : kind === 'APCR' ? 0.42 : 0.32) * Math.PI / 4 * (cal / 1000 * (kind === 'APDS' ? 0.6 : kind === 'APFSDS' ? 0.3 : 1)) ** 2 / kg); }
         for (const [what, body, x, y, z, hx, hy, hz, n] of t.inside) { const o = at[IN[body]]; INS.push(WHAT[what], IN[body], m(x - o[0]), m(y - o[1]), m(z - o[2]), m(hx), m(hy), m(hz), n ?? 0); }
     }
     return { TKS, SHL, SHM, INS, TNM };
 }
-const SPN = 37, SHN = 11, INN = 9;
-// which engine is heard (sounds.mjs): a petrol V12, a diesel V12, five car engines in one, a petrol V8
-const SOUND = { tiger1: 1, t3485: 2, firefly: 3, arl44: 1, m4a3: 4 };
+const SPN = 50, SHN = 11, INN = 9;
+// which engine is heard (sounds.mjs)
+const SOUND = { pz3j: 5, t3476: 2, matilda2: 6, b1bis: 7, m4a1: 8, tiger1: 1, t3485: 2, firefly: 3, arl44: 1, m4a3: 4, pantherg: 1, is2: 2, centurion3: 10, amx13: 9, m26: 4,
+    leopard1: 11, t62: 2, chieftain: 12, amx30: 13, m60a1: 11, leopard2: 11, t72b: 2, challenger1: 11, leclerc: 14, m1a1: 15 };
 // (release: without src/probe.js and the lines that end with “// (tests)”)
 export function sources(release = false) {
     const d = JSON.parse(fs.readFileSync(path.join(HERE, 'data', (process.env.PACK ?? 'pack') + '.json'), 'utf8')), t = [], first = []; for (const x of d.texts) { first.push(t.length + 1); for (let i = 0; i < x.length; i += LETTERS) t.push('P' + x.slice(i, i + LETTERS)); }
     const jobs = [], begin = []; for (const j of d.jobs) { begin.push(jobs.length + 1); jobs.push(...j, [0, 0, 0, 0, 0, 0, 0, 0, 0]); } begin.push(jobs.length + 1);
-    const SET = d.maps.map((m) => { const l = m.look; return [m.top, ...(l.trees ?? [1, 1, 1]), ...(l.turn ?? [0, 0])]; });
-    // the battle: FGN numbers a map: the point (x z radius), for each side five places to begin (x z heading) and five to go to (x z); the roads (for the little map): how many points, then each (0 0: all of them)
-    const FGT = d.maps.flatMap((m) => [...m.fight.point, ...[0, 1].flatMap((s) => [...m.fight.spawn[s].flat(), ...m.fight.posts[s].flat()])]), RDS = d.maps.flatMap((m) => [...m.roads.flatMap(([, p]) => [p.length, ...p.flat().map(Math.round)]), 0]);
+    const SET = d.maps.map((m) => { const l = m.look; return [m.top, ...(l.trees ?? [1, 1, 1]), ...(l.turn ?? [0, 0]), ...(l.title ?? [708, 1076, 40]), ...m.fog, l.dry ? 1 : 0, m.fight.range ?? 420]; });
+    // the battle: FGN numbers a map: the point (x z radius), for each side five places to begin (x z heading) and five to go to (x z), the place to try a tank and its five targets (x z heading; tools/trial.py); the roads (for the little map): how many points, then each (0 0: all of them)
+    const FGT = d.maps.flatMap((m) => [...m.fight.point, ...[0, 1].flatMap((s) => [...m.fight.spawn[s].flat(), ...m.fight.posts[s].flat()]), ...m.fight.trial.flat()]), RDS = d.maps.flatMap((m) => [...m.roads.flatMap(([, p]) => [p.length, ...p.flat().map(Math.round)]), 0]);
     // the tanks: where their bodies, wheels, ways begin and what they measure (src/place.js, src/tank.js)
     const TKI = [], TWL = [], TWZ = [], TWY = [], m = (v) => v / 1000;
     for (const k of d.tanks) { const [h] = k.origins; TKI.push(k.first, m(k.x), m(k.wheelR), k.wheels.length, TWL.length, m(h[1]), m(h[2]), TWZ.length, k.links, d.mats.findIndex((x) => x[9] === 'track') + 1, m(k.pitch), ...k.turret.map(m), ...k.gun.map(m), m(k.sprocket[0]), m(k.sprocket[1]), m(k.idler[0]), m(k.idler[1]), m(k.sprocket[2]), m(k.idler[2]), k.link2, ...k.wide, k.reach); TWL.push(...k.wheels.flatMap(([z, y, v]) => [m(z), m(y), v])); TWZ.push(...k.way.z.map(m)); TWY.push(...k.way.y.map(m)); }
     const K = { RADIX, TOP, LOWEST, LETTERS, NMAP: d.maps.length, MPN: SET[0].length, HM: 1048576, HF: 2446677, HFM: 2708821, NF: 1048576, TRN: 699040, NODDS: d.ctx.all, TREEIMG: d.trees.rgb, NMAT: d.mats.length, TKN2: TN, PNN: PN, ITKC: d.tk.cam, ITKG: d.tk.grime, TKB: d.tk.bump, ITKP: d.tk.puff };
     const S = specs(d.tanks); if (S.TKS.length !== SPN * d.tanks.length || S.TKS.some((v) => !Number.isFinite(v)) || S.INS.some((v) => !Number.isFinite(v)) || S.SHL.some((v) => !Number.isFinite(v))) throw new Error('specs ' + S.TKS.length / d.tanks.length); Object.assign(K, { ITRK: d.mats.findIndex((x) => x[9] === 'track') + 1, SPN, SHN, INN, WEN, NERA: d.eras.length, FGN: FGT.length / d.maps.length });
     Object.assign(K, { IALB: d.nShared + 1, IFAR: d.nShared + 2, IASP: d.images.findIndex((i) => i[0] === 'g_road') + 1 });
-    const head = [...Object.entries(K).map(([k, v]) => `const ${k} = ${v};`), `const NAME = ${JSON.stringify(NAME)};`, `let PKA = ${JSON.stringify(ALPHA)};`, list('ENG', d.tanks.map((t) => SOUND[t.id] ?? 1)), list('PKS', t), list('JB', jobs.flat()), list('JBS', begin), list('ERF', d.eras.reduce((a, n) => [...a, a.at(-1) + n], [0])), list('ERT', d.eraNames), list('PKP', first), list('MPS', SET.flat()), list('IMS', d.images.flatMap((i) => [i[1], i[2]])),
-        list('MT', d.mats.flatMap((m) => [...m.slice(0, 9).map((x) => +(+x).toPrecision(5)), 0, 0, 0])), list('SKY', d.sky.flatMap((s) => [...s.sun, ...s.E, s.top, s.img, ...s.sh.flat()])), 'const SKN = 35;', list('TKI', TKI), list('TWL', TWL), list('TWZ', TWZ), list('TWY', TWY), list('TKS', S.TKS), list('SHL', S.SHL), list('SHM', S.SHM), list('INS', S.INS), list('TNM', S.TNM), list('FGT', FGT), list('WEK', d.tanks.flatMap((t) => t.weak ?? d.tanks.find((x) => x.weak).weak)), list('RDS', RDS), list('MTI', d.maps.flatMap((m) => [m.title, m.info])), list('PNT', d.tanks.flatMap((t, i) => t.paint ?? PAINTS[i % 3]))].join('\n');
+    const head = [...Object.entries(K).map(([k, v]) => `const ${k} = ${v};`), `const NAME = ${JSON.stringify(NAME)};`, `let PKA = ${JSON.stringify(ALPHA)};`, list('ENG', d.tanks.map((t) => SOUND[t.id] ?? 1)), list('PKS', t), list('JB', jobs.flat()), list('JBS', begin), list('ERF', d.eras.reduce((a, n) => [...a, a.at(-1) + n], [0])), list('ERT', d.eraNames), list('ERP', d.eraMaps ?? d.eras.map(() => 1)), list('PKP', first), list('MPS', SET.flat()), list('IMS', d.images.flatMap((i) => [i[1], i[2]])),
+        list('MT', d.mats.flatMap((m) => [...m.slice(0, 9).map((x) => +(+x).toPrecision(5)), 0, 0, 0])), list('SKY', d.sky.flatMap((s) => [...s.sun, ...s.E, s.top, s.img, ...s.sh.flat()])), 'const SKN = 35;', list('TKI', TKI), list('TWL', TWL), list('TWZ', TWZ), list('TWY', TWY), list('TKS', S.TKS), list('SHL', S.SHL), list('SHM', S.SHM), list('INS', S.INS), list('TNM', S.TNM), list('ABT', d.tanks.flatMap((t) => lines((t.about ?? []).join(' '), 27, 3, t.name))), list('FGT', FGT), list('WEK', d.tanks.flatMap((t) => t.weak ?? d.tanks.find((x) => x.weak).weak)), list('RDS', RDS), list('MTI', d.maps.flatMap((m) => [m.title, m.info, m.goal])), list('PNT', d.tanks.flatMap((t, i) => t.paint ?? PAINTS[i % 3]))].join('\n');
     const raw = head + '\n' + FILES.filter((f) => fs.existsSync(path.join(HERE, f)) && !(release && f === 'src/probe.js')).map((f) => fs.readFileSync(path.join(HERE, f), 'utf8')).join('\n').split('\n').filter((l) => !release || !/\/\/ \(tests\)\s*$/.test(l)).join('\n'), { src, count } = expandMacros(raw);
     return { src: declareImplicit(src), count, letters: d.texts.reduce((a, x) => a + x.length, 0) };
 }
+/** The program as it is compiled: trimmed, the cold functions as a text (COLD=0: all of it as blocks) */
+export function program(release = false, set = COLD) {
+    const { src: whole, count, letters } = sources(release), { src: warm } = trim(whole); if (process.env.COLD === '0') return { src: warm, count, letters, cold: null };
+    const there = new Set([...warm.matchAll(/(?:^|[\s;}])function ([\w$]+)\(/g)].map((m) => m[1])), names = Object.entries(set).flatMap(([f, not]) => [...fs.readFileSync(path.join(HERE, f), 'utf8').matchAll(/^function ([\w$]+)\(/gm)].map((m) => m[1]).filter((n) => !/^M_/.test(n) && there.has(n) && !not.includes(n)));
+    const cold = chill(warm, names, { alphabet: ALPHA, letters: LETTERS, profile: !!process.env.COLD_PROFILE, rooms: { GAL: 80, GE: 32, GF: 0, SEE: 256, HCS: 400, SKX: 72, SKZ: 72, SKT: 72, SDQ: 0, ...Object.fromEntries([...'XYZUVWPQRT'].map((c) => ['BU' + c, 24])) } }); return { src: cold.src, count, letters: letters + cold.stats.letters, cold };
+}
 export function build(out = OUT, release = false) {
-    const { src: whole, count, letters } = sources(release), { src } = trim(whole), prog = compileProgram([src], { consts: {}, constPool: false, plainNumbers: true, skipZeroInit: true, changeGlobals: true });
+    // (only the engines that are there)
+    const ENGS = new Set(JSON.parse(fs.readFileSync(path.join(HERE, 'data', (process.env.PACK ?? 'pack') + '.json'), 'utf8')).tanks.map((t) => SOUND[t.id] ?? 1));
+    const { src, count, letters, cold } = program(release), prog = compileProgram([src], { consts: {}, constPool: false, plainNumbers: true, skipZeroInit: true, changeGlobals: true });
+    for (const v of prog.variables) if ((v.array?.length ?? 0) > 5000) throw new Error(`the list ${v.name} has ${v.array.length} items: the site keeps 5000`);
     // (a function of nothing but a `return` gets an "if false {}" from the compiler, for one with an empty body costs a frame at every call; the accelerator takes the empty branch for a frame that may go by and refuses such a one for the card. Looked for here, for trim() may have emptied it)
     const empty = prog.functions.filter((f) => { const b = JSON.parse(f.content)[0][0].statements?.[0] ?? []; return !b.length || b.length === 1 && b[0].type === '_if' && b[0].params[0]?.type === 'False'; }).map((f) => (f.content.match(/"function_field_label","params":\["([^"]+)/) ?? [])[1]); if (empty.length) throw new Error('nothing in the body of ' + empty.join(', '));
     const main = { id: 'main', name: NAME, objectType: 'textBox', text: ' '.repeat(60), script: prog.objectScripts.main, entity: { x: 0, y: 0, colour: '#ffffff', bgColor: '#00000000', font: '13px Nanum Gothic', textAlign: 0, lineBreak: false, bold: false, underLine: false, strike: false, italic: false, fontSize: 13, width: 10, height: 15, visible: false } };
-    main.sounds = sounds(); const sizes = {}, tmpDir = path.join(HERE, '.pack', String(process.pid)); fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+    main.sounds = sounds().filter((s) => { const e = s.name.match(/^eng(\d+)\d$/); return !e || ENGS.has(+e[1]); }); const sizes = {}, tmpDir = path.join(HERE, '.pack', String(process.pid)); fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
     packEnt(out, { name: `${NAME} v${VERSION}`, tmpDir, variables: prog.variables, functions: prog.functions, messages: prog.messages, objects: [main], speed: SPEED, slim: true, sizes }); fs.rmSync(tmpDir, { recursive: true, force: true });
+    // (where the tests find what lies in the machine's memory)
+    fs.writeFileSync(out + '.json', JSON.stringify({ map: cold?.map ?? {}, fns: cold?.fns ?? [] }));
     if (sizes.json > JSON_MAX) throw new Error(`project.json is ${(sizes.json / 1e6).toFixed(2)} MB`);
     const blocks = prog.functions.reduce((a, f) => a + f.content.split('"type"').length - 1, 0) + JSON.stringify(main.script).split('"type"').length - 1;
-    return { src, stats: { macros: count, letters, globals: prog.variables.filter((v) => v.variableType === 'variable').length, lists: prog.variables.filter((v) => v.variableType === 'list').length, functions: prog.functions.length, blocks, json: sizes.json, full: sizes.full, bytes: fs.statSync(out).size } };
+    return { src, cold, stats: { ...(cold?.stats ?? {}), macros: count, letters, globals: prog.variables.filter((v) => v.variableType === 'variable').length, lists: prog.variables.filter((v) => v.variableType === 'list').length, functions: prog.functions.length, blocks, json: sizes.json, full: sizes.full, bytes: fs.statSync(out).size } };
 }
 if (process.argv[1] && import.meta.url === url.pathToFileURL(path.resolve(process.argv[1])).href) {
     const argv = process.argv.slice(2);

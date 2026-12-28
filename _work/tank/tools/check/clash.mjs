@@ -1,7 +1,7 @@
 // does the barrel run into the hull's parts at some height and some way of the turret? every hull vertex against the barrel's round outline
-const M = ['paint', 'cast', 'weld', 'steel', 'track', 'rubber', 'wood', 'rust', 'cable', 'glass', 'black', 'white', 'dark'], name = process.argv[2];
+const { MATS: M } = await import('../../bake/parts.mjs'), name = process.argv[2];
 const T = (await import(`../../bake/${name}.mjs`)).default(M), { frame, castAt } = await import('../../bake/parts.mjs');
-const rad = Math.PI / 180, hull = T.bodies[0], gun = T.bodies[2], [, TY] = T.turret, [, GY, GZ] = T.gun;
+const rad = Math.PI / 180, hull = T.bodies[0], gun = T.bodies[2], [TX, , TZ] = T.turret, [GX, GY, GZ] = T.gun; // (the ring and the gun need not be in the middle: B1 bis)
 // the hull's points
 const P = []; hull.ops.forEach((o, i) => { const f = frame(o.ang.map((a) => a / 4)), g = o.geo, add = (u, v, w, c) => { let p = o.at.map((x, k) => x + hull.o[k] + f.U[k] * u + f.V[k] * v + f.W[k] * w); if (o.how === 0) p = p.map((x, k) => x + o.st[k] * c); else if (o.how === 1) { const a = o.st[0] / 4 * rad * c, y = p[1] - o.st[1] - hull.o[1], z = p[2] - o.st[2]; p = [p[0], o.st[1] + hull.o[1] + y * Math.cos(a) - z * Math.sin(a), o.st[2] + y * Math.sin(a) + z * Math.cos(a)]; } P.push([i, ...p]); if (o.flags & 1) P.push([i, -p[0], p[1], p[2]]); };
     for (let c = 0; c < o.n; c++) {
@@ -16,7 +16,7 @@ const R = (w) => { let r = 0; for (const [a, p, b, q] of prof) if (w >= Math.min
 const bad = new Map();
 for (let yaw = 0; yaw < 360; yaw += 3) for (let el = T.elev[0]; el <= T.elev[1]; el += 1) {
     const ca = Math.cos(yaw * rad), sa = Math.sin(yaw * rad), ce = Math.cos(el * rad), se = Math.sin(el * rad);
-    for (const [i, x, y, z] of P) { const X = x * ca - z * sa, Z = x * sa + z * ca - GZ, Y = y - GY, w = Z * ce + Y * se, v = Y * ce - Z * se; if (w < 250) continue; const d = Math.hypot(X, v) - R(w); if (R(w) && d < 0) { const k = i, b = bad.get(k); if (!b || d < b[0]) bad.set(k, [d, yaw, el, x, y, z, b ? Math.max(b[6], el) : el]); else b[6] = Math.max(b[6], el); } }
+    for (const [i, x, y, z] of P) { const X = (x - TX) * ca - (z - TZ) * sa - (GX - TX), Z = (x - TX) * sa + (z - TZ) * ca - (GZ - TZ), Y = y - GY, w = Z * ce + Y * se, v = Y * ce - Z * se; if (w < 250) continue; const d = Math.hypot(X, v) - R(w); if (R(w) && d < 0) { const k = i, b = bad.get(k); if (!b || d < b[0]) bad.set(k, [d, yaw, el, x, y, z, b ? Math.max(b[6], el) : el]); else b[6] = Math.max(b[6], el); } }
 }
 for (const [i, b] of [...bad].sort((a, c) => a[1][0] - c[1][0])) console.log(`hull#${i} ${['box', 'prism', 'turned', 'tube', 'cast', 'ring'][hull.ops[i].kind]} ${M[hull.ops[i].m]}: ${(-b[0]).toFixed(0)} mm into the barrel at turret ${b[1]}, gun ${b[2]} (from ${b[6]} down) near ${b.slice(3, 6).map(Math.round)}`);
 console.log(name, P.length, 'points,', bad.size, 'parts in the way');

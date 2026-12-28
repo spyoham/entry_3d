@@ -65,16 +65,26 @@ export function shoe(M, name, steel) {
     k.prism('track', [W + 12, 0, 0], L, 26, [[-50, 20], [50, 20], [36, 66], [17, 118], [-17, 118], [-36, 66]], { mir: 1, foot: 1 }); k.prism('black', [W + 39, 0, 0], L, 1.4, [[-26, 30], [26, 30], [10, 82], [-10, 82]], { mir: 1, flat: 1, clean: 1 });
     return k;
 }
-/** the casting over the gearbox and the final drives: S = [[y, z of its middle, z of the drums at the ends], ...] from below; its half width; its back */
-export function cover(h, S, w, back, arm, inner = [470, 560, 612]) {
+/** the casting over the gearbox and the final drives: S = [[y, z of its middle, z of the drums at the ends], ...] from below; its half width; its back; tol: how far its points may move to be short to write (thrift) */
+export function cover(h, S, w, back, arm, inner = [470, 560, 612], tol = 0) {
     const ring = ([y, m, d]) => { const f = (t) => m + (d - m) * t; return [[0, y, m], [inner[0] - 90, y, m], [inner[0], y, f(0.05)], [inner[1], y, f(0.6)], [inner[2], y, f(0.96)], [w - 26, y, d], [w, y, d - 28], [w, y, back + 40], [w - 40, y, back], [0, y, back]]; };
-    h.cast('cast', S.map(ring), [2, 1], { foot: 1, arm });
+    h.cast('cast', tol ? thrift(S.map(ring), tol) : S.map(ring), [2, 1], { foot: 1, arm });
 }
 /** the mudguards ahead: one bent sheet for both sides, its middle hidden in the nose (that ends at w); z0 the front plate's lower edge. Its front edge, its middle, where it hangs: x, y, z beyond z0 */
 export const guards = (h, z0, w = 834) => h.cast('paint', [
     [[0, 1084, 160], [w, 1084, 160], [850, 1080, 402], [960, 1110, 406], [1080, 1178, 352], [1200, 1208, 256], [1306, 1240, 14], [962, 1106, 398], [w + 8, 1078, 160], [0, 1078, 160]],
     [[0, 1182, 90], [w, 1182, 90], [850, 1182, 190], [960, 1206, 206], [1080, 1222, 182], [1200, 1231, 132], [1306, 1242, 6], [962, 1192, 200], [w + 8, 1172, 90], [0, 1172, 90]],
     [[0, 1246, -4], [w, 1246, -4], [850, 1246, -2], [960, 1246, -2], [1080, 1246, -2], [1200, 1246, -2], [1306, 1246, -2], [962, 1232, -2], [w + 8, 1232, -4], [0, 1232, -4]]].map((r) => r.map(([x, y, z]) => [x, y, z + z0])), [2, 1], { arm: [3, 3, 3, 3] });
+/** A casting's rings moved by tol mm at most so that they are short to write: steps from ring to ring (in the first one from point to point) of 0, 7, 15, 23, ... mm. Such a number's lowest bits are always the same, and what is always the same costs next to nothing
+ *  (parts.mjs's write, circuit/tools/codec.mjs's num). A third fewer letters. keep(ring, point, axis): this number stays as it is */
+export function thrift(rings, tol = 4, keep = () => 0) {
+    const cost = (d) => { const m = Math.abs(d) + 1, e = 31 - Math.clz32(m); let c = 1 + 0.7 * e + (e > 0) + Math.max(0, e - 4); for (let k = 0; k < Math.min(3, e - 1); k++) c += (m >> k) & 1 ? 3.5 : 0.15; return c; };
+    // the cheapest way through the numbers t[0], t[1], ... that may each move by q[i]
+    const way = (t, q) => { let best = new Map([[t[0], [0, [t[0]]]]]); for (let i = 1; i < t.length; i++) { const next = new Map(); for (let v = t[i] - q[i]; v <= t[i] + q[i]; v++) { let b = null; for (const [u, [c, w]] of best) { const e = c + cost(v - u) + Math.abs(v - t[i]) * 0.05; if (!b || e < b[0]) b = [e, w]; } next.set(v, [b[0], [...b[1], v]]); } best = next; } return [...best.values()].reduce((a, b) => (b[0] < a[0] ? b : a))[1]; };
+    const R = rings.map((r) => r.map((p) => p.map(Math.round))), may = (r, k, x) => ((x === 0 && !R[r][k][0]) || keep(r, k, x) ? 0 : tol);
+    for (let x = 0; x < 3; x++) { way(R[0].map((p) => p[x]), R[0].map((_, k) => may(0, k, x))).forEach((v, k) => { R[0][k][x] = v; }); for (let k = 0; k < R[0].length; k++) way(R.map((r) => r[k][x]), R.map((_, r) => (r ? may(r, k, x) : 0))).forEach((v, r) => { R[r][k][x] = v; }); }
+    return R;
+}
 /** a star, its outer points r from the middle; on a flat face */
 export const star = (b, at, ang, r, o) => b.prism('white', at, ang, 1.5, Array.from({ length: 10 }, (_, i) => { const a = i * 36 * rad, q = i % 2 ? r * 0.382 : r; return [Math.sin(a) * q, Math.cos(a) * q]; }), { flat: 1, ...o });
 /** a bent round rod: a handle, an eye to lift by: from a to b, d out along n */

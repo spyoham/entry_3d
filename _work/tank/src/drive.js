@@ -3,25 +3,36 @@
 // What the kinds are (bake/<tank>.mjs: spec) is in TKS, SPN numbers each:
 //   1 mass (t), 2 what its engine gives at the tracks (kW), 3 fastest ahead, 4 behind, 5 across country (m/s), 6 turns (degrees/s), 7: 1 on the spot, 8 turret, 9 gun (degrees/s), 10 11 the gun down, up (degrees), 12 loading (s),
 //   13 rounds, 14 crew, 15 from the trunnions to the muzzle (m), 16 .. 18 the sight from the trunnions, 19 20 its fields (degrees), 21 22 its powers, 23 .. 25 the commander's eye from the turret's middle, 26 first of its shells - 1, 27 how many,
-//   28 first of what is inside - 1, 29 how many, 30 31 front and rear of its tracks, 32 half its width, 33 .. 35 an exhaust, 36 nation, 37 year
+//   28 first of what is inside - 1, 29 how many, 30 31 front and rear of its tracks, 32 half its width, 33 .. 35 an exhaust, 36 nation, 37 year,
+//   38 how its gun is held while it drives (0 not at all, 1 up and down, 2 to the sides too), 39 who loads (3 the loader, 1 the commander, 0 a machine), 40 who lays the gun (2 the gunner, 1 the commander),
+//   41 how far ahead of the trunnions its barrel begins (m: what is hit there is the barrel, what is behind it the shield, or the whole upper part of a turret that rocks with the gun),
+//   42 how it finds the range (0 by eye, 1 a rangefinder of two eyes, 2 a laser), 43 1 a sight that sees heat, 44 1 a computer that leads the gun, 45 where along the hull its engine begins (m), 46 how often it can throw smoke,
+//   47 how many rounds lie ready where they are loaded from (0: all of them), 48 how long loading takes when these are gone, and how long it takes to bring one there (s; standing still),
+//   49 from which turn of the turret on its gun is lifted over the engine (degrees), 50 how low it goes there (degrees; bake/stop.mjs)
 // ============================================================
 // team (1, 2), 1 alive; heading, speed, turning (degrees/s); how far its hull rocks (pitch, roll, slopes) and how fast; what the driver wants (-1 .. 1; to the left)
 let UTM = [], UAL = [], UHD = [], UVL = [], UTN = [], UPA = [], UPV = [], URA = [], URV = [], UTH = [], UST = [];
 // where the gunner wants to point (world, degrees); how fast turret and gun turn now; loading left (s), what is in the gun, what comes next; the tracks (s until they are mended), engine, gearbox, breech, traverse gear (1 whole .. 0), on fire (s)
 let UYW = [], UPT = [], UTV = [], UGV = [], URL = [], UCH = [], USH = [], UKL = [], UKR = [], UEN = [], UGB = [], UBR = [], UTG = [], UFI = [];
+// how long until somebody else sits at the driver's, at the gunner's place (s); where the gun was to point in the last step (world), and how far that was round and up then as the hull sees it (degrees)
+let USD = [], USG = [], UYO = [], UPO = [], UWO = [], UEO = [];
+// how the ground's unevenness tilts it (pitch, roll: slopes)
+let bpP = 0, bpR = 0;
+// how often it can still throw smoke; the rounds that lie ready, how long the next one has been on its way there (s)
+let USM = [], URD = [], URN = [];
 // (an accident of the sums: nobody's tank goes faster than this)
 let drC = 0;
-function unitsClear() { UTM = []; UAL = []; UHD = []; UVL = []; UTN = []; UPA = []; UPV = []; URA = []; URV = []; UTH = []; UST = []; UYW = []; UPT = []; UTV = []; UGV = []; URL = []; UCH = []; USH = []; UKL = []; UKR = []; UEN = []; UGB = []; UBR = []; UTG = []; UFI = []; UBN = []; UMN = []; UFB = []; UFX = []; UFP = []; tanksClear(); }
+function unitsClear() { UTM = []; UAL = []; UHD = []; UVL = []; UTN = []; UPA = []; UPV = []; URA = []; URV = []; UTH = []; UST = []; UYW = []; UPT = []; UTV = []; UGV = []; URL = []; UCH = []; USH = []; UKL = []; UKR = []; UEN = []; UGB = []; UBR = []; UTG = []; UFI = []; UBN = []; UMN = []; UFB = []; UFX = []; UFP = []; USD = []; USG = []; UYO = []; UPO = []; UWO = []; UEO = []; USM = []; URD = []; URN = []; tanksClear(); }
 // one more tank: kind ak, team at, at ax az, heading ah
 function unitNew(ak, at, ax, az, ah) {
-  tankNew(ak, ak); UTM.push(at * 1); UAL.push(1); UHD.push(0); UVL.push(0); UTN.push(0); UPA.push(0); UPV.push(0); URA.push(0); URV.push(0); UTH.push(0); UST.push(0); UYW.push(0); UPT.push(0); UTV.push(0); UGV.push(0); URL.push(0); UCH.push(1); USH.push(1); UKL.push(0); UKR.push(0); UEN.push(1); UGB.push(1); UBR.push(1); UTG.push(1); UFI.push(0); UBN.push(0); UMN.push(0); UFB.push(0); UFX.push(0); UFP.push(0);
+  tankNew(ak, ak); UTM.push(at * 1); UAL.push(1); UHD.push(0); UVL.push(0); UTN.push(0); UPA.push(0); UPV.push(0); URA.push(0); URV.push(0); UTH.push(0); UST.push(0); UYW.push(0); UPT.push(0); UTV.push(0); UGV.push(0); URL.push(0); UCH.push(1); USH.push(1); UKL.push(0); UKR.push(0); UEN.push(1); UGB.push(1); UBR.push(1); UTG.push(1); UFI.push(0); UBN.push(0); UMN.push(0); UFB.push(0); UFX.push(0); UFP.push(0); USD.push(0); USG.push(0); UYO.push(0); UPO.push(0); UWO.push(0); UEO.push(0); USM.push(0); URD.push(0); URN.push(0);
   unitPut(NT, ax, az, ah);
 }
 // tank ac new again, at ax az
 function unitPut(ac, ax, az, ah) {
   let c = ac * 1, i = 0;
-  UAL[c] = 1; UHD[c] = ah * 1; UVL[c] = 0; UTN[c] = 0; UTH[c] = 0; UST[c] = 0; UYW[c] = ah * 1; UPT[c] = 0; UTV[c] = 0; UGV[c] = 0; URL[c] = 0; UCH[c] = 1; USH[c] = 1; UKL[c] = 0; UKR[c] = 0; UEN[c] = 1; UGB[c] = 1; UBR[c] = 1; UTG[c] = 1; UFI[c] = 0; UBN[c] = 0; UMN[c] = 0; UFB[c] = 0; UFX[c] = 9; i = c * MMX - MMX; while (i < c * MMX) { i++; MDS[i] = 100; } i = 0;
-  TPX[c] = ax * 1; TPZ[c] = az * 1; TTU[c] = 0; TGU[c] = 0; TBR[c] = 0; THW[c] = 0; while (i < 32) { TWH[c * 32 - 31 + i] = 0; i++; }
+  UAL[c] = 1; UHD[c] = ah * 1; UVL[c] = 0; UTN[c] = 0; UTH[c] = 0; UST[c] = 0; UYW[c] = ah * 1; UPT[c] = 0; UTV[c] = 0; UGV[c] = 0; URL[c] = 0; UCH[c] = 1; USH[c] = 1; UKL[c] = 0; UKR[c] = 0; UEN[c] = 1; UGB[c] = 1; UBR[c] = 1; UTG[c] = 1; UFI[c] = 0; UBN[c] = 0; UMN[c] = 0; UFB[c] = 0; UFX[c] = 9; USD[c] = 0; USG[c] = 0; USM[c] = TKS[TNK[c] * SPN - SPN + 46]; URD[c] = TKS[TNK[c] * SPN - SPN + 47]; URN[c] = 0; i = c * MMX - MMX; while (i < c * MMX) { i++; MDS[i] = 100; } i = 0;
+  TPX[c] = ax * 1; TPZ[c] = az * 1; TTU[c] = 0; TGU[c] = 0; TBR[c] = 0; THW[c] = 0; while (i < 32) { TWH[c * 32 - 31 + i] = 0; i++; } i = 1; while (i <= ERU.length) { if (Math.floor(ERU[i] / 1048576) == c) ERU.removeAt(i); else i++; }
   UPV[c] = 0; URV[c] = 0; stand(c); UPA[c] = stP; URA[c] = stR; stand(c);
 }
 // ---- degrees from +z towards +x
@@ -39,10 +50,14 @@ function stand(ac) {
 // ---- tank ac for adt seconds
 function drive(ac, adt) {
   let c = ac * 1, dt = adt * 1, k = TNK[c] * SPN - SPN, b = c * 9 - 9, v = UVL[c], th = UTH[c], s = UST[c], P = TKS[k + 2] / TKS[k + 1] * UEN[c], q = 0, r = 0, h = 0, vm = 0, f = 0, a = 0, w = 0, e = 0, i = 0, n = 0, x = 0, y = 0, z = 0, side = 0, t = 0, near = 0;
-  if (UAL[c] == 0 || UGB[c] <= 0 || UKL[c] > 0 || UKR[c] > 0 || UEN[c] <= 0) { th = 0; s = 0; if (UAL[c] == 0 || UKL[c] > 0 || UKR[c] > 0) { v = v * (1 - dt * 3); } }
+  if (UAL[c] == 0 || UGB[c] <= 0 || UKL[c] > 0 || UKR[c] > 0 || UEN[c] <= 0 || USD[c] > 0) { th = 0; s = 0; if (UAL[c] == 0 || UKL[c] > 0 || UKR[c] > 0) { v = v * (1 - dt * 3); } }
+  // (how warm it is)
+  q = 0.25; if (UAL[c] > 0 && UEN[c] > 0) q = 0.6 + 0.4 * Math.abs(th); THE[c] += (q - THE[c]) * dt * 0.05; q = Math.abs(v) / 9; if (q > 1) q = 1; THR[c] += (q - THR[c]) * dt * 0.04; THG[c] -= THG[c] * dt * 0.02;
   // the ground: road, field, a hedge (src/load.js $GPU_I)
   x = Math.floor(TPX[c] / 2); z = Math.floor(TPZ[c] / 2); if (x < 0) x = 0; if (z < 0) z = 0; if (x > 1023) x = 1023; if (z > 1023) z = 1023; q = $GPU_I[z * 1024 + x + 1]; r = Math.floor(q / 4096); h = q - r * 4096; r = (r - Math.floor(r / 64) * 64) / 63;
-  vm = TKS[k + 5] + (TKS[k + 3] - TKS[k + 5]) * r; if (h > 74 && h < 86) vm = vm * 0.45;
+  // (what is uneven in it: smaller than the heights every 2 m can say; a field's ruts and clods, a road's little)
+  q = 0.024 * (1 - 0.85 * r); bpP = q * (0.6 * sind(TPX[c] * 52 + TPZ[c] * 31) + 0.4 * sind(TPZ[c] * 79 - TPX[c] * 23 + 97)); bpR = q * (0.6 * sind(TPZ[c] * 47 - TPX[c] * 38 + 40) + 0.4 * sind(TPX[c] * 71 + TPZ[c] * 29 + 160));
+  vm = TKS[k + 5] * (1 - 0.12 * rnK - 0.1 * snK); vm += (TKS[k + 3] - vm) * r; if (h > 74 && h < 86) vm = vm * 0.45;
   // (what slows it is as strong as its engine at that speed)
   f = TKS[k + 2] / TKS[k + 1] / vm * (0.4 + 0.6 * Math.abs(v) / vm) * (1 + 0.8 * Math.abs(UTN[c]) / TKS[k + 6]);
   if (th > 0 && v > -0.3) { e = v; if (e < 1) e = 1; a = P * th / e; if (a > 6.5) a = 6.5; }
@@ -59,7 +74,7 @@ function drive(ac, adt) {
   blocked(c);
   // the hull on its springs: after the ground, back when it speeds up, ahead when it brakes
   stand(c); n = Math.ceil(dt * 60); t = dt / n; i = 0; if (a > 6) a = 6; if (a < -6) a = -6;
-  while (i < n) { UPV[c] += ((stP + a * 0.011 - UPA[c]) * 55 - UPV[c] * 6.5) * t; UPA[c] += UPV[c] * t; URV[c] += ((stR - URA[c]) * 70 - URV[c] * 8) * t; URA[c] += URV[c] * t; i++; }
+  while (i < n) { UPV[c] += ((stP + bpP + a * 0.011 - UPA[c]) * 55 - UPV[c] * 6.5) * t; UPA[c] += UPV[c] * t; URV[c] += ((stR + bpR - URA[c]) * 70 - URV[c] * 8) * t; URA[c] += URV[c] * t; i++; }
   stand(c); drC = c;
   // its wheels find the ground (those that are seen)
   x = TPX[c] - cX; z = TPZ[c] - cZ; near = 0; if (x * x + z * z < 12000) near = 1; if (near == 1) {
@@ -73,10 +88,11 @@ function drive(ac, adt) {
 }
 // ---- walls and houses (BLK), the other tanks, the edge of the map: three circles along the tank, pushed out of whatever they are in
 function blocked(ac) {
-  let c = ac * 1, k = TNK[c] * SPN - SPN, r = TKS[k + 32], z0 = 0, dz = 0, i = 0, n = BLK.length, m = 0, x = 0, z = 0, u = 0, w = 0, cu = 0, cw = 0, d = 0, p = 0, nx = 0, nz = 0, co = 0, si = 0, o = 0, l = 0, s = sind(UHD[c]), q = cosd(UHD[c]), e = 0;
+  let c = ac * 1, k = TNK[c] * SPN - SPN, r = TKS[k + 32], z0 = 0, dz = 0, i = 0, n = 0, m = 0, x = 0, z = 0, u = 0, w = 0, cu = 0, cw = 0, d = 0, p = 0, nx = 0, nz = 0, co = 0, si = 0, o = 0, l = 0, s = sind(UHD[c]), q = cosd(UHD[c]), e = 0, o2 = 0, e2 = 0;
   dz = (TKS[k + 30] - TKS[k + 31]) / 2 - r; z0 = (TKS[k + 30] + TKS[k + 31]) / 2;
-  while (i < n) {
-    x = TPX[c] - BLK[i + 1]; z = TPZ[c] - BLK[i + 2]; e = BLK[i + 3] + BLK[i + 4] + 5;
+  x = Math.floor(TPX[c] / 32); z = Math.floor(TPZ[c] / 32); if (x >= 0 && z >= 0 && x < 64 && z < 64) n = BKH[z * 64 + x + 1];
+  while (n > 0) {
+    i = BKI[n]; n = BKN[n]; x = TPX[c] - BLK[i + 1]; z = TPZ[c] - BLK[i + 2]; e = BLK[i + 3] + BLK[i + 4] + 5;
     if (Math.abs(x) < e && Math.abs(z) < e) {
       co = cosd(BLK[i + 5]); si = sind(BLK[i + 5]); m = -1;
       while (m < 2) {
@@ -84,12 +100,13 @@ function blocked(ac) {
         d = Math.sqrt((u - cu) * (u - cu) + (w - cw) * (w - cw));
         if (d < r) {
           if (d > 0.001) { p = r - d; nx = (u - cu) / d; nz = (w - cw) / d; } else { p = BLK[i + 4] - Math.abs(w) + r; nx = 0; nz = 1; if (w < 0) nz = -1; o = BLK[i + 3] - Math.abs(u) + r; if (o < p) { p = o; nz = 0; nx = 1; if (u < 0) nx = -1; } }
-          pushed(c, nx * co - nz * si, nz * co + nx * si, p, l, 1);
+          // (what is thin gives way to who is fast enough, or, a pole, to everybody)
+          o = 0; if (BLK[i + 4] < 0.7 && BLK[i + 6] < 2 && Math.abs(UVL[c]) > 1.3) o = 1; if (BLK[i + 4] < 0.15) o = 2;
+          if (o > 0) { if (o == 1) { UVL[c] = UVL[c] * 0.72; UPV[c] += 0.1; } breaks(i); m = 2; } else pushed(c, nx * co - nz * si, nz * co + nx * si, p, l, 0, 1);
         }
         m++;
       }
     }
-    i += 6;
   }
   // (the heavier of two moves less)
   i = 1;
@@ -97,24 +114,32 @@ function blocked(ac) {
     x = TPX[c] - TPX[i]; z = TPZ[c] - TPZ[i];
     if (i != c && x * x + z * z < 80) {
       m = -1; e = TNK[i] * SPN - SPN; o = (TKS[e + 30] - TKS[e + 31]) / 2 - TKS[e + 32]; u = sind(UHD[i]); w = cosd(UHD[i]); cw = TKS[k + 1]; cw = TKS[e + 1] / (cw + TKS[e + 1]);
-      while (m < 2) { l = -1; while (l < 2) { cu = (TKS[e + 30] + TKS[e + 31]) / 2 + l * o; x = TPX[c] + s * (z0 + m * dz) - TPX[i] - u * cu; z = TPZ[c] + q * (z0 + m * dz) - TPZ[i] - w * cu; d = Math.sqrt(x * x + z * z) + 0.0001; p = r + TKS[e + 32] - d; if (p > 0) { pushed(c, x / d, z / d, p * cw, z0 + m * dz, 0.6); pushed(i, 0 - x / d, 0 - z / d, p * (1 - cw), cu, 0.4); } l++; } m++; }
+      while (m < 2) { l = -1; while (l < 2) { cu = (TKS[e + 30] + TKS[e + 31]) / 2 + l * o; x = TPX[c] + s * (z0 + m * dz) - TPX[i] - u * cu; z = TPZ[c] + q * (z0 + m * dz) - TPZ[i] - w * cu; d = Math.sqrt(x * x + z * z) + 0.0001; p = r + TKS[e + 32] - d; if (p > 0) { x = x / d; z = z / d; o2 = UVL[c] * (s * x + q * z); e2 = UVL[i] * (u * x + w * z); pushed(c, x, z, p * cw, z0 + m * dz, e2, cw); pushed(i, 0 - x, 0 - z, p * (1 - cw), cu, 0 - o2, 1 - cw); } l++; } m++; }
     }
     i++;
   }
   if (TPX[c] < 14) TPX[c] = 14; if (TPZ[c] < 14) TPZ[c] = 14; if (TPX[c] > 2032) TPX[c] = 2032; if (TPZ[c] > 2032) TPZ[c] = 2032;
 }
-// tank ac is pushed by ap along anx anz, al ahead of its middle; ah: how much of its speed into it goes
-function pushed(ac, anx, anz, ap, al, ah) {
+// tank ac is pushed by ap along anx anz, al ahead of its middle, by something that moves at av that way; ah: how much of the speed with which it runs into it goes (two that drive side by side take nothing from each other)
+function pushed(ac, anx, anz, ap, al, av, ah) {
   let s = sind(UHD[ac]), q = cosd(UHD[ac]), d = anx * s + anz * q, t = anx * q - anz * s;
   TPX[ac] += anx * ap; TPZ[ac] += anz * ap; if (al < 0) t = 0 - t; UHD[ac] += t * ap * 5;
-  if (d * UVL[ac] < 0) { hitV = Math.abs(UVL[ac] * d); hitC = ac * 1; UVL[ac] = UVL[ac] * (1 - Math.abs(d) * ah * 0.8); }
+  t = d * UVL[ac] - av; if (t < 0) { if (0 - t > hitV) { hitV = 0 - t; hitC = ac * 1; } UVL[ac] -= d * t * ah; }
 }
 let hitV = 0, hitC = 0;
+// how low the gun of tank ac goes as its turret stands now
+function gunLow(ac) { let k = TNK[ac] * SPN - SPN, r = TKS[k + 10] * 1, d = (Math.abs(TTU[ac]) - TKS[k + 49]) / 15; if (d > 0) { if (d > 1) d = 1; r += (TKS[k + 50] - r) * d; } return r; }
 // ---- turret and gun of tank ac towards the direction UYW UPT
 function lay(ac, adt) {
-  let c = ac * 1, dt = adt * 1, k = TNK[c] * SPN - SPN, b = c * 9 - 9, p = cosd(UPT[c]), x = sind(UYW[c]) * p, y = sind(UPT[c]), z = cosd(UYW[c]) * p, u = trR3(b + 1, x, y, z), v = trR3(b + 4, x, y, z), w = trR3(b + 7, x, y, z), e = 0, m = 0, a = 0;
-  e = wrap(ang(u, w) - TTU[c]); m = TKS[k + 8] * UTG[c]; a = e * 7; if (a > m) a = m; if (a < 0 - m) a = 0 - m; e = a - UTV[c]; a = m * 4 * dt; if (e > a) e = a; if (e < 0 - a) e = 0 - a; UTV[c] += e; TTU[c] = wrap(TTU[c] + UTV[c] * dt);
-  e = atand(v / Math.sqrt(u * u + w * w + 0.000001)) - TGU[c]; m = TKS[k + 9]; a = e * 9; if (a > m) a = m; if (a < 0 - m) a = 0 - m; e = a - UGV[c]; a = m * 6 * dt; if (e > a) e = a; if (e < 0 - a) e = 0 - a; UGV[c] += e; TGU[c] += UGV[c] * dt; if (TGU[c] < TKS[k + 10]) TGU[c] = TKS[k + 10]; if (TGU[c] > TKS[k + 11]) TGU[c] = TKS[k + 11];
+  let c = ac * 1, dt = adt * 1, k = TNK[c] * SPN - SPN, b = c * 9 - 9, p = cosd(UPT[c]), x = sind(UYW[c]) * p, y = sind(UPT[c]), z = cosd(UYW[c]) * p, u = trR3(b + 1, x, y, z), v = trR3(b + 4, x, y, z), w = trR3(b + 7, x, y, z), e = 0, m = 0, a = 0, q = 0, r = 0, h = 0, f = 0;
+  // a gun that is held: what the hull has done under it since the last step is made good at once (the old wish, as the hull sees it now)
+  q = TKS[k + 38]; if (q > 0 && UTG[c] == 1 && USG[c] <= 0) {
+    p = cosd(UPO[c]); x = sind(UYO[c]) * p; y = sind(UPO[c]); z = cosd(UYO[c]) * p; r = trR3(b + 1, x, y, z); h = trR3(b + 4, x, y, z); f = trR3(b + 7, x, y, z);
+    e = atand(h / Math.sqrt(r * r + f * f + 0.000001)) - UEO[c]; if (q == 1) { e = e * 0.6; if (Math.abs(UVL[c]) > 6.7) e = 0; } else TTU[c] = wrap(TTU[c] + wrap(ang(r, f) - UWO[c]) * 0.95); TGU[c] += e * 0.95;
+  }
+  UYO[c] = UYW[c] * 1; UPO[c] = UPT[c] * 1; UWO[c] = ang(u, w); UEO[c] = atand(v / Math.sqrt(u * u + w * w + 0.000001));
+  e = wrap(UWO[c] - TTU[c]); m = TKS[k + 8] * UTG[c]; if (USG[c] > 0) m = 0; a = e * 7; if (a > m) a = m; if (a < 0 - m) a = 0 - m; e = a - UTV[c]; a = m * 4 * dt; if (e > a) e = a; if (e < 0 - a) e = 0 - a; UTV[c] += e; TTU[c] = wrap(TTU[c] + UTV[c] * dt);
+  e = UEO[c] - TGU[c]; m = TKS[k + 9]; if (USG[c] > 0) m = 0; a = e * 9; if (a > m) a = m; if (a < 0 - m) a = 0 - m; e = a - UGV[c]; a = m * 6 * dt; if (e > a) e = a; if (e < 0 - a) e = 0 - a; UGV[c] += e; TGU[c] += UGV[c] * dt; a = gunLow(c); if (TGU[c] < a) TGU[c] = a; if (TGU[c] > TKS[k + 11]) TGU[c] = TKS[k + 11];
 }
 // where the gun of tank ac is and points, out of how it is turned now (m from the trunnions along it) -> gnX gnY gnZ, gnU gnV gnW (along), gnA gnB gnC (up), gnL gnM gnN (left)
 let gnX = 0, gnY = 0, gnZ = 0, gnU = 0, gnV = 0, gnW = 0, gnA = 0, gnB = 0, gnC = 0, gnL = 0, gnM = 0, gnN = 0;

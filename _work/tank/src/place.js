@@ -24,12 +24,14 @@ let NT = 0, TNK = [], TPX = [], TPY = [], TPZ = [], TRO = [], TTU = [], TGU = []
 let THW = [], THX = [], THY = [], THZ = [], THP = [], THQ = [], THU = [], THV = [], tuX = 0, tuY = 0, tuZ = 0;
 // of every thing in OBJ: its paint, how high its 0 stands over the ground (50: it turns), how burnt it is
 let OBS = [], OBY = [], OBK = [], obN = 0;
+// how warm each thing is (as light as a picture of heat shows it), how much warmer behind the place OHZ along it (its engine; below 0: ahead of it, a barrel that has fired); of each tank: its engine, its running gear, its gun (0 .. 1)
+let OHT = [], OHE = [], OHZ = [], THE = [], THR = [], THG = [], obH = 0, obE = 0, obZ = 0;
 let m1 = 1, m2 = 0, m3 = 0, m4 = 0, m5 = 1, m6 = 0, m7 = 0, m8 = 0, m9 = 1, t1 = 1, t2 = 0, t3 = 0, t4 = 0, t5 = 1, t6 = 0, t7 = 0, t8 = 0, t9 = 1, tX = 0, tY = 0, tZ = 0, qX = 0, qY = 0, qZ = 0, obP = 0, obB = 0;
 function tankNew(ak, as) {
   let i = 0;
-  NT++; TNK.push(ak * 1); TPX.push(0); TPY.push(0); TPZ.push(0); TTU.push(0); TGU.push(0); TRL.push(0); TRR.push(0); TSC.push(as * 1); TBR.push(0); TLO.push(-1); THW.push(0); THX.push(0); THY.push(0); THZ.push(0); THP.push(0); THQ.push(0); THU.push(0); THV.push(0); TFO.push(0); TFS.push(0); TFE.push(0); while (i < 9) { TRO.push(0); i++; } i = 0; while (i < 32) { TWH.push(0); i++; }
+  NT++; TNK.push(ak * 1); TPX.push(0); TPY.push(0); TPZ.push(0); TTU.push(0); TGU.push(0); TRL.push(0); TRR.push(0); TSC.push(as * 1); TBR.push(0); TLO.push(-1); THE.push(0.6); THR.push(0); THG.push(0); THW.push(0); THX.push(0); THY.push(0); THZ.push(0); THP.push(0); THQ.push(0); THU.push(0); THV.push(0); TFO.push(0); TFS.push(0); TFE.push(0); while (i < 9) { TRO.push(0); i++; } i = 0; while (i < 32) { TWH.push(0); i++; }
 }
-function tanksClear() { NT = 0; TNK = []; TPX = []; TPY = []; TPZ = []; TRO = []; TTU = []; TGU = []; TRL = []; TRR = []; TWH = []; TSC = []; TBR = []; TLO = []; THW = []; THX = []; THY = []; THZ = []; THP = []; THQ = []; THU = []; THV = []; TFO = []; TFS = []; TFE = []; NOB = 0; NTB = 0; TBA = []; TFA = []; obN = 0; OBX = []; OBJ = []; OBJ0 = []; OBS = []; OBY = []; OBK = []; }
+function tanksClear() { NT = 0; TNK = []; TPX = []; TPY = []; TPZ = []; TRO = []; TTU = []; TGU = []; TRL = []; TRR = []; TWH = []; TSC = []; TBR = []; TLO = []; THW = []; THX = []; THY = []; THZ = []; THP = []; THQ = []; THU = []; THV = []; TFO = []; TFS = []; TFE = []; NOB = 0; NTB = 0; TBA = []; TFA = []; obN = 0; OBX = []; OBJ = []; OBJ0 = []; OBS = []; OBY = []; OBK = []; OHT = []; OHE = []; OHZ = []; THE = []; THR = []; THG = []; }
 // tank ac at (ax, az), turned by aa (0: towards +z, 90: towards +x), on the ground as it lies there
 function tankSet(ac, ax, az, aa) {
   let c = ac * 1, b = c * 9 - 9, y = gUp(ax, az), l = 1 / Math.sqrt(gsX * gsX + gsZ * gsZ + 1), ux = 0 - gsX * l, uy = l, uz = 0 - gsZ * l, fx = sind(aa), fy = 0, fz = cosd(aa), d = fx * ux + fz * uz;
@@ -51,9 +53,9 @@ let OBX = [];
 // one thing more, turned as m1 .. m9, at qX qY qZ (aroot 0: a group of the next ones)
 function obPut(aroot, amir, ay) {
   let b = obN * 16;
-  while (OBJ.length < b + 16) { OBJ.push(0); OBJ0.push(0); } obN++; while (OBS.length < obN) { OBS.push(0); OBY.push(0); OBK.push(0); } while (OBX.length < obN * 6) OBX.push(0);
+  while (OBJ.length < b + 16) { OBJ.push(0); OBJ0.push(0); } obN++; while (OBS.length < obN) { OBS.push(0); OBY.push(0); OBK.push(0); OHT.push(0); OHE.push(0); OHZ.push(0); } while (OBX.length < obN * 6) OBX.push(0);
   OBJ[b + 1] = m1; OBJ[b + 2] = m2; OBJ[b + 3] = m3; OBJ[b + 4] = m4; OBJ[b + 5] = m5; OBJ[b + 6] = m6; OBJ[b + 7] = m7; OBJ[b + 8] = m8; OBJ[b + 9] = m9; OBJ[b + 10] = qX; OBJ[b + 11] = qY; OBJ[b + 12] = qZ; OBJ[b + 13] = aroot * 1; OBJ[b + 14] = amir * 1; OBJ[b + 16] = 0;
-  OBS[obN] = obP; OBY[obN] = ay * 1; OBK[obN] = obB;
+  OBS[obN] = obP; OBY[obN] = ay * 1; OBK[obN] = obB; OHT[obN] = obH; OHE[obN] = obE; OHZ[obN] = obZ;
 }
 // the box of the last thing: its middle, half of its sides (and 3 mm)
 function obBox(ax, ay, az, ahx, ahy, ahz) {
@@ -107,11 +109,12 @@ function tanksPlace() {
     k = TNK[c] * TKN2 - TKN2; b = c * 9 - 9; r = TKI[k + 1]; t1 = TRO[b + 1]; t2 = TRO[b + 2]; t3 = TRO[b + 3]; t4 = TRO[b + 4]; t5 = TRO[b + 5]; t6 = TRO[b + 6]; t7 = TRO[b + 7]; t8 = TRO[b + 8]; t9 = TRO[b + 9]; tX = TPX[c]; tY = TPY[c]; tZ = TPZ[c]; obP = TSC[c]; obB = TBR[c];
     x = tX - cX; y = tY - cY; z = tZ - cZ; near = 0; if (Math.sqrt(x * x + y * y + z * z) * pixA * lodK < TKI[k + 11]) near = 1; if (near != TLO[c]) { TLO[c] = near; lay = 1; }
     // all of it (its frame is how the tank sees the ray); the hull
+    obH = 0.11 + 0.04 * THE[c]; obE = 0.5 * THE[c]; obZ = TKS[TNK[c] * SPN - SPN + 45]; if (obB > 0.3) { obH = 0.45; obE = 0.8; }
     tkFrame(); tkAt(0, 0, 0); h0 = obN + 1; TFO[c] = h0; obPut(0, 1, 0); tkAt(0, TKI[k + 6], TKI[k + 7]); obPut(TKR[r], 1, TKI[k + 6]); j = r * 6 - 6; obBox(TKX[j + 1], TKX[j + 2] + TKI[k + 6], TKX[j + 3] + TKI[k + 7], TKX[j + 4], TKX[j + 5], TKX[j + 6]);
     // the turret, the gun
-    s = sind(TTU[c]); d = cosd(TTU[c]); tuS = s; tuC = d; m7 = t7 * d + t1 * s; m8 = t8 * d + t2 * s; m9 = t9 * d + t3 * s; m1 = t1 * d - t7 * s; m2 = t2 * d - t8 * s; m3 = t3 * d - t9 * s; tuX = 0; tuY = 0; tuZ = 0; if (THW[c] > 0) tumble(c); tkAt(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ); obPut(TKR[r + 1], 1, TKI[k + 13]); j += 6; tuBox(k, TKX[j + 1], TKX[j + 2], TKX[j + 3], TKX[j + 4], TKX[j + 5], TKX[j + 6]); if (THW[c] > 0) obBox(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ, 3, 3, 3);
+    obE = 0; s = sind(TTU[c]); d = cosd(TTU[c]); tuS = s; tuC = d; m7 = t7 * d + t1 * s; m8 = t8 * d + t2 * s; m9 = t9 * d + t3 * s; m1 = t1 * d - t7 * s; m2 = t2 * d - t8 * s; m3 = t3 * d - t9 * s; tuX = 0; tuY = 0; tuZ = 0; if (THW[c] > 0) tumble(c); tkAt(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ); obPut(TKR[r + 1], 1, TKI[k + 13]); j += 6; tuBox(k, TKX[j + 1], TKX[j + 2], TKX[j + 3], TKX[j + 4], TKX[j + 5], TKX[j + 6]); if (THW[c] > 0) obBox(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ, 3, 3, 3);
     x = TKI[k + 15] - TKI[k + 12]; y = TKI[k + 16] - TKI[k + 13]; z = TKI[k + 17] - TKI[k + 14]; qX += m1 * x + m4 * y + m7 * z; qY += m2 * x + m5 * y + m8 * z; qZ += m3 * x + m6 * y + m9 * z;
-    s = sind(TGU[c]); d = cosd(TGU[c]); a1 = m7; a2 = m8; a3 = m9; m7 = a1 * d + m4 * s; m8 = a2 * d + m5 * s; m9 = a3 * d + m6 * s; m4 = m4 * d - a1 * s; m5 = m5 * d - a2 * s; m6 = m6 * d - a3 * s; obPut(TKR[r + 2], 1, TKI[k + 16]);
+    s = sind(TGU[c]); d = cosd(TGU[c]); a1 = m7; a2 = m8; a3 = m9; m7 = a1 * d + m4 * s; m8 = a2 * d + m5 * s; m9 = a3 * d + m6 * s; m4 = m4 * d - a1 * s; m5 = m5 * d - a2 * s; m6 = m6 * d - a3 * s; obE = 0 - 0.7 * THG[c]; obZ = TKS[TNK[c] * SPN - SPN + 41]; obPut(TKR[r + 2], 1, TKI[k + 16]); obE = 0; if (obB < 0.3) obH = 0.09 + 0.26 * THR[c];
     j += 6; tuBox(k, x + TKX[j + 1], y + TKX[j + 2] * d + TKX[j + 3] * s, z + TKX[j + 3] * d - TKX[j + 2] * s, TKX[j + 4], TKX[j + 5] * d + TKX[j + 6] * Math.abs(s), TKX[j + 6] * d + TKX[j + 5] * Math.abs(s)); if (THW[c] > 0) obBox(TKI[k + 12] + tuX, TKI[k + 13] + tuY, TKI[k + 14] + tuZ, 7, 7, 7);
     side = 0;
     while (side < 2) {

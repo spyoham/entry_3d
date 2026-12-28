@@ -20,7 +20,8 @@ function halton(ai, ab) { let i = ai * 1, f = 1, r = 0; while (i > 0) { f = f / 
 function picture() {
   let b = 1, q = 0;
   skS = 0; if (sgK > 0) { b = (TFO[PL] + 3) * 16 - 3; q = OBJ[b]; OBJ[b] = 0; } if (pixA < 0.0004) skS = 7; if (pixA < 0.00015) skS = 10;
-  picN++; frN = mod(picN, 64); jX = halton(mod(picN, 16) + 1, 2); jY = halton(mod(picN, 16) + 1, 3); pixA = 2 * tanH / tW;
+  fogEye(); rnT = mod(timer(), 500); picN++; if (state == 4 && gaX == 1) glass(); else {
+  frN = mod(picN, 64); jX = halton(mod(picN, 16) + 1, 2); jY = halton(mod(picN, 16) + 1, 3); pixA = 2 * tanH / tW;
   roomFor(sW * sH);
   $GPU_ray(tW, tH);
   $GPU_look(tW, tH);
@@ -30,7 +31,8 @@ function picture() {
   if (hxS == 1) { xrO = xrB; $GPU_xray(hxW, hxH); xrO = 0; }
   $GPU_tone(sW, sH);
   $GPU_keep(sW, sH);
-  histOk = 1; eyeKeep(); $SCREEN_W = sW; $SCREEN_H = sH; $SCREEN_FRAME += 1;
+  histOk = 1; eyeKeep(); }
+  $SCREEN_W = sW; $SCREEN_H = sH; $SCREEN_FRAME += 1;
 }
 // how large the next picture is; asks for the card's programs until they are there
 function sizes(adt) {
@@ -60,7 +62,8 @@ function loadGo(aw) {
 // some of the loader's work: as much as fits into a frame
 function loadSome() {
   let i = 0, t = 0, d = 0;
-  if (ldSt == 0) { loadGo(0); plK = erF + 1; }
+  if (ldSt == 0) IMB = []; // (tests)
+  if (ldSt == 0) { while (TMK.length < 262144) TMK.push(0); loadGo(0); plK = erF + 1; }
   while (i < ldN && ldDone == 0) { loadStep(); i++; }
   t = timer(); d = t - ldT; ldT = t; if (d < 0.05) ldN = Math.ceil(ldN * 1.4); if (d > 0.1) ldN = Math.ceil(ldN / 2);
   ldPc = ((ldJ - JBS[ldP]) / (JBS[ldP + 1] - JBS[ldP]) + ldQ - 1) / LDQ.length * 84;
@@ -88,7 +91,7 @@ on('start', 'main', function () {
       else if (gpS >= 2 && tsN == 0) { ldSt = 4; titleNew(); }
       else {
         // the card's programs, while small pictures are made: a tank, a hit, the smoke
-        if (ldSt == 3) { ldSt = 4; titleNew(); state = 0; tx(1, NAME, 0, 24, 30, 0, PALE); if (gpS < 2) tx(2, '그래픽 카드를 준비하는 중', 0, -44, 8, 0, '#c4cac2'); fxNew(); puffs(fxG, 3, 6, 704, TPY[1] + 1, 1068, 1, 0, 1, 0, 1, 1, 60); }
+        if (ldSt == 3) { ldSt = 4; titleNew(); state = 0; tx(1, NAME, 0, 24, 30, 0, PALE); if (gpS < 2) tx(2, '그래픽 카드를 준비하는 중', 0, -44, 8, 0, '#c4cac2'); fxNew(); puffs(fxG, 3, 6, hmX - 4, TPY[1] + 1, hmZ - 8, 1, 0, 1, 0, 1, 1, 60); }
         hxC = 1; hxT = 3; if (HMD.length == 0) hitOpen(1); sizes(dt); titleEye(0.0001); tanksPlace(); xrayPlace(0); puffsPlace(); picture(); ldPc = 94 + gpS; if (gpS >= 2) { hxT = 0; hxS = 0; if (tsN == 0) titleNew(); else { state = 1; unitsClear(); puffsClear(); } }
       }
     } else if (tsN > 0) { // (tests)
@@ -97,16 +100,17 @@ on('start', 'main', function () {
       if (tsS > 0 && tsN != 3) { skySet(tsS); tsS = 0; } // (tests)
       if (tsM > 0) { fxTest(tsM, tsV, tsW); tsM = 0; } // (tests)
       if (tsN == 3) { if (tsS == 9) { tsS = 0; battleNew(); } i = 0; while (i < tsF) { war(0.0333333); tanksPlace(); i++; } tsF = 0; } // (tests)
+      if (tsN == 4) { if (state != 4) { titleNew(); garageNew(); } if (tsU > 0) { meR = tsU - 1; garageTurn(0); tsU = 0; } picN = 9; msO = 0; msN = 0; kyN = 0; tanksPlace(); garageStep(dt); } // (tests)
       if (tsN == 2) { clock(dt); pixA = 2 * tanH / tW; tanksPlace(); puffsPlace(); picture(); } // (tests)
       if (tsG > 0) { look(tsY, tsP, 0, tsF); pixA = 2 * tanH / tW; if (tsG == 2) { histOk = 0; eyeKeep(); } tanksPlace(); puffsPlace(); picture(); tsG = 0; } // (tests)
     } else {
       // ---- the game
-      keysOnce(); if (state != 2 || paU == 1) $SCROLL_Y = 0; sizes(dt); pixA = 2 * tanH / tW; xPu = sind(now * 900);
+      keysOnce(); if (state < 2 || state == 3 || paU == 1) $SCROLL_Y = 0; sizes(dt); pixA = 2 * tanH / tW; xPu = sind(now * 900);
       // (the tests put a tank somewhere, whole again)
       if (tsC > 0) { TNK[tsC] = tsK; TSC[tsC] = tsK; unitPut(tsC, tsX, tsZ, tsA); AIW[tsC] = tsW; URL[tsC] = tsW; AIC[tsC] = tsW; WMO[tsC] = 2; WTI[tsC] = 0 - tsW * 9; WGA[tsC] = tsA * 1; WGX[tsC] = tsX * 1; WGZ[tsC] = tsZ * 1; tsC = 0; } // (tests)
-      if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); if (kyN == 13 || kyN == 32) titleNew(); }
+      if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); if (kyN == 13 || kyN == 32) titleNew(); } else if (state == 4) garageStep(dt);
       if (state == 2 && paU == 0) sndStep(dt);
-      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; tanksPlace(); xrayPlace(dt); puffsPlace(); picture();
+      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows(); picture();
     }
   }
 });

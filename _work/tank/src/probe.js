@@ -7,6 +7,8 @@ function fxTest(am, ac, aw) {
   let t = 0, c = ac * 1, b = c * 9 - 9, x = TPX[c], y = TPY[c], z = TPZ[c], k = TNK[c] * TKN2 - TKN2, s = 0, d = 0, dt = 0.0333333, l = 0, h = 0;
   flP = 0; if (am > 9) puffsClear();
   s = TTU[c] + atand(TRO[b + 7] / (TRO[b + 9] + 0.00001)); if (TRO[b + 9] < 0) s += 180; d = cosd(s); s = sind(s);
+  // (7: the marks its tracks have left)
+  if (am == 7) { treadsOff(); UHD[c] = atand(TRO[b + 7] / (TRO[b + 9] + 0.00001)); if (TRO[b + 9] < 0) UHD[c] += 180; l = 0; while (l < 160) { tread(c, l * 0.35); l++; } }
   if (am == 2) fxBoom(x, y + 1.6, z, 1);
   if (am == 3) fxShot(x + s * tsL, y + TKI[k + 16], z + d * tsL, s, 0, d, TKI[k + 16], 1);
   if (am == 5) { l = -3; while (l <= 3) { fxScreen(x + s * 22 + d * l * 7, gUp(x + s * 22 + d * l * 7, z + d * 22 - s * l * 7), z + d * 22 - s * l * 7); l++; } }

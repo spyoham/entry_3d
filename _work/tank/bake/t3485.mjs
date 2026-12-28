@@ -2,7 +2,7 @@
 // track 72 links of 172 mm, 500 wide, wheels 830, track to track 2450; 3000 wide, 2720 high. The rest is estimated from photos (a side view with the wheels as the measure).
 // What is inside, speeds, the turret's drive, the angles of the gun: the manual of the T-34-85 (Voenizdat 1948; archive.org/details/nikita_201905, part 1: pages 5 .. 17, 48 .. 51, 109 .. 111; the places measured in its figures 5, 31, 32).
 // Penetration at 0 degrees: Bird & Livingston (en.wikipedia.org/wiki/85_mm_air_defense_gun_M1939_(52-K)): plate of 240 BHN, one half of the shells through; the shells: ru.wikipedia.org, the same gun.
-import { Body, wallOf, castAt } from './parts.mjs'; import { way } from './track.mjs';
+import { Body, wallOf, castAt } from './parts.mjs'; import { arms, wheel, gear } from './t34.mjs';
 const T60 = Math.sqrt(3), T48 = Math.tan(48 * Math.PI / 180), T40 = Math.tan(40 * Math.PI / 180);
 export default function t3485(M) {
     const H = 1520, S = 1090, fz = (y) => 960 + (H - y) * T60, bz = (y) => -3250 - (1480 - y) * T48, sx = (y) => 1310 - (y - S) * T40, F = [0, 60], B = [180, 48], L = [90, 0], SD = [90, 40], UP = [0, 90], DN = [0, -90];
@@ -59,7 +59,7 @@ export default function t3485(M) {
     h.box('paint', [1398, S + 6, 760], UP, [170, 940, 172], { arm: 3 }); h.box('paint', [1398, S + 176, 760], UP, [180, 950, 12], { arm: 2 }); h.box('steel', [1486, S + 140, 1080], L, [50, 70, 8], { n: 2, step: [0, 0, -640], arm: 2 }); h.box('paint', [1394, S + 4, -230], UP, [70, 700, 60], { arm: 3 });
     h.tube('cable', 16, 7, [[-1400, 1112, 1560], [-1430, 1110, 1000], [-1395, 1112, 300], [-1430, 1110, -300], [-1400, 1112, -700]]); h.ring('steel', [-1400, 1104, 1630], UP, { teeth: 12, per: 1, inside: 30, foot: 58, h: 24 }); h.ring('steel', [-1400, 1104, -760], UP, { teeth: 12, per: 1, inside: 30, foot: 58, h: 24 }); h.box('steel', [-1412, S + 4, 1240], UP, [90, 30, 40], { n: 3, step: [0, 0, -800] });
     // (the arms of the wheels: what is seen between them)
-    h.turned('steel', [900, 640, 1290], L, 10, [[0, 92], [40, 92], [52, 60], [120, 56]], { mir: 1, n: 5, step: [0, 0, -880], arm: 30 });
+    arms(h, 900, 640, 1290, -880);
     // ================================================================ the turret
     const t = new Body('turret', M, [0, H, 0]), low = [[0, 862], [300, 862], [318, 862], [352, 985], [560, 925], [760, 750], [935, 470], [1045, 130], [1080, -250], [1030, -700], [925, -1110], [810, -1365], [640, -1468], [330, -1497], [0, -1502]], top = [[0, 640], [300, 640], [318, 640], [345, 776], [470, 742], [585, 600], [695, 380], [792, 90], [850, -250], [820, -640], [742, -1010], [655, -1225], [520, -1318], [260, -1340], [0, -1346]];
     const lipY = 1775, topY = (z) => 2442 - 62 * (Math.max(0, z + 60) / 860) ** 1.5, neck = (y, r) => low.map(([x, z]) => { const l = Math.hypot(x, z), q = x === 0 ? [0, Math.sign(z)] : [x / l, z / l]; return [q[0] * r, y, q[1] * r]; });
@@ -97,31 +97,11 @@ export default function t3485(M) {
     g.turned('paint', [0, 2040, 1540], A, 26, [[0, 101], [500, 98], [1100, 90], [2600, 71], [2694, 69], [2700, 63], [2700, 44], [2600, 43]], { arm: 45 }); g.turned('black', [0, 2040, 4100], A, 14, [[0, 43], [120, 43]], { clean: 1 }); g.turned('black', [0, 2040, 4110], A, 14, [[0, 44], [1, 0]], { clean: 1 });
     g.turned('black', [-232, 2112, 1100], A, 12, [[0, 40], [96, 40], [97, 0]], { clean: 1 }); g.turned('cast', [-232, 2112, 1080], A, 14, [[0, 82], [98, 72], [112, 58], [112, 40]]); g.turned('cast', [236, 2130, 1080], A, 14, [[0, 78], [84, 68], [96, 54], [96, 36]]); g.turned('black', [236, 2130, 1100], A, 12, [[0, 37], [80, 37], [81, 0]], { clean: 1 }); g.bolts('cast', [150, 2200, 1290], [0, 60], 17, 20, 1, 0, [0, 0, 0], { mir: 1 });
     // ================================================================ the running gear (as on the left side; the track's middle is 1225 out)
-    const X = 1225, yw = 465, w1 = new Body('wheel1', M, [X, 0, 0]), w2 = new Body('wheel2', M, [X, 0, 0]);
-    for (const b of [w1, w2]) {
-        for (const x of [-206, 56]) b.turned('rubber', [X + x, 0, 0], L, x < 0 ? 32 : 40, [[0, 352], [0, 404], [10, 415], [140, 415], [150, 404], [150, 352]], { clean: 1 });
-        b.turned('paint', [X - 206, 0, 0], L, 26, [[-6, 60], [-6, 350], [156, 350], [156, 150], [262, 146]], { clean: 1 }); b.turned('cast', [X + 120, 0, 0], L, 20, [[0, 150], [16, 146], [70, 118], [100, 112], [112, 100], [128, 78], [150, 66], [156, 52], [156, 0]]);
-    }
-    // (cast, with ribs and holes)
-    w1.turned('cast', [X + 50, 0, 0], L, 36, [[0, 130], [0, 340], [10, 354], [152, 354], [160, 342], [156, 326], [78, 312], [58, 170], [78, 140]]); w1.box('cast', [X + 98, 232, 0], L, [26, 180, 52], { n: 12, how: 1, step: [30, 0, 0], taper: 5 }); w1.turned('black', [X + 108, Math.cos(15 * Math.PI / 180) * 252, Math.sin(15 * Math.PI / 180) * 252], L, 14, [[6, 43], [7, 0]], { n: 6, how: 1, step: [60, 0, 0], clean: 1 }); w1.bolts('steel', [X + 222, 88, 0], L, 13, 12, 6, 1, [60, 0, 0]);
-    // (pressed from a sheet, with bolts)
-    w2.turned('paint', [X + 50, 0, 0], L, 36, [[0, 130], [0, 340], [10, 354], [152, 354], [160, 342], [156, 326], [96, 306], [82, 270], [92, 210], [84, 150]]); w2.bolts('steel', [X + 138, 200, 0], L, 17, 15, 12, 1, [30, 0, 0]); w2.bolts('steel', [X + 134, Math.cos(15 * Math.PI / 180) * 286, Math.sin(15 * Math.PI / 180) * 286], L, 15, 13, 12, 1, [30, 0, 0]); w2.bolts('steel', [X + 222, 88, 0], L, 13, 12, 6, 1, [60, 0, 0]);
-    const SP = [662, -3390], ID = [612, 1800], s = new Body('sprocket', M, [X, ...SP]), q = (x) => [X + x, ...SP];
-    for (const x of [-196, 66]) s.turned('cast', q(x), L, 36, [[0, 90], [0, 300], [10, 316], [120, 316], [130, 300], [130, 236], [112, 224], [112, 90]]); s.turned('steel', [X - 70, SP[0] + 276, SP[1]], L, 12, [[0, 0], [0, 40], [140, 40], [140, 0]], { n: 6, how: 1, step: [60, ...SP] }); s.turned('black', [X + 176, SP[0] + 168, SP[1]], L, 16, [[5, 50], [6, 0]], { n: 6, how: 1, step: [60, ...SP], clean: 1 }); s.turned('cast', q(170), L, 36, [[0, 300], [34, 300], [34, 252], [0, 252]]); s.turned('cast', q(170), L, 20, [[0, 112], [16, 108], [30, 92], [62, 84], [70, 66], [70, 0]]); s.bolts('steel', [X + 196, SP[0] + 98, SP[1]], L, 13, 12, 8, 1, [45, ...SP]);
-    s.box('cast', [X + 172, SP[0] + 168 * Math.cos(Math.PI / 6), SP[1] + 168 * Math.sin(Math.PI / 6)], [90, 0, -30], [22, 150, 26], { n: 6, how: 1, step: [60, ...SP], clean: 1 });
-    const d = new Body('idler', M, [X, ...ID]), r = (x) => [X + x, ...ID];
-    for (const x of [-190, 62]) d.turned('cast', r(x), L, 36, [[0, 226], [0, 242], [8, 250], [120, 250], [128, 242], [128, 226], [60, 214]]); d.turned('cast', r(-190), L, 20, [[0, 60], [0, 226]]); d.turned('cast', r(80), L, 30, [[0, 90], [20, 226], [30, 226]]); d.box('cast', [X + 96, ID[0] + 160, ID[1]], L, [22, 130, 60], { n: 10, how: 1, step: [36, ...ID], taper: 5 }); d.turned('cast', r(80), L, 20, [[0, 112], [66, 104], [84, 84], [112, 74], [120, 58], [120, 0]]); d.bolts('steel', [X + 158, ID[0] + 82, ID[1]], L, 11, 11, 6, 1, [60, ...ID]);
-    // ---- the links: every other one has a horn between the wheels
-    const link = (name, horn) => {
-        const k = new Body(name, M, [0, 0, 0]); k.box('track', [0, -4, 86], UP, [496, 150, 24], { foot: 1 }); k.box('track', [0, -4, 40], DN, [492, 18, 20], { n: 3, step: [0, 0, 46], taper: 3 }); k.box('track', [-222, -4, 86], DN, [18, 150, 17], { n: 5, step: [111, 0, 0], taper: 2 });
-        k.turned('track', [-250, 0, 0], L, 8, [[0, 0], [0, 21], [70, 21], [70, 0]], { n: 4, step: [143, 0, 0], clean: 1 }); k.turned('track', [-179, 0, 172], L, 8, [[0, 0], [0, 21], [71, 21], [71, 0]], { n: 3, step: [143, 0, 0], clean: 1 });
-        if (horn) k.prism('track', [-38, 18, 86], L, 76, [[-62, 0], [62, 0], [40, 62], [14, 118], [-14, 118], [-40, 62]].map(([u, v]) => [u, v]), { foot: 1, taper: 0 }); else { k.box('black', [0, 21, 86], UP, [70, 100, 1], { clean: 1, flat: 1 }); k.turned('steel', [-150, 18, 86], UP, 6, [[0, 15], [8, 15], [8, 0]], { n: 2, step: [300, 0, 0], clean: 1 }); }
-        return k;
-    };
-    const wheels = [1055, 180, -800, -1675, -2550].map((z) => ({ z, y: yw, r: 437 })), W = way([{ z: ID[1], y: ID[0], r: 272 }, ...wheels, { z: SP[1], y: SP[0], r: 328.5 }], [], 72, 172);
-    return { name: 'T-34-85', bodies: [h, t, g, w1, w2, s, d, link('link', 1), link('link2', 0)], way: W, links: 72, pitch: 172, x: X, wheels: wheels.map((w, i) => [w.z, w.y, [0, 1, 1, 0, 1][i]]), wheelR: 415, turret: [0, H, 0], gun: G, sprocket: [SP[1], SP[0], 328.5], idler: [ID[1], ID[0], 272], wide: [248, 44, 1], elev: [-5, 22], cam: 2,
+    const R = gear(M, { X: 1225, yw: 465, zs: [1055, 180, -800, -1675, -2550], kinds: [0, 1, 1, 0, 1], w: [wheel(M, 'wheel1', 1225, 'cast'), wheel(M, 'wheel2', 1225, 'pressed')], SP: [662, -3390], ID: [612, 1800] });
+    return { ...R, name: 'T-34-85', bodies: [h, t, g, ...R.bodies], turret: [0, H, 0], gun: G, elev: [-5, 22], cam: 2,
         muzzle: 3440, sight: { at: [236, 2130, 1185], zoom: [4], fov: [16] }, eye: [408, 2960, -330], mg: [[-232, 2112, 1198, 'gun'], [-430, 1328, 1717, 'hull']], exhaust: [[520, 1058, -3937], [-520, 1058, -3937]],
         paint: [0.066, 0.075, 0.030, 0, 0, 0, 0, 0, 0, -9, -9, 9, 0.42, 0.62, 0.42, 0],
+        about: ['1944년 초부터 싸운, 85 mm 포와 세 사람 타는 포탑을 얹은 T-34입니다.', '차체 장갑은 45 mm 그대로이고, 기울여서 버팁니다.'],
         inside: [['commander', 'turret', 415, 1960, -470, 230, 430, 300], ['gunner', 'turret', 400, 1800, 150, 230, 430, 300], ['loader', 'turret', -430, 1840, -60, 230, 430, 300], ['driver', 'hull', 405, 880, 640, 230, 430, 300], ['radio', 'hull', -405, 880, 640, 230, 430, 300],
             // (56: boxes on the floor, four across on the left, one along on the right, one across behind; clips for single ones upright in the corners; in the turret 12 behind, 4 on the right wall)
             ...[300, 60, -180, -420].map((z, i) => ['ammo', 'hull', 345, 610, z, 330, 190, 115, i < 3 ? 6 : 5]), ['ammo', 'hull', -370, 610, -95, 265, 190, 405, 6], ['ammo', 'hull', 60, 610, -772, 410, 190, 150, 6], ['ammo', 'hull', -740, 870, 640, 80, 430, 70, 2], ['ammo', 'hull', -640, 860, -860, 110, 420, 60, 2], ['ammo', 'hull', 640, 860, -860, 60, 420, 60, 1],

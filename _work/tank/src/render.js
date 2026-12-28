@@ -19,14 +19,27 @@ let cX = 0, cY = 0, cZ = 0, fX = 0, fY = 0, fZ = 1, rX = 1, rY = 0, rZ = 0, uX =
 let cX0 = 0, cY0 = 0, cZ0 = 0, fX0 = 0, fY0 = 0, fZ0 = 1, rX0 = 1, rY0 = 0, rZ0 = 0, uX0 = 0, uY0 = 1, uZ0 = 0, tanH0 = 1;
 // where in its pixel the ray goes through (0 .. 1); how light the picture is; how much of a new ray the picture takes at least; haze by the metre
 // (exR, exB: the picture's white, for a sky that is all blue)
-let exR = 1, exB = 1, WBR = [1, 1, 1.1, 1.06], WBB = [1, 1, 0.74, 0.87];
+let exR = 1, exB = 1, WBR = [1, 1, 1, 1.06, 1, 1.04], WBB = [1, 1, 1, 0.87, 1, 0.92];
+// the weather: 1 a clear day, 2 late afternoon, 3 a morning with fog in the hollows, 4 rain, 5 snow lies and a low sun shines on it, 6 it snows: which of the skies, how thick the haze is everywhere (by the metre)
+let SKR = [1, 2, 2, 3, 2, 3], SKH = [0.00007, 0.00007, 0.0003, 0.0009, 0.00011, 0.0013];
+// 1: snow lies; it falls
+let snK = 0, snF = 0;
+// the fog: how thick at its ground (by the metre), how high that lies, in how many metres above it thins out to a third; how thick it is where the eye is; the rain: 1 it falls (all is wet), for how long now
+let fgK = 0, fgY = 0, fgH = 10, fgE = 0, rnK = 0, rnT = 0;
+// the haze's colour is another one on every side: how much is added towards +x and +z; how much lighter it is before the sun
+let hazR = 0, hazG = 0, hazB = 0, hbzR = 0, hbzG = 0, hbzB = 0, hzS = 0.4;
+// what the fog hides on the next T metres of the ray (its optical depth) -> added to o; a, b: for a moment
+function M_FOG(o, T, a, b) { if (fgK > 0) { a = T * dy / fgH; if (Math.abs(a) < 0.001) a = 0.001; b = a; if (b > 30) b = 30; if (b < -12) b = -12; o += fgE * T * (1 - ex(0 - b)) / a; } }
+function fogEye() { let u = (cY - fgY) / fgH; if (u < -1) u = -1; if (u > 12) u = 12; fgE = fgK * ex(0 - u); }
 let jX = 0.5, jY = 0.5, expo = 1, taA = 0.1, hzK = 0.0001, sunS = 0.0047, sAX = 1, sAZ = 0, aoOn = 1, aoR = 3, aoD = 120, HALTON = [], OBJ0 = [];
 let tW = 0, tH = 0, sW = 0, sH = 0, sgK = 0, eyN = 0.5;
+// 1: a picture of what is warm instead of what is light (thW: the gunner wants it)
+let thM = 0, thW = 0;
 
 // (what is left behind by some rays only: no pixel is to find another one's)
 function M_CLEAR() {
   hT = 0; hK = 0; hP = 0; hU = 0; hV = 0; hO = 0; anyH = 0; nX = 0; nY = 0; nZ = 0; pX = 0; pY = 0; pZ = 0; aR = 0; aG = 0; aB = 0; sRo = 1; sMe = 0; sCo = 0; sAO = 1; emR = 0; emG = 0; emB = 0; sTh = 0; sDn = 0;
-  tR = 0; tG = 0; tB = 0; cR = 0; cG = 0; cB = 0; nz0 = 0; nz1 = 0; skC = 0; skA = 0; skX = 0; skY = 0; skZ = 0; gT = 0; gR = 0; gH = 0; trM = 0.5; smR = 0; smG = 0; smB = 0; smT = 1; ox = 0; oy = 0; oz = 0; dx = 0; dy = 0; dz = 0;
+  tR = 0; tG = 0; tB = 0; cR = 0; cG = 0; cB = 0; nz0 = 0; nz1 = 0; skC = 0; skA = 0; skE = 0; skO = 0; skX = 0; skY = 0; skZ = 0; gT = 0; gR = 0; gH = 0; mkU = 9; mkW = 0; mkX = 1; mkZ = 0; trM = 0.5; smR = 0; smG = 0; smB = 0; smT = 1; ox = 0; oy = 0; oz = 0; dx = 0; dy = 0; dz = 0;
 }
 // the ray through pixel ax ay of aw x ah, and its two numbers by chance
 function eyeRay(ax, ay, aw, ah) {
@@ -55,7 +68,8 @@ function $GPU_ray(aw, ah) {
 // So the processor is slow at them, but only while it is measured: in the small first pictures (gpS < 2)
 function M_HEAVY(v) { if (gpS < 2) { v = nil; while (v < 400) v++; } }
 // three numbers from 0 to 1 in one (between two steps: by chance)
-function M_PACK(o, a, b, c) { r = Math.floor(a * 255 + nz1); if (r > 255) r = 255; g = Math.floor(b * 255 + nz1); if (g > 255) g = 255; o = Math.floor(c * 255 + nz1); if (o > 255) o = 255; o = (r * 256 + g) * 256 + o; }
+// (the first one from 64 up: were it near nothing, a single step of it would be more than a hundredth of the whole number, and card and processor would seem to disagree)
+function M_PACK(o, a, b, c) { r = Math.floor(a * 191 + 64 + nz1); if (r > 255) r = 255; g = Math.floor(b * 255 + nz1); if (g > 255) g = 255; o = Math.floor(c * 255 + nz1); if (o > 255) o = 255; o = (r * 256 + g) * 256 + o; }
 function $GPU_look(aw, ah) {
   let w = aw * 1, h = ah * 1, x = 0, y = 0, i = 0, q = 0, n = 0, c = 0, m = 0, r = 0, g = 0, u = 0, v = 0;
   while (y < h) {
@@ -96,9 +110,10 @@ function $GPU_half(aw, ah, abw, abh) {
         pX = ox + dx * t; pY = oy + dy * t; pZ = oz + dz * t; near = nil; o = nil; while (o < NTB) { px = pX - TBA[o * 6 + 1]; py = pY - TBA[o * 6 + 2]; pz = pZ - TBA[o * 6 + 3]; if (px * px + py * py + pz * pz < TBA[o * 6 + 6] * TBA[o * 6 + 6] * 1.28) near = 1; o++; }
         if (near == 1) {
           // a way out by chance, more often straight than flat (two directions across the one it faces): how far it is to the next thing there. What is near hides more, a little light comes back from it
-          unfold($GPU_QN[k]); f = Math.sqrt(nz1); u = f * cosd(nz0 * 360 + 77); v = f * sind(nz0 * 360 + 77); f = Math.sqrt(1 - nz1); a = 1; if (nZ < 0) a = -1; c = 0 - 1 / (a + nZ); k = nX * nY * c;
+          // (the chances of four by four neighbours are sixteen different ones, spread evenly: $GPU_sun looks at all of them)
+          unfold($GPU_QN[k]); u = x - Math.floor(x / 4) * 4 + (y - Math.floor(y / 4) * 4) * 4 + 16 * frN; nz0 = 0.5 + u * 0.7548777; nz0 = nz0 - Math.floor(nz0); nz1 = 0.5 + u * 0.5698403; nz1 = nz1 - Math.floor(nz1); f = Math.sqrt(nz1); u = f * cosd(nz0 * 360 + 77); v = f * sind(nz0 * 360 + 77); f = Math.sqrt(1 - nz1); a = 1; if (nZ < 0) a = -1; c = 0 - 1 / (a + nZ); k = nX * nY * c;
           dx = (1 + a * nX * nX * c) * u + k * v + nX * f; dy = a * k * u + (a + nY * nY * c) * v + nY * f; dz = 0 - a * nX * u - nY * v + nZ * f; k = 0.008 + t * pixA * 0.7; ox = pX + nX * k; oy = pY + nY * k; oz = pZ + nZ * k;
-          trace(aoR); if (hK > 0) { r = hT / aoR; r = 0.14 + 0.86 * r * r; }
+          trace(aoR); r = 0.99; if (hK > 0) { r = hT / aoR; r = 0.14 + 0.85 * r * r; }
         }
       }
       x++; i = y * w + x; $GPU_S1[i] = smR; $GPU_S2[i] = smG; $GPU_S3[i] = smB; $GPU_S4[i] = smT; $GPU_S5[i] = Math.floor(t * 8) + r * 0.97;
@@ -127,32 +142,44 @@ function $GPU_sun(aw, ah, ahw, ahh) {
         }
         eyeRay(x, y, w, h);
       }
-      q = $GPU_QC[i]; aR = Math.floor(q / 65536); q = q - aR * 65536; aG = Math.floor(q / 256); aB = (q - aG * 256) / 255; aR = aR / 255; aG = aG / 255; q = $GPU_QM[i]; o = 0;
-      if (q < 0) { f = 0 - q; cR = aR * f; cG = aG * f; cB = aB * f; }
+      q = $GPU_QC[i]; aR = Math.floor(q / 65536); q = q - aR * 65536; aG = Math.floor(q / 256); aB = (q - aG * 256) / 255; aR = (aR - 64) / 191; aG = aG / 255; q = $GPU_QM[i]; o = 0;
+      if (q < 0) { f = 0 - q; cR = aR * f; cG = aG * f; cB = aB * f; if (thM == 1) { cR = 0.05 - Math.abs(dy) * 0.12; if (cR < 0.008) cR = 0.008; } f = 0; M_FOG(f, 60000, u, v); if (rnK > 0) { u = dy; if (u < 0.004) u = 0.004; f = hzK * 170 / u; } }
       else {
         aR = aR * aR; aG = aG * aG; aB = aB * aB; o = $GPU_QO[i];
         f = Math.floor(q / 16384); sRo = f / 63; q = q - f * 16384; f = Math.floor(q / 256); sMe = f / 63; q = q - f * 256; f = Math.floor(q / 4); sAO = f / 63; kd = q - f * 4; if (kd == 2) sTh = 1;
         unfold($GPU_QN[i]); pX = ox + dx * t; pY = oy + dy * t; pZ = oz + dz * t;
-        // how much sky is seen: the four nearest of the half picture, those as far off as this
+        // how much sky is seen: the four nearest of the half picture, near a tank four by four, those as far off as this
         if (aoOn == 1 && t < aoD * 1.1) {
-          u = nil; v = nil; n = nil;
-          while (n < 4) {
-            X = Math.floor((x - 1) / 2) + mod(n, 2); if (X < 0) X = 0; if (X > hw - 1) X = hw - 1; k = Math.floor((y - 1) / 2) + Math.floor(n / 2); if (k < 0) k = 0; if (k > hh - 1) k = hh - 1; q = $GPU_S5[k * hw + X + 1]; c = Math.floor(q);
+          u = nil; v = nil; n = nil; g = 4;
+          while (n < g) {
+            X = mod(n, 2); k = Math.floor(n / 2); if (n > 3) { X = mod(n, 4) - 1; k = Math.floor(n / 4) - 2; if (n == 4) { u = nil; v = nil; } } X += Math.floor((x - 1) / 2); k += Math.floor((y - 1) / 2);
+            if (X < 0) X = 0; if (X > hw - 1) X = hw - 1; if (k < 0) k = 0; if (k > hh - 1) k = hh - 1; q = $GPU_S5[k * hw + X + 1]; c = Math.floor(q); if (n < 4 && q - c < 0.965) g = 20;
             f = 1; if (Math.abs(c / 8 - t) > 0.3 + t * 0.02) f = 0.001; u += (q - c) / 0.97 * f; v += f; n++;
           }
           sAO = sAO * u / v;
         }
-        light(sh);
-        // the haze
-        f = t * hzK; f = 1 - 1 / (1 + f * (1 + f * (0.5 + f * 0.1667))); k = dx * suX + dy * suY + dz * suZ; if (k < 0) k = 0; k = 1 + k * k * k * k * 0.8;
-        cR += (hzR * k - cR) * f; cG += (hzG * k - cG) * f; cB += (hzB * k - cB) * f;
+        if (thM == 1) {
+          // the ground by its colour, warmer where the sun shines on it; a tank's engine, its tracks, a barrel that has fired
+          k = nX * suX + nY * suY + nZ * suZ; if (k < 0) k = 0; u = aR + aG + aB; if (snK > 0) u = 0.2 + u * 0.05; cR = (0.025 + u * 0.09) * (0.8 + 0.45 * k * sh) * (0.6 + 0.4 * sAO);
+          if (o > 0) { n = o * 16 - 16; u = obR(n + 7, pX - OBJ[n + 10], pY - OBJ[n + 11], pZ - OBJ[n + 12]); cR = cR * 0.5 + OHT[o] * (0.72 + 0.28 * sAO) * (1 - 0.24 * nY); q = (OHZ[o] - u) * 2.5; f = OHE[o]; if (f < 0) { q = 0 - q; f = 0 - f; } if (q > 1) q = 1; if (q > 0) cR += f * q * (0.35 + 0.65 * Math.abs(nY)); }
+        } else {
+          // (the sun through the fog above)
+          if (fgK > 0) { u = (pY - fgY) / fgH; if (u < -1) u = -1; if (u > 12) u = 12; sh = sh * ex(0 - ex(0 - u) * fgK * fgH / suY); }
+          light(sh);
+        }
+        f = t * hzK; M_FOG(f, t, u, v);
+      }
+      // the haze, the fog (a picture of what is warm looks through most of it)
+      if (f > 0) {
+        if (thM == 1) f = f * 0.22; f = 1 - 1 / (1 + f * (1 + f * (0.5 + f * 0.1667))); k = dx * suX + dy * suY + dz * suZ; if (k < 0) k = 0; k = 1 + k * k * k * k * hzS;
+        if (thM == 1) cR += (0.03 - cR) * f; else { cR += ((hzR + hazR * dx + hbzR * dz) * k - cR) * f; cG += ((hzG + hazG * dx + hbzG * dz) * k - cG) * f; cB += ((hzB + hazB * dx + hbzB * dz) * k - cB) * f; }
       }
       // the smoke before it (its picture is half as large: one of the nearest four pixels by chance)
-      if (NSG > 0) {
+      if (NSG > 0 && thM == 0) {
         X = Math.floor(x / 2 - 0.25 + nz0); if (X < 0) X = 0; if (X > hw - 1) X = hw - 1; k = Math.floor(y / 2 - 0.25 + nz1); if (k < 0) k = 0; if (k > hh - 1) k = hh - 1; k = k * hw + X + 1;
         f = $GPU_S4[k]; cR = cR * f + $GPU_S1[k]; cG = cG * f + $GPU_S2[k]; cB = cB * f + $GPU_S3[k];
       }
-      r = cR * exR; g = cG * expo; b = cB * exB; f = r; if (g > f) f = g; if (b > f) f = b; f = 1 / (1 + f);
+      r = cR * exR; g = cG * expo; b = cB * exB; if (thM == 1) { r = cR * 1; g = cR * 1; b = cR * 1; } f = r; if (g > f) f = g; if (b > f) f = b; f = 1 / (1 + f);
       // (in roots: more steps for what is dark)
       r = Math.sqrt(r * f) * 4095 + nz1; g = Math.sqrt(g * f) * 4095 + nz1; b = Math.sqrt(b * f) * 4095 + nz1; k = 0; if (o > 0) k = 8;
       x++; $GPU_PA[i] = Math.floor(r) * 4096 + Math.floor(g); $GPU_PB[i] = Math.floor(b) * 16 + k;
@@ -242,8 +269,33 @@ function $GPU_tone(aw, ah) {
       }
       // (less where the difference is great already)
       f = 0.42 * (1 - (hi - lo) / (hi + 0.02)); r += (r - s1 / 4) * f; g += (g - s2 / 4) * f; b += (b - s3 / 4) * f; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-      f = r; if (g > f) f = g; if (b > f) f = b; if (f > 0.985) f = 0.985; f = 1 / (1 - f);
-      M_TONE(o1, r * f); M_TONE(o2, g * f); M_TONE(o3, b * f);
+      f = r; if (g > f) f = g; if (b > f) f = b; if (f > 0.985) f = 0.985; f = 1 / (1 - f); r = r * f; g = g * f; b = b * f;
+      // (what glows on its way through the air, src/shell.js: a streak from where it was in the last picture to where it is now, unless something is before it. Never write i in here:
+      // the accelerator would no longer see that the dots are written one after the other and would fetch the whole picture back from the card, 10 ms each time: test/ways.mjs)
+      k = 0;
+      while (k < NGL) {
+        j = k * 9; k++; X = x + 0.5 - GLO[j + 1]; Y = y + 0.5 - GLO[j + 2]; q = (X * GLO[j + 3] + Y * GLO[j + 4]) * GLO[j + 5]; if (q < 0) q = 0; if (q > 1) q = 1; X = X - GLO[j + 3] * q; Y = Y - GLO[j + 4] * q; d = (X * X + Y * Y) * GLO[j + 8];
+        if (d < 24) { m = Math.floor((y + 0.5) * tH / h) * tW + Math.floor((x + 0.5) * tW / w) + 1; if (GLO[j + 6] + GLO[j + 7] * q < $GPU_QT[m] + 1) { d = GLO[j + 9] * (0.25 + 0.75 * q) * (ex(0 - d * 1.3) + 0.03 * (1 - d / 24)); r += d; if (thM == 1) { g += d; b += d; } else { g += d * 0.42; b += d * 0.1; } } }
+      }
+      M_TONE(o1, r); M_TONE(o2, g); M_TONE(o3, b);
+      // the rain: three veils of it, each farther off, its streaks thinner
+      if (rnK > 0) {
+        k = 0;
+        while (k < 3) {
+          d = h * (0.034 - 0.009 * k); e = (x + y * (0.10 + 0.03 * k)) / d + k * 37.3 - viA * (9 + k * 4); j = Math.floor(e); q = e - j; M_RND(m, j * 5 + k * 77); j = Math.floor(m * 289); M_RND(f, j * 3 + k); m = y / h * (1.1 + 0.5 * k) + m * 7 - rnT * (3.1 + f); m = m - Math.floor(m); l = 0.2 + 0.12 * f;
+          if (m < l) { q = Math.abs(q - 0.3 - 0.4 * f) * d; q = 1 - q / (0.55 + 0.0008 * h); if (q > 0) { m = m / l; q = q * m * (1 - m) * 4 * (0.24 - 0.05 * k); o1 += (178 - o1) * q; o2 += (188 - o2) * q; o3 += (196 - o3) * q; } }
+          k++;
+        }
+      }
+      // the snow: three veils of flakes, each farther off; they sway as they come down
+      if (snF > 0) {
+        k = 0;
+        while (k < 3) {
+          d = h * (0.1 - 0.032 * k); e = x / d + k * 37.3 - viA * (3.5 + k * 2); j = Math.floor(e); r = e - j; M_RND(m, j * 5 + k * 77); e = y / d + m * 7 + viP * (3.5 + k * 2) - rnT * (1.5 + 0.7 * m - 0.2 * k); s1 = Math.floor(e); g = e - s1; M_RND(f, j * 7 + s1 * 13 + k * 31); M_RND(l, Math.floor(f * 289) + s1 * 3);
+          r = r - 0.24 - 0.52 * f - 0.14 * sind(rnT * (70 + 80 * l) + f * 720); g = g - 0.2 - 0.6 * l; q = 0.024 + 0.02 * l; q = 1 - (r * r + g * g) / (q * q); if (q > 0 && f > 0.2) { q = q * (0.75 - 0.13 * k); o1 += (236 - o1) * q; o2 += (240 - o2) * q; o3 += (246 - o3) * q; }
+          k++;
+        }
+      }
       // (through the sight: the tube round it)
       if (sgK > 0) { d = (2 * x + 1 - w) / h; e = (2 * y + 1 - h) / h; d = Math.sqrt(d * d + e * e); q = (sgK - d) * 22; if (q > 1) q = 1; if (q < 0) q = 0; d = d / sgK; q = q * (1 - 0.4 * d * d * d * d); o1 = o1 * q; o2 = o2 * q; o3 = o3 * q * 0.97; }
       // (half a step of noise: no bands in the sky)
@@ -286,23 +338,27 @@ function eyeKeep() {
 
 // (how much farther the sky is turned than the map says)
 let skAdd = 0;
-// ---- which sky: 1 clouds and sun, 2 late afternoon, 3 sunset, 4 overcast
+// ---- which weather (see SKR)
 function M_TURN(z, x, xy, yz, xz, d) { dx = x; x = dx * l + z * i; z = z * l - dx * i; dx = xy; xy = dx * l + yz * i; yz = yz * l - dx * i; dx = xz; xz = dx * (l * l - i * i) - 4 * d * l * i; d = d * (l * l - i * i) + dx * l * i; }
 function skySet(ak) {
-  let k = ak * 1, b = (k - 1) * SKN, i = 0, l = 0;
+  let k = ak * 1, b = (SKR[ak] - 1) * SKN, i = 0, l = 0;
   suX = SKY[b + 1]; suY = SKY[b + 2]; suZ = SKY[b + 3]; suR = SKY[b + 4]; suG = SKY[b + 5]; suB = SKY[b + 6]; skT = SKY[b + 7]; skI = IMB[SKY[b + 8]];
   b += 8;
   hr1 = SKY[b + 1]; hg1 = SKY[b + 2]; hb1 = SKY[b + 3]; hr2 = SKY[b + 4]; hg2 = SKY[b + 5]; hb2 = SKY[b + 6]; hr3 = SKY[b + 7]; hg3 = SKY[b + 8]; hb3 = SKY[b + 9]; b += 9;
   hr4 = SKY[b + 1]; hg4 = SKY[b + 2]; hb4 = SKY[b + 3]; hr5 = SKY[b + 4]; hg5 = SKY[b + 5]; hb5 = SKY[b + 6]; hr6 = SKY[b + 7]; hg6 = SKY[b + 8]; hb6 = SKY[b + 9]; b += 9;
   hr7 = SKY[b + 1]; hg7 = SKY[b + 2]; hb7 = SKY[b + 3]; hr8 = SKY[b + 4]; hg8 = SKY[b + 5]; hb8 = SKY[b + 6]; hr9 = SKY[b + 7]; hg9 = SKY[b + 8]; hb9 = SKY[b + 9];
   // (every map has it turned another way: with it turn the sun and the nine numbers)
-  skTurn = MPS[mapN * MPN - MPN + 4 + ak] + skAdd; l = cosd(skTurn); i = sind(skTurn); dx = suX; suX = dx * l + suZ * i; suZ = suZ * l - dx * i;
+  i = 2; if (ak == 1) i = 1; skTurn = MPS[mapN * MPN - MPN + 4 + i] + skAdd; if (ak == 3) skTurn += 180; if (skTurn >= 360) skTurn -= 360; l = cosd(skTurn); i = sind(skTurn); dx = suX; suX = dx * l + suZ * i; suZ = suZ * l - dx * i;
   M_TURN(hr3, hr4, hr5, hr6, hr8, hr9); M_TURN(hg3, hg4, hg5, hg6, hg8, hg9); M_TURN(hb3, hb4, hb5, hb6, hb8, hb9); i = 0;
   l = 1 / Math.sqrt(suX * suX + suZ * suZ + 0.000001); sAX = 0 - suZ * l; sAZ = suX * l;
   // the haze has the colour of the sky low down
-  hzR = 0; hzG = 0; hzB = 0; l = suR; b = suG; k = suB; suR = 0; suG = 0; suB = 0;
-  while (i < 32) { dx = cosd(i * 11.25); dy = 0.03; dz = sind(i * 11.25); sky(3); hzR += tR / 32; hzG += tG / 32; hzB += tB / 32; i++; }
+  hzR = 0; hzG = 0; hzB = 0; hazR = 0; hazG = 0; hazB = 0; hbzR = 0; hbzG = 0; hbzB = 0; l = suR; b = suG; k = suB; suR = 0; suG = 0; suB = 0;
+  while (i < 32) { dx = cosd(i * 11.25); dy = 0.03; dz = sind(i * 11.25); sky(3); hzR += tR / 32; hzG += tG / 32; hzB += tB / 32; hazR += tR * dx / 16; hazG += tG * dx / 16; hazB += tB * dx / 16; hbzR += tR * dz / 16; hbzG += tG * dz / 16; hbzB += tB * dz / 16; i++; }
   suR = l; suG = b; suB = k; k = ak * 1;
   l = 0.21 * (hr1 + hr2 + 2 * hr7) + 0.72 * (hg1 + hg2 + 2 * hg7) + 0.07 * (hb1 + hb2 + 2 * hb7); l = l * 0.31831 + suY * (0.21 * suR + 0.72 * suG + 0.07 * suB) * 0.31831;
-  expo = 0.75 / l; if (ak == 3) expo = expo * 0.8; exR = expo * WBR[ak]; exB = expo * WBB[ak]; hzK = 0.00007; if (k == 4) hzK = 0.00016;
+  expo = 0.75 / l; exR = expo * WBR[ak]; exB = expo * WBB[ak]; hzK = SKH[ak] * 1; hzS = 0.4; if (ak == 3) hzS = 0.9;
+  // (snow: light comes from below too)
+  snK = 0; snF = 0; if (ak > 4) snK = 1; if (ak == 6) snF = 1;
+  if (snK > 0) { l = 0.26 * (hr1 + hr2 + 2 * hr7 + suY * suR); hr1 += l; hr2 -= l; l = 0.26 * (hg1 + hg2 + 2 * hg7 + suY * suG); hg1 += l; hg2 -= l; l = 0.26 * (hb1 + hb2 + 2 * hb7 + suY * suB); hb1 += l; hb2 -= l; expo = expo * 0.92; exR = exR * 0.92; exB = exB * 0.92; }
+  fgK = 0; rnK = 0; if (ak == 3) fgK = 0.012; if (ak == 4) rnK = 1; fgY = MPS[mapN * MPN - MPN + 10]; fgH = MPS[mapN * MPN - MPN + 11];
 }

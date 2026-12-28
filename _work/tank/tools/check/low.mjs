@@ -1,6 +1,6 @@
 // low.mjs name: faces that lie just above another part's face of nearly the same direction (0 to 1.9 mm): where they could flicker
 import { mesh } from '../../bake/mesh.mjs';
-const MATS = ['paint', 'cast', 'weld', 'steel', 'track', 'rubber', 'wood', 'rust', 'cable', 'glass', 'black', 'white', 'dark'], name = process.argv[2], t = (await import('../../bake/' + name + '.mjs')).default(MATS);
+const { MATS } = await import('../../bake/parts.mjs'), name = process.argv[2], t = (await import('../../bake/' + name + '.mjs')).default(MATS);
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 for (const bi of [0, 1, 2, 3, 4, 5, 6, 7]) { const T = mesh(t, [bi]).map((q) => { const A = q.v.slice(0, 3); return { ...q, A, e1: sub(q.v.slice(3, 6), A), e2: sub(q.v.slice(6, 9), A) }; }), S = 80, grid = new Map(), key = (p) => p.map((v) => Math.floor(v / S)).join();
     T.forEach((q, i) => { const P = [q.A, add(q.A, q.e1), add(q.A, q.e2)], lo = [0, 1, 2].map((k) => Math.floor((Math.min(...P.map((p) => p[k])) - 4) / S)), hi = [0, 1, 2].map((k) => Math.floor((Math.max(...P.map((p) => p[k])) + 4) / S)); for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = [x, y, z].join(); (grid.get(k) ?? grid.set(k, []).get(k)).push(i); } });

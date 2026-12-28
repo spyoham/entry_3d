@@ -3,7 +3,7 @@
 import { frame, castAt, armOf } from './parts.mjs';
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const SOFT = { wood: 0.05, rubber: 0.1, cable: 0.2, glass: 0.2, black: 0, white: 0, dark: 0 };
-export function mesh(tank, bodies = [0, 1, 2]) {
+export function mesh(tank, bodies = [0, 1, 2], jet = 0) {
     const out = [];
     for (const bi of bodies) { const b = tank.bodies[bi]; for (const [pi, o] of b.ops.entries()) {
         const m = b.mats[o.m], g = o.geo, F = []; let P; // F: faces as lists of points in the part's frame (u, v, w)
@@ -17,7 +17,7 @@ export function mesh(tank, bodies = [0, 1, 2]) {
         else { const [RN, KN, sr, sk] = g, f = castAt(b, o), N = (RN - 1) * sr, K = (KN - 1) * sk; for (let r = 0; r < N; r++) for (let k = 0; k < K; k++) { const q = [f(r / sr, k / sk), f(r / sr, (k + 1) / sk), f((r + 1) / sr, (k + 1) / sk), f((r + 1) / sr, k / sk)].map((p) => sub(p, b.o)); F.push(q, q.map(([x, y, z]) => [-x, y, z]).reverse()); } const top = Array.from({ length: K + 1 }, (_, k) => sub(f(RN - 1, k / sk), b.o)), c = [0, top.reduce((a, p) => a + p[1], 0) / top.length, top.reduce((a, p) => a + p[2], 0) / top.length]; for (let k = 0; k < K; k++) F.push([c, top[k], top[k + 1]], [c, top[k + 1], top[k]].map(([x, y, z]) => [-x, y, z])); }
         for (let i = 0; i < o.n; i++) for (const s of o.flags & 1 ? [1, -1] : [1]) for (const f of F) {
             let q = f.map((p) => { let r = o.kind === 3 || o.kind === 4 ? add(o.kind === 3 ? o.at : [0, 0, 0], p) : to(p); if (o.how === 0) r = add(r, o.st, i); else { const t = i * o.st[0] / 4 * Math.PI / 180, S = Math.sin(t), C = Math.cos(t); if (o.how === 1) { const a = r[1] - o.st[1], e = r[2] - o.st[2]; r = [r[0], o.st[1] + a * C - e * S, o.st[2] + e * C + a * S]; } else { const a = r[0] - o.st[1], e = r[2] - o.st[2]; r = [o.st[1] + a * C + e * S, r[1], o.st[2] + e * C - a * S]; } } return [r[0] * s + b.o[0], r[1] + b.o[1], r[2] + b.o[2]]; });
-            for (let k = 1; k + 1 < q.length; k++) { const n = cross(sub(q[k], q[0]), sub(q[k + 1], q[0])), l = Math.hypot(...n); if (l < 1) continue; const u = n.map((v) => v / l * (s < 0 ? -1 : 1)); out.push({ b: bi, p: pi, m, n: u, a: armOf(o, u) * (SOFT[m] ?? 1), v: [...q[0], ...q[k], ...q[k + 1]] }); }
+            for (let k = 1; k + 1 < q.length; k++) { const n = cross(sub(q[k], q[0]), sub(q[k + 1], q[0])), l = Math.hypot(...n); if (l < 1) continue; const u = n.map((v) => v / l * (s < 0 ? -1 : 1)); out.push({ b: bi, p: pi, m, n: u, a: armOf(o, u, jet) * (SOFT[m] ?? 1), v: [...q[0], ...q[k], ...q[k + 1]] }); }
         }
     } }
     return out;

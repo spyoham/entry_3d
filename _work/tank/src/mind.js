@@ -31,7 +31,8 @@ function seeStep(adt) {
         if (d < 1700) {
           // (who has just fired gives himself away)
           q = 5; if (URL[seB] > TKS[TNK[seB] * SPN - SPN + 12] - 2.5) q = 18; if (d < 60) q = 30;
-          sees(TPX[seA] + TRO[b + 4] * 2.8, TPY[seA] + TRO[b + 5] * 2.8, TPZ[seA] + TRO[b + 6] * 2.8, TPX[seB] + TRO[e + 4] * 2, TPY[seB] + 2, TPZ[seB] + TRO[e + 6] * 2, q); r = svR;
+          svF = 1; if (TKS[TNK[seA] * SPN - SPN + 43] == 1) svF = 0.22;
+          sees(TPX[seA] + TRO[b + 4] * 2.8, TPY[seA] + TRO[b + 5] * 2.8, TPZ[seA] + TRO[b + 6] * 2.8, TPX[seB] + TRO[e + 4] * 2, TPY[seB] + 2, TPZ[seB] + TRO[e + 6] * 2, q); r = svR; svF = 1; if (r > 0 && SKT.length > 0 && TKS[TNK[seA] * SPN - SPN + 43] == 0) { if (hidden(TPX[seA], TPZ[seA], TPX[seB], TPZ[seB]) == 1) r = 0; }
         }
         if (r == 0) { SEE[j] -= 0.09; if (SEE[j] < 0) SEE[j] = 0; }
         else {

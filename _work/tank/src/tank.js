@@ -49,11 +49,16 @@ function tkPart(ac) {
   tkA = tkA * TSO[tkM]; tkEmit(tkM, f, cop, how); tkA = 0;
 }
 // how thick the part is, mm of steel (a casting: ahead, to the sides, behind, above and below); what steel each of the tanks' materials is worth
-let tkA = 0, TAR = [0, 0, 0, 0], TSO = [1, 1, 1, 1, 1, 0.1, 0.05, 1, 0.2, 0.2, 0, 0, 0];
+let tkA = 0, TAR = [0, 0, 0, 0], TSO = [1, 1, 1, 1, 1, 0.1, 0.05, 1, 0.2, 0.2, 0, 0, 0, 0, 0.2];
 // a ring of the grid: the outline, in by ad, at height aw
 function gRing(ad, aw, awear) { let i = 1, d = ad * 1, w = aw * 1; while (i <= PU.length) { GX.push(PU[i] + PX[i] * d); GY.push(PV[i] + PY[i] * d); GZ.push(w); i++; } GW.push(awear * 1); gN++; }
-// all its points in one: the middle
-function gMid(aw) { let i = 1, n = PU.length, u = 0, v = 0; while (i <= n) { u += PU[i] / n; v += PV[i] / n; i++; } i = 1; while (i <= n) { GX.push(u); GY.push(v); GZ.push(aw * 1); i++; } GW.push(0); gN++; }
+// all its points in one: the middle (the ring before it stands in by ad)
+function gMid(aw, ad) {
+  let i = 1, j = 0, n = PU.length, u = 0, v = 0, a = 0, b = 0, c = 0; while (i <= n) { u += PU[i] / n; v += PV[i] / n; i++; }
+  // (does an edge look away from there?)
+  i = 1; while (i <= n) { j = i + 1; if (j > n) j = 1; a = PU[j] - PU[i]; b = PV[j] - PV[i]; if (((PU[i] - u) * b - (PV[i] - v) * a) * gS < 0 - 0.6 * Math.sqrt(a * a + b * b)) c = 1; i++; }
+  if (c == 1) gEars(aw, ad); else { i = 1; while (i <= n) { GX.push(u); GY.push(v); GZ.push(aw * 1); i++; } GW.push(0); gN++; }
+}
 // a circle round the axis
 function gCirc(aw, ar, awear) { let i = 0, a = 360 / gM, w = aw * 1, r = ar * 1; while (i < gM) { GX.push(r * cosd((i + 0.5) * a)); GY.push(r * sind((i + 0.5) * a)); GZ.push(w); i++; } GW.push(awear * 1); gN++; }
 // ---- which way each corner of the outline goes in, for all edges to go in by 1 -> PX PY; twice the outline's area / its length
@@ -61,7 +66,7 @@ let gQ = 0;
 function gInset() {
   let n = PU.length, i = 1, j = 0, h = 0, A = 0, P = 0, s = 1, a = 0, b = 0, l = 0, x1 = 0, y1 = 0, x2 = 0, y2 = 0, d = 0;
   while (i <= n) { j = i + 1; if (j > n) j = 1; A += PU[i] * PV[j] - PU[j] * PV[i]; a = PU[j] - PU[i]; b = PV[j] - PV[i]; P += Math.sqrt(a * a + b * b); i++; }
-  if (A < 0) s = -1; gQ = A * s / P; i = 1;
+  if (A < 0) s = -1; gS = s; gQ = A * s / P; i = 1;
   while (i <= n) {
     j = i + 1; if (j > n) j = 1; h = i - 1; if (h < 1) h = n;
     a = PU[i] - PU[h]; b = PV[i] - PV[h]; l = s / (Math.sqrt(a * a + b * b) + 0.001); x1 = 0 - b * l; y1 = a * l; a = PU[j] - PU[i]; b = PV[j] - PV[i]; l = s / (Math.sqrt(a * a + b * b) + 0.001); x2 = 0 - b * l; y2 = a * l;
@@ -72,11 +77,11 @@ function gInset() {
 function tkPrism(ah, at, af) {
   let h = ah * 1, t = at * 1, f = af * 1, b = 0, e = 0, w = 15, foot = mod(idiv(f, 2), 2), flat = mod(idiv(f, 4), 2);
   gN = 0; gM = PU.length; gInset(); if (f >= 8) w = 0;
-  if (flat == 1) { gRing(0, h, 0); gMid(h); }
+  if (flat == 1) { gRing(0, h, 0); gMid(h, 0); }
   else {
     b = gQ * 0.08; if (b > 6) b = 6; if (b > h * 0.4) b = h * 0.4; if (b < 1) b = 0; e = gQ * 0.3; if (e > 40) e = 40;
-    if (foot == 1) gMid(0);
-    gRing(0, 0, 0); if (h > 90 && w > 0) gRing(t * (h - 45) / h, h - 45, 0); gRing(t * (h - b) / h, h - b, w); if (b > 0) gRing(t + b, h, w); if (gQ > 30 && w > 0 && t < gQ * 0.2) gRing(t + b + e, h, 0); gMid(h);
+    if (foot == 1) gMid(0, 0);
+    gRing(0, 0, 0); if (h > 90 && w > 0) gRing(t * (h - 45) / h, h - 45, 0); gRing(t * (h - b) / h, h - b, w); if (b > 0) gRing(t + b, h, w); b += t; if (gQ > 30 && w > 0 && t < gQ * 0.2) { b += e; gRing(b, h, 0); } gMid(h, b);
   }
 }
 // ---- a turned thing: PU how far along, PV how far from the axis
@@ -222,14 +227,14 @@ function tkSkin(am) {
     r++;
   }
 }
-let ez0 = 0, tkFl = 1;
+let ez0 = 0, ez1 = 0, tkFl = 1;
 function tkTri(am, aa, ab, ac, n1, n2, n3) {
   let a = aa * 1, b = ab * 1, c = ac * 1, x = HX[a], y = HY[a], z = HZ[a], ex = HX[b] - x, ey = HY[b] - y, ez = HZ[b] - z, fx = HX[c] - x, fy = HY[c] - y, fz = HZ[c] - z, p = ey * fz - ez * fy, q = ez * fx - ex * fz, r = ex * fy - ey * fx, i = 0;
   if (p * p + q * q + r * r > 0.0000000000005) {
     WT.push(x); WT.push(y); WT.push(z); WT.push(ex); WT.push(ey); WT.push(ez); WT.push(fx); WT.push(fy); WT.push(fz); WT.push(am * 1);
     WA.push(n1 * 1); WA.push(n2 * 1); WA.push(n3 * 1);
     // (how thick it is there)
-    ez0 = tkA; if (tkK == 4) { i = 1 / (p * p + q * q + r * r); ez0 = TAR[1]; if (r < 0) ez0 = TAR[3]; ez0 = (ez0 * r * r + TAR[2] * p * p + TAR[4] * q * q) * i * TSO[tkM]; i = 0; } WA.push(Math.floor(ez0 + 0.5)); while (i < 5) { WA.push(0); i++; }
+    ez0 = tkA; if (tkK == 4) { i = 1 / (p * p + q * q + r * r); ez0 = TAR[1]; if (r < 0) ez0 = TAR[3]; if (ez0 + TAR[2] + TAR[4] < 1024) { ez0 = (ez0 * r * r + TAR[2] * p * p + TAR[4] * q * q) * i * TSO[tkM]; } else { /* (two numbers in one: against shells, against a jet) */ i = i * TSO[tkM]; ez1 = Math.floor((Math.floor(ez0 / 1024) * r * r + Math.floor(TAR[2] / 1024) * p * p + Math.floor(TAR[4] / 1024) * q * q) * i + 0.5); ez0 = (mod(ez0, 1024) * r * r + mod(TAR[2], 1024) * p * p + mod(TAR[4], 1024) * q * q) * i; ez0 = Math.floor(ez0 + 0.5) + ez1 * 1024; } i = 0; } WA.push(Math.floor(ez0 + 0.5)); while (i < 5) { WA.push(0); i++; }
     p = 0; if (ex < p) p = ex; if (fx < p) p = fx; WB.push(x + p); p = 0; if (ey < p) p = ey; if (fy < p) p = fy; WB.push(y + p); p = 0; if (ez < p) p = ez; if (fz < p) p = fz; WB.push(z + p);
     p = 0; if (ex > p) p = ex; if (fx > p) p = fx; WB.push(x + p); p = 0; if (ey > p) p = ey; if (fy > p) p = fy; WB.push(y + p); p = 0; if (ez > p) p = ez; if (fz > p) p = fz; WB.push(z + p);
   }

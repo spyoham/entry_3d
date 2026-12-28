@@ -149,6 +149,7 @@ export default function tiger(M) {
             ...[970, 20].flatMap((z) => [1, -1].map((s) => ['ammo', 'hull', s * 1230, 1540, z, 235, 215, 440, 16])), ['ammo', 'hull', 1360, 1530, 1720, 115, 190, 400, 6], ['ammo', 'hull', -400, 640, 100, 210, 110, 450, 6], ...[560, -430].flatMap((z) => [1, -1].map((s) => ['ammo', 'hull', s * 770, 800, z, 110, 200, 440, 4])),
             ['breech', 'gun', 0, 2190, 80, 160, 170, 250], ['traverse', 'turret', 650, 1960, 640, 130, 110, 120], ['gearbox', 'hull', 0, 900, 1700, 300, 330, 500], ['gearbox', 'hull', 0, 930, 2440, 480, 270, 220], ['engine', 'hull', 0, 1130, -1790, 450, 510, 620],
             ...[1, -1].flatMap((s) => [['fuel', 'hull', s * 1040, 1490, -1400, 420, 180, 250], ['fuel', 'hull', s * 740, 850, -1660, 130, 260, 330]])],
+        about: ['앞 100 mm 장갑에 88 mm 포를 얹은 중전차입니다.', '먼 거리의 싸움에 강했지만 무겁고, 고장이 잦았습니다.'],
         // Engine HL 230 P45, 700 PS at 3000 rpm; 45.4 km/h, 20 .. 25 across country (the manuals ask for less), turns on the spot; the turret 6 degrees/s, 19 with the fast gear at 2000 rpm. Fillers as TNT: 59 g of RDX x 1.6; 0.9 kg of amatol
         spec: { nation: 'de', year: 1943, mass: 57, power: 700, speed: [45, 11], cross: 22, pivot: 1, turn: 14, traverse: 19, lay: 5, reload: 7.5, rounds: 92, crew: 5,
             shells: [['PzGr. 39', 'APHE', 88, 10.2, 773, 94, [162, 151, 138, 126, 116]], ['PzGr. 40', 'APCR', 88, 7.3, 930, 0, [219, 200, 179, 160, 143]], ['Sprgr. L/4.5', 'HE', 88, 9, 820, 900, [20, 20, 19, 18, 18]], ['Gr. 39 HL', 'HEAT', 88, 7.65, 600, 900, [110, 110, 110, 110, 110]]] } };

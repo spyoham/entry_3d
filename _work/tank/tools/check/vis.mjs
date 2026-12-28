@@ -1,0 +1,14 @@
+// Which parts of a tank (hull, turret, gun) nobody ever sees: by the share of them that shows from the best of 50 sides.   node tools/check/vis.mjs name [mm a pixel]
+import { MATS } from '../../bake/parts.mjs'; import { mesh } from '../../bake/mesh.mjs';
+const tank = (await import('../../bake/' + process.argv[2] + '.mjs')).default(MATS), S = +(process.argv[3] ?? 8);
+const tri = mesh(tank), key = (t) => t.b * 1000 + t.p, best = {}, own = {}, R = Math.PI / 180;
+for (const [pi, n] of [[-12, 12], [4, 16], [22, 12], [48, 8], [88, 1]]) for (let k = 0; k < n; k++) {
+    const a = (k + 0.3) * 360 / n * R, p = pi * R, w = [Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)], r = [Math.cos(a), 0, -Math.sin(a)], v = [-Math.sin(a) * Math.sin(p), Math.cos(p), -Math.cos(a) * Math.sin(p)], dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    const X0 = -6500, W = Math.ceil(13000 / S), H = Math.ceil(11000 / S), Y0 = -5000, z = new Float32Array(W * H).fill(-1e9), id = new Int32Array(W * H).fill(-1), area = {};
+    for (const t of tri) { const c = dot(t.n, w); if (c < 0.02) continue; const q = [0, 3, 6].map((i) => { const m = t.v.slice(i, i + 3); return [(dot(m, r) - X0) / S, (dot(m, v) - Y0) / S, dot(m, w)]; }), [A, B, C] = q, D = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]); if (Math.abs(D) < 1e-9) continue; const g = key(t); area[g] = (area[g] ?? 0) + Math.abs(D) / 2;
+        for (let y = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))); y <= Math.max(A[1], B[1], C[1]); y++) for (let x = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))); x <= Math.max(A[0], B[0], C[0]); x++) { const e = ((x + .5 - A[0]) * (C[1] - A[1]) - (y + .5 - A[1]) * (C[0] - A[0])) / D, f = ((B[0] - A[0]) * (y + .5 - A[1]) - (B[1] - A[1]) * (x + .5 - A[0])) / D; if (e < 0 || f < 0 || e + f > 1) continue; const d = A[2] + (B[2] - A[2]) * e + (C[2] - A[2]) * f, i = y * W + x; if (d > z[i]) { z[i] = d; id[i] = g; } } }
+    const seen = {}; for (const g of id) if (g >= 0) seen[g] = (seen[g] ?? 0) + 1;
+    for (const g in area) { const s = (seen[g] ?? 0) / Math.max(area[g], 1); own[g] = Math.max(own[g] ?? 0, area[g]); if (s > (best[g]?.[0] ?? -1) && area[g] > 0.25 * own[g]) best[g] = [s, seen[g] ?? 0, area[g], pi, Math.round((k + 0.3) * 360 / n)]; }
+}
+const K = ['box', 'prism', 'turned', 'tube', 'cast', 'ring']; const L = Object.entries(best).sort((a, b) => a[1][0] - b[1][0]);
+for (const [g, [s, n, a, pi, az]] of L.slice(0, +(process.argv[4] ?? 45))) { const b = tank.bodies[Math.floor(g / 1000)], o = b.ops[g % 1000]; console.log(`${b.name}#${g % 1000} ${K[o.kind]} ${b.mats?.[o.m] ?? o.m} n ${o.n} @${o.at.map((q, j) => Math.round(q + (o.kind === 3 || o.kind === 4 ? 0 : 0) + b.o[j])).join(',')}  shows ${(100 * s).toFixed(0)} % (${n} px) from ${pi}/${az}`); }

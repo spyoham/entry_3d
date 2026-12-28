@@ -13,12 +13,14 @@ export async function open(work, { threads = 0, fresh = false, w = 1600, h = 900
     page.on('pageerror', (e) => console.log('pageerror', e.message)); page.on('console', (m) => { if (!quiet && ['warning', 'error'].includes(m.type()) && !/404/.test(m.text())) console.log('    ', m.text().slice(0, 600)); });
     await page.goto(`${served.base}/player.html?mode=js${threads ? '&threads=' + threads : ''}`);
     await page.setInputFiles('#file', work); await page.waitForFunction(() => window.player?.vm && !document.querySelector('.ea-cover button').hidden, null, { timeout: 60000 });
-    await page.evaluate(() => {
-        const vm = window.player.vm, gi = (n) => { const i = vm.model.globals.findIndex((v) => v.name === n); if (i < 0) throw new Error('no variable ' + n); return i; };
-        window.G = (n) => vm.globalGet[gi(n)](); window.S = (o) => { for (const [n, v] of Object.entries(o)) vm.globalSet[gi(n)](v); }; window.L = (n) => vm.listItems(vm.model.lists.findIndex((v) => v.name === n));
+    // (what only the cold code uses lies in the memory of its machine: ../cold.mjs)
+    const own = fs.existsSync(work + '.json') ? JSON.parse(fs.readFileSync(work + '.json', 'utf8')).map : {};
+    await page.evaluate((own) => {
+        const vm = window.player.vm, VS = vm.model.lists.findIndex((v) => v.name === 'vmS'), VT = vm.model.lists.findIndex((v) => v.name === 'vmT'), gi = (n) => { const i = vm.model.globals.findIndex((v) => v.name === n); if (i < 0) throw new Error('no variable ' + n); return i; };
+        window.G = (n) => (n in own ? vm.listItems(VS)[own[n] - 1] : vm.globalGet[gi(n)]()); window.S = (o) => { for (const [n, v] of Object.entries(o)) if (n in own) vm.listItems(VS)[own[n] - 1] = v; else vm.globalSet[gi(n)](v); }; /* one place (from 0) of a list, wherever it lives */ window.SL = (n, i, v) => { if (n in own) vm.listItems(own[n][0] === 't' ? VT : VS)[own[n][own[n][0] === 't' ? 1 : 0] + i] = v; else vm.listItems(vm.model.lists.findIndex((q) => q.name === n))[i] = v; }; window.L = (n) => (n in own ? (own[n][0] === 't' ? vm.listItems(VT).slice(own[n][1], own[n][1] + own[n][2]) : vm.listItems(VS).slice(own[n][0], own[n][0] + (own[n][2] ? vm.listItems(VS)[own[n][0] - 1] : own[n][1]))) : vm.listItems(vm.model.lists.findIndex((v) => v.name === n)));
         window.frame = () => new Promise((r) => requestAnimationFrame(r));
-    });
-    await page.click('.ea-cover button'); if (process.env.MAPN) await page.evaluate((m) => { S({ mapN: m }); }, +process.env.MAPN);
+    }, own);
+    await page.click('.ea-cover button'); if (process.env.MAPN || process.env.ERAN || process.env.SKY) await page.evaluate(([m, e, s]) => { S({ mapN: m, erN: e, skK: s, ldSt: 0 }); }, [+(process.env.MAPN ?? 1), +(process.env.ERAN ?? 1), +(process.env.SKY ?? 1)]);
     const me = {
         page, get: (n) => page.evaluate((n) => G(n), n), set: (o) => page.evaluate((o) => S(o), o),
         errors: () => page.evaluate(() => window.player.vm.errors.map((e) => e.message)),

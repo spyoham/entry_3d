@@ -3,7 +3,10 @@
 // triangles, and the tree of boxes over them is made (as ../circuit/src/world.js).
 // ============================================================
 // the maps' own numbers (build.mjs: MPS): the highest ground, the colour of the trees (3), how far each of the skies is turned (degrees)
-let mapN = 1, topH = 1000, ltR = 1, ltG = 1, ltB = 1, wRt = 1;
+// (hm: where the tank of the title stands)
+let mapN = 1, topH = 1000, ltR = 1, ltG = 1, ltB = 1, wRt = 1, hmX = 0, hmZ = 0, hmA = 0;
+// (1: a desert: nothing grows on its ground, not on the land beyond either; its earth is light and dusty)
+let dsK = 0;
 // how long the lists that all maps share are without a map's own; the tanks' lists without what stands on the map
 let kM = 0, kT = 0, kA = 0, kB = 0, kI = 0;
 // the parts' last numbers (what the next ones are told from), the shapes of boxes so far
@@ -19,7 +22,7 @@ function ldClear(aw) {
   if (ldS == 0) {
     if (aw == 1) {
       $GPU_H = []; $GPU_N = []; $GPU_I = []; LS = []; VX = []; VY = []; VG = []; if (kI == 0) { kM = $GPU_M.length; kI = IMB.length; } while (IMB.length > kI) IMB.removeAt(IMB.length);
-      b = mapN * MPN - MPN; topH = MPS[b + 1]; ltR = MPS[b + 2]; ltG = MPS[b + 3]; ltB = MPS[b + 4];
+      b = mapN * MPN - MPN; topH = MPS[b + 1]; ltR = MPS[b + 2]; ltG = MPS[b + 3]; ltB = MPS[b + 4]; hmX = MPS[b + 7]; hmZ = MPS[b + 8]; hmA = MPS[b + 9]; dsK = MPS[b + 12];
     } else { WT = []; WA = []; WB = []; if (aw == 2) { $GPU_T = []; $GPU_A = []; $GPU_B = []; TKR = []; TKX = []; } else { BLK = []; WS = []; WSH = []; while (i < 70) { WS.push(0); i++; } } }
     ldS = 1;
   } else {
@@ -98,8 +101,8 @@ function gAny(ax, az) {
 function ldTrees(an, ac) {
   let n = an * 1, c = ac * 1, k = 0, d = 0, x = 0, y = 0, z = 0, w = 0, h = 0, r = 0;
   while (k < 400 && ldR < n) {
-    d = rdN(c + 48 * WS[3]); WS[1] += rdS(c + 240); WS[2] += rdS(c + 288); WS[3] = d; x = WS[1] / 10 - 256; z = WS[2] / 10 - 256;
-    w = rdN(c + 336 + 48 * d) / 10; h = (rdS(c + 576 + 48 * d) + 12) / 8 * w; y = gAny(x, z) - 0.12;
+    d = rdN(c + 48 * WS[3]); WS[1] += rdS(c + 288); WS[2] += rdS(c + 336); WS[3] = d; x = WS[1] / 10 - 256; z = WS[2] / 10 - 256;
+    w = rdN(c + 384 + 48 * d) / 10; h = (rdS(c + 672 + 48 * d) + 12) / 8 * w; y = gAny(x, z) - 0.12 - 0.1 * h * dsK;
     WT.push(100000 + x); WT.push(y); WT.push(z); WT.push(w); WT.push(h); WT.push(d); M_RND(r, ldR * 7 + 3); WT.push(Math.floor(r * 8)); M_RND(r, ldR * 5 + 1); WT.push(Math.floor(8 + r * 4.99) / 10); WT.push(0); WT.push(0);
     d = 0; while (d < 9) { WA.push(0); d++; }
     WB.push(x - w); WB.push(y); WB.push(z - w); WB.push(x + w); WB.push(y + h); WB.push(z + w);

@@ -2,7 +2,7 @@
 import { start } from './lib.mjs';
 const [work = 'out/test.ent', secs = '300'] = process.argv.slice(2).filter((a) => !a.startsWith('--')), log = process.argv.includes('--log'), t0 = performance.now(), w = await start(work);
 w.vm.tick(); w.set('tsN', 3); w.set('tsF', 0); while (w.get('state') !== 2) { w.one(); if (performance.now() - t0 > 60000) throw new Error('not loaded: ' + w.get('ldPc')); } console.log('loaded', ((performance.now() - t0) / 1000).toFixed(1), 's');
-const L = (n) => { const l = w.list(n); return (i) => Number(l.get ? l.get(i) : l[i - 1]); }, li = (n) => { const i = w.vm.model.lists.findIndex((v) => v.name === n); return (k) => Number(w.vm.listItems(i)[k - 1]); };
+const L = (n) => { const l = w.list(n); return (i) => Number(l.get ? l.get(i) : l[i - 1]); }, li = (n) => { const l = w.items(n); return (k) => Number(l[k - 1]); };
 const N = 10, last = Array(N).fill(null), stuck = Array(N).fill(0); let kills = 0, hits = {}, hn = 0, shots = 0, was = Array(17).fill(0), t1 = performance.now(), worst = 0;
 for (let t = 0; t < +secs && w.get('btW') === 0; t += 1) {
     w.set('tsF', 30); const a = performance.now(); w.one(); worst = Math.max(worst, performance.now() - a);

@@ -28,7 +28,7 @@ function smoke() {
         m = m / 255; a = a * m; n = n / 120 - 1.0625; w = w / 120 - 1.0625; x = n * c - w * s; y = n * s + w * c; q = 1 - x * x - y * y; z = 0; if (q > 0) z = Math.sqrt(q);
         // the sun on it (it goes round a little), the sky, what glows
         k = (x * smS + y * smU - z * (dx * suX + dy * suY + dz * suZ)) * 0.5 + 0.5; k = k * k * SMP[b + 12] * 0.31831; w = (x * rY + y * uY - z * dy) * 0.5 + 0.5; h = SMP[b + 13] * m; h = h * h; q = SMP[b + 13] * m * 0.55; if (q > 1) q = 1;
-        n = t * hzK; n = n / (1 + n); l = 1 - n; f = smT * a; smT = smT * (1 - a);
+        n = t * hzK; M_FOG(n, t, x, y); n = n / (1 + n); l = 1 - n; f = smT * a; smT = smT * (1 - a);
         smR += f * ((SMP[b + 9] * (suR * k + sb1 + (sa1 - sb1) * w) + h * 9) * l + hzR * n); smG += f * ((SMP[b + 10] * (suG * k + sb2 + (sa2 - sb2) * w) + h * (0.8 + 4 * q)) * l + hzG * n); smB += f * ((SMP[b + 11] * (suB * k + sb3 + (sa3 - sb3) * w) + h * q * q * 1.6) * l + hzB * n);
       }
     }
@@ -58,18 +58,21 @@ let PFK = [
   0.085, 0.064, 0.042, 0.95, 0.9, 0.5, 0, 0, 1, 9.8,        // 7 earth
   0.4, 0.35, 0.3, 1, 3, 4, 0, 3.2, 0.12, 0,                 // 8 a flash
   0.09, 0.12, 0.035, 0.5, 0.5, 1.2, 0, 0, 1, 2.2,           // 9 leaves
+  0.76, 0.79, 0.84, 0.36, 1.2, 1.8, 0.1, 0, 1, 0,           // 10 snow that has been whirled up (instead of dust and leaves)
 ];
 function puffsClear() { let i = 1; pfN = []; pfO = []; pgO = []; while (i <= PGN) { pfN.push(0); pgO.push(i); if (pgD.length < i) pgD.push(0); i++; } i = 0; while (i < PGN * PGS) { pfO.push(mod(i, PGS) + 1); i++; } while (pfX.length < i) { pfX.push(0); pfY.push(0); pfZ.push(0); pfU.push(0); pfV.push(0); pfW.push(0); pfR.push(0); pfA.push(0); pfL.push(1); pfK.push(1); pfS.push(0); pfC.push(0); pfD.push(0); pfE.push(0); pfI.push(1); pfG.push(1); } while (SMP.length < i * 13) SMP.push(0); while (SMG.length < PGN * 6) SMG.push(0); NSG = 0; }
 // an puffs more in group ag, of kind ak, at ax ay az, as apart at most, moving with au av aw (some a third as fast, some faster) and aq any way, ar in radius, for al seconds
 // (is there no room: the one that has lived longest goes)
 function M_ANY(o) { o = rand(0, 2000) / 1000 - 1; }
 function puffs(ag, ak, an, ax, ay, az, as, au, av, aw, aq, ar, al) {
-  let g = ag * PGS - PGS, n = 0, p = 0, i = 1, w = 0, c = 1, a = 0;
+  let g = ag * PGS - PGS, n = 0, p = 0, i = 1, w = 0, c = 1, a = 0, b = ak * 1;
+  // (no dust in the rain)
+  if (rnK > 0 && ak == 4) c = an + 1; if (snK > 0) { if (ak == 4 || ak == 9) b = 10; }
   while (c <= an) {
     n = pfN[ag]; i = 1; w = 0; c++;
     if (n >= PGS) { while (i <= n) { a = g + pfO[g + i]; if (pfA[a] / pfL[a] >= w) { p = a; w = pfA[a] / pfL[a]; } i++; } } else { n++; pfN[ag] = n; p = g + pfO[g + n]; }
     M_ANY(a); pfX[p] = ax + a * as; pfU[p] = a * aq; M_ANY(a); pfY[p] = ay + a * as; pfV[p] = a * aq; M_ANY(a); pfZ[p] = az + a * as; pfW[p] = a * aq; M_ANY(a); pfR[p] = ar * (1 + a * 0.35); pfG[p] = pfR[p]; pfL[p] = al * (1 + a * 0.25);
-    w = 0.85 + rand(-500, 500) / 1000; pfU[p] += au * w; pfV[p] += av * w; pfW[p] += aw * w; pfA[p] = 0; pfK[p] = ak * 10 - 10; pfS[p] = rand(0, 360); pfC[p] = rand(0, 3) * 128 + 64; pfI[p] = 0.7;
+    w = 0.85 + rand(-500, 500) / 1000; pfU[p] += au * w; pfV[p] += av * w; pfW[p] += aw * w; pfA[p] = 0; pfK[p] = b * 10 - 10; pfS[p] = rand(0, 360); pfC[p] = rand(0, 3) * 128 + 64; pfI[p] = 0.7;
   }
 }
 function puffsStep(adt) {
@@ -152,6 +155,6 @@ function fxShot(ax, ay, az, au, av, aw, ah, as) {
 // a shell into the ground
 function fxEarth(ax, ay, az, as) { fxNew(); puffs(fxG, 8, 1, ax, ay + 0.3, az, 0, 0, 0, 0, 0, 1.5 * as, 0.08); puffs(fxG, 7, 24, ax, ay + 0.4, az, 0.4 * as, 0, 11 * as, 0, 2.2 * as, 0.5 * as, 2); puffs(fxG, 4, 14, ax, ay + 0.6 * as, az, as, 0, 2.6 * as, 0, 4 * as, 0.9 * as, 3.6); fxFlash(ax, ay + as, az, 160 * as); }
 // behind a track that runs with av m/s: adt seconds of it
-function fxDust(ag, ax, ay, az, av, adt) { let v = Math.abs(av); if (rand(0, 1000) < adt * v * 1100) puffs(ag, 4, 1, ax, ay + 0.3, az, 0.3, 0, 0.8, 0, 0.8, 0.5, 1.7 + 0.12 * v); }
+function fxDust(ag, ax, ay, az, av, adt) { let v = Math.abs(av); if (rand(0, 1000) < adt * v * (1100 - 550 * dsK)) puffs(ag, 4, 1, ax, ay + 0.3 + 0.3 * dsK, az, 0.3, 0, 0.8 + 0.5 * dsK, 0, 0.8, 0.5 + 0.5 * dsK, 1.7 + 0.12 * v + (0.5 + 0.12 * v) * dsK); }
 // a smoke screen: one pot of it
 function fxScreen(ax, ay, az) { fxNew(); puffs(fxG, 5, 30, ax, ay + 1, az, 0.8, 0, 1.5, 0, 6, 1.4, 17); }

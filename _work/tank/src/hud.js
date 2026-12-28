@@ -2,10 +2,11 @@
 // What is written over the picture (each line a clone of the work's one object, a text box), and what is drawn over it with the brush by one clone more.
 // ============================================================
 // the lines: text, x, y, size, -1 begins at x, 0 is in the middle of it, 1 ends there, colour; TV goes up with every change
-let TX = [], TXX = [], TXY = [], TXS = [], TXA = [], TXC = [], TV = [];
+// (TXW: how wide it came out)
+let TX = [], TXX = [], TXY = [], TXS = [], TXA = [], TXC = [], TV = [], TXW = [];
 const NTX = 40;
 let main$me = 0, main$seen = -1, main$sz = 13;
-function txInit() { let i = 0; while (i < NTX) { TX.push('~'); TXX.push(0); TXY.push(0); TXS.push(9); TXA.push(0); TXC.push('#ffffff'); TV.push(0); i++; } }
+function txInit() { let i = 0; while (i < NTX) { TX.push('~'); TXX.push(0); TXY.push(0); TXS.push(9); TXA.push(0); TXC.push('#ffffff'); TV.push(0); TXW.push(0); i++; } }
 function tx(ai, atext, ax, ay, asize, aalign, acol) {
   let i = ai * 1;
   if (TX[i] != atext || TXS[i] != asize || TXC[i] != acol || TXX[i] != ax || TXY[i] != ay) { TX[i] = atext; TXX[i] = ax * 1; TXY[i] = ay * 1; TXS[i] = asize * 1; TXA[i] = aalign * 1; TXC[i] = acol; TV[i] += 1; }
@@ -20,7 +21,7 @@ on('clone', 'main', function () {
       if (TX[main$me] == '~' || TX[main$me] == '') hide();
       else {
         write(TX[main$me]); textColorHex(TXC[main$me]); s = TXS[main$me]; setSize(selfSize() * s / main$sz); main$sz = s;
-        goto(TXX[main$me] - TXA[main$me] * (selfSize() - s * 0.577), TXY[main$me]); show();
+        s = selfSize() - s * 0.577; TXW[main$me] = s * 2; goto(TXX[main$me] - TXA[main$me] * s, TXY[main$me]); show();
       }
     }
   }
@@ -40,12 +41,16 @@ function box(ax, ay, bx, by, ac, acol, aalpha) {
 }
 const BLUE = '#7cc0ff', REDD = '#ff6f5e', PALE = '#eef0ea', GOLD = '#ffc864', INK = '#0c0f0d';
 function teamCol(ac) { let s = REDD; if (UTM[ac] == UTM[PL]) s = BLUE; if (ac == PL) s = PALE; return s; }
+// (the large map: every house. Stays as blocks, build.mjs)
+function houses(ax, ay, ak) { let i = 0, x = 0, y = 0; while (i < BLK.length) { if (BLK[i + 4] > 1.5) { x = ax + (BLK[i + 1] - 1024) * ak; y = ay + (1024 - BLK[i + 2]) * ak; ln(x, y, x + 0.4, y); } i += 6; } }
 // ---- the land from above: its roads, houses, the point, the tanks; as: half as wide
 function mapDraw(ax, ay, as) {
-  let i = (mapN - 1) * 0 + 1, n = 0, j = 0, k = as / 1024, x = 0, y = 0, s = PALE, a = 0, d = 0;
+  let i = 1, n = 1, j = 0, k = as / 1024, x = 0, y = 0, s = PALE, a = 0, d = 0;
   box(ax - as, ay - as, ax + as, ay + as, 3, INK, 45); pen('#c9c2a4', 0.6 + as / 90, 35);
+  // (its roads: after those of the maps before it, each map's end with a 0)
+  while (n < mapN) { if (RDS[i] == 0) { n++; i++; } else i += RDS[i] * 2 + 1; }
   while (RDS[i] > 0) { n = RDS[i]; j = 0; i++; while (j < n) { x = (RDS[i] - 1024) * k; y = (1024 - RDS[i + 1]) * k; if (x < 0 - as) x = 0 - as; if (x > as) x = as; if (y < 0 - as) y = 0 - as; if (y > as) y = as; goto(ax + x, ay + y); if (j == 0) penDown(); i += 2; j++; } penUp(); }
-  pen('#d8d2bd', 0.9 + as / 110, 20); i = 0; while (i < BLK.length) { if (BLK[i + 4] > 1.5) { x = ax + (BLK[i + 1] - 1024) * k; y = ay + (1024 - BLK[i + 2]) * k; ln(x, y, x + 0.4, y); } i += 6; }
+  pen('#d8d2bd', 0.9 + as / 110, 20); i = 0; if (as < 60) { while (i < HSE.length) { x = ax + (HSE[i + 1] - 1024) * k; y = ay + (1024 - HSE[i + 2]) * k; ln(x, y, x + 0.4, y); i += 2; } } else houses(ax, ay, k);
   // the point
   i = mapN * FGN - FGN; x = ax + (FGT[i + 1] - 1024) * k; y = ay + (1024 - FGT[i + 2]) * k; if (cpO == 1) s = BLUE; if (cpO == 2) s = REDD; pen(s, 1.2, 0); arc(x, y, FGT[i + 3] * k + 1.2, 0, 360);
   i = 1;
@@ -69,7 +74,7 @@ function tankDraw(ax, ay) {
 // ---- the sight: every country's own marks (a mark: a thousandth of the distance)
 function sightDraw() {
   let m = 0.057296 * 0.01745 / tanH * 240, n = TKS[TNK[PL] * SPN - SPN + 36], i = 1, y = 0, l = '#0a0c0a', q = 0;
-  pen(l, 1.1, 0);
+  if (thM == 1) l = '#e8f0e8'; pen(l, 1.1, 0);
   if (n == 1) {
     // Germany: a triangle, smaller ones beside it
     goto(-2 * m, -4 * m); penDown(); goto(0, 0); goto(2 * m, -4 * m); goto(-2 * m, -4 * m); penUp(); while (i < 4) { q = i * 4 * m; ln(q - m, -4 * m, q, -2 * m); ln(q, -2 * m, q + m, -4 * m); ln(0 - q - m, -4 * m, 0 - q, -2 * m); ln(0 - q, -2 * m, m - q, -4 * m); i++; }
@@ -88,7 +93,21 @@ function markDraw() {
   if (gmC == 1) s = '#7be495'; if (gmC == 2) s = GOLD; if (gmC == 3) s = REDD; if (lvK > 3) s = PALE;
   if (viM == 0) { pen(INK, 2.6, 55); arc(0, 0, 2.2, 0, 360); pen(PALE, 1, 0); ln(-9, 0, -4, 0); ln(4, 0, 9, 0); ln(0, -9, 0, -4); ln(0, 4, 0, 9); if (gmO == 1 && Math.abs(gmU) < 236 && Math.abs(gmV) < 130) { pen(INK, 3, 60); arc(gmU, gmV, 6.5, 0, 360); pen(s, 1.4, 0); arc(gmU, gmV, 6.5, 0, 360); disc(gmU, gmV, 1.2, s, 0); } }
   else if (gmC > 0 && lvK < 4) { disc(0, 14, 2.2, s, 0); }
-  if (URL[PL] > 0) { q = 360 - 360 * URL[PL] / TKS[TNK[PL] * SPN - SPN + 12]; if (q < 0) q = 0; if (viM == 0) { pen(INK, 3, 65); arc(0, 0, 13, 0, 360); pen(GOLD, 1.8, 0); arc(0, 0, 13, 0, q); } else { pen(INK, 3.4, 45); ln(-45, -112, 45, -112); pen(GOLD, 2, 0); ln(-45, -112, q / 4 - 45, -112); } }
+  if (URL[PL] > 0) { q = 360 - 360 * URL[PL] / rlW; if (q < 0) q = 0; if (viM == 0) { pen(INK, 3, 65); arc(0, 0, 13, 0, 360); pen(GOLD, 1.8, 0); arc(0, 0, 13, 0, q); } else { pen(INK, 3.4, 45); ln(-45, -112, 45, -112); pen(GOLD, 2, 0); ln(-45, -112, q / 4 - 45, -112); } }
+}
+// ---- who has been seen: the player's friends (not with the best crews), the others with crews that are no better than usual; the one nearest to the middle is named, of the others only with the weakest crews
+function whoDraw() {
+  let i = 0, d = 0, e = 46, n = 0, x = 0, y = 0, a = 0, u = 999, v = 0;
+  // (not over the picture of the hit)
+  if (hxS == 1) { u = 480 * hxX / sW - 243; v = 129 - 270 * (hxY + hxH) / sH; }
+  while (i < NU) {
+    i++; a = 0; if (UTM[i] == UTM[PL] && lvK < 4) a = 2; if (UTM[i] != UTM[PL]) { if (lvK < 3 && SPT[i] < 2) a = 1; if (a == 1 && lvK < 2) a = 2; if (lvK == 0) a = 2; } if (i == PL || UAL[i] == 0) a = 0;
+    if (a > 0) {
+      project(TPX[i], TPY[i] + 3.9, TPZ[i]);
+      if (prW > 0 && Math.abs(prU) < 236 && prV < 104 && prV > -130 && (prU < u || prV < v)) { pen(teamCol(i), 1.5, 12); ln(prU - 2.6, prV + 3.4, prU, prV); ln(prU, prV, prU + 2.6, prV + 3.4); d = Math.abs(prU) + Math.abs(prV); if (a == 2 && d < e) { e = d * 1; n = i * 1; x = prU * 1; y = prV * 1; } }
+    }
+  }
+  if (n > 0) { a = TPX[n] - TPX[PL]; d = TPZ[n] - TPZ[PL]; tx(21, str(TNM[TNK[n]], '  ', Math.floor(Math.sqrt(a * a + d * d) / 10 + 0.5) * 10, ' m'), Math.floor(x * 4) / 4, Math.floor(y * 4) / 4 + 10, 6.5, 0, PALE); d = TXW[21] / 2 + 3; box(TXX[21] - d, TXY[21] - 5, TXX[21] + d, TXY[21] + 5, 2, INK, 42); } else if (TX[21] != '~') txOff(21, 21);
 }
 // ---- the ways through the tank over its picture
 function hitDraw() {
@@ -110,24 +129,28 @@ function hitDraw() {
 // ---- how it stands: two bars, the point between them
 function barDraw() {
   let a = 0, s = PALE;
-  box(-104, 119, 104, 134, 3, INK, 42); pen('#ffffff', 3.4, 85); ln(-74, 126.5, -14, 126.5); ln(14, 126.5, 74, 126.5); a = TKT[1] * 0.6; if (a > 0.5) { pen(BLUE, 3.4, 5); ln(-14, 126.5, -14 - a, 126.5); } a = TKT[2] * 0.6; if (a > 0.5) { pen(REDD, 3.4, 5); ln(14, 126.5, 14 + a, 126.5); }
+  box(-104, 119, 104, 134, 3, INK, 42); box(-15, 105.5, 15, 117.5, 2, INK, 52); pen('#ffffff', 3.4, 85); ln(-74, 126.5, -14, 126.5); ln(14, 126.5, 74, 126.5); a = TKT[1] * 0.6; if (a > 0.5) { pen(BLUE, 3.4, 5); ln(-14, 126.5, -14 - a, 126.5); } a = TKT[2] * 0.6; if (a > 0.5) { pen(REDD, 3.4, 5); ln(14, 126.5, 14 + a, 126.5); }
   if (cpO == 1) s = BLUE; if (cpO == 2) s = REDD; pen(s, 1.4, 0); arc(0, 126.5, 8, 0, 360); if (cpV != 0) { s = BLUE; if (cpV < 0) s = REDD; pen(s, 2.2, 0); arc(0, 126.5, 5.6, 0, 360 * Math.abs(cpV)); }
 }
 function menuBox(ay) { box(-228, ay - 6.4, -84, ay + 6.4, 2, GOLD, 22); }
 function hudDraw() {
-  let i = 0, y = 0;
+  let i = 0, x = 0, y = 0;
   eraseAll();
   if (state == 0) { box(-240, -135, 240, 135, 0, INK, 0); pen('#ffffff', 1.4, 80); ln(-120, -30, 120, -30); pen(GOLD, 2.6, 0); ln(-120, -30, 2.4 * ldPc - 120, -30); }
   if (state == 1) {
-    box(-240, -135, -76, 135, 0, INK, 34); if (hpO == 0) { box(84, -128, 236, -12, 3, INK, 40); menuBox(TXY[27 + meR]);
-      i = 0; while (i < 4) { y = -58 - i * 16; pen('#ffffff', 2.2, 82); ln(94, y, 226, y); pen(GOLD, 2.2, 0); if (SPB[i + 1] > 0.01) ln(94, y, 94 + 132 * SPB[i + 1], y); i++; } }
+    if (hpO == 1) box(-240, -135, 240, 135, 0, INK, 26); else box(-240, -135, -76, 135, 0, INK, 34); if (hpO == 0) { box(-68, -128, 236, -76, 3, INK, 40); menuBox(TXY[27 + meR]);
+      i = 0; while (i < 4) { x = 54 + Math.floor(i / 2) * 94; y = -92.5 - mod(i, 2) * 21; pen('#ffffff', 2.2, 82); ln(x, y, x + 80, y); pen(GOLD, 2.2, 0); if (SPB[i + 1] > 0.01) ln(x, y, x + 80 * SPB[i + 1], y); i++; } }
   }
   if (state == 2) {
-    if (plD == 0 && mpO == 0 && paU == 0) { if (viM == 1) sightDraw(); markDraw(); }
-    if (mpO == 1) mapDraw(0, -4, 118); else { mapDraw(200, -95, 36); if (plD == 0) { box(-238, -134, -114, -64, 3, INK, 58); tankDraw(-206, -88); } }
-    barDraw(); if (hxS == 1) hitDraw(); i = 0; while (i < 4 && paU == 0) { i++; if (TX[12 + i] != '~') box(-240, TXY[12 + i] - 5.4, strlen(TX[12 + i]) * 4.1 - 228, TXY[12 + i] + 5.4, 0, INK, 55); }
+    // (behind the great words and the line of keys: a soft band, for bright skies)
+    if (TX[11] != '~') { x = TXW[11]; y = 57; if (TX[12] != '~' && TX[12] != '') { y = 46; if (TXW[12] > x) x = TXW[12]; } x = x / 2 + 9; box(0 - x, y, x, 80, 3, INK, 62); }
+    if (TX[26] != '~') { x = TXW[26] / 2 + 6; y = TXY[26]; box(0 - x, y - 6.5, x, y + 6.5, 2, INK, 62); } if (viM == 0 && TX[19] != '~') box(13.5, -17, 18.5 + TXW[19], -7, 2, INK, 66); if (viM == 1 && TX[20] != '~') { box(TXW[19] * -0.5 - 6, -110, TXW[19] / 2 + 6, -96, 2, INK, 62); box(48, -117.5, 56 + TXW[20], -106.5, 2, INK, 62); }
+    if (plD == 0 && mpO == 0 && paU == 0) { if (viM == 1) sightDraw(); markDraw(); whoDraw(); } else if (TX[21] != '~') txOff(21, 21);
+    if (mpO == 1) { mapDraw(0, -4, 118); if (plD == 0 && paU == 0) { box(-238, -72, -122, 3, 3, INK, 45); box(122, -72, 238, 3, 3, INK, 45); } } else { mapDraw(200, -95, 36); if (plD == 0) { box(-238, -134, lbR, -64, 3, INK, 46); tankDraw(-206, -88); } }
+    barDraw(); if (hxS == 1) { hitDraw(); if (TX[17] != '~') { x = 240 * hxW / sW; y = TXY[17] + 8; box(TXX[17] - x, y - 31, TXX[17] + x, y, 0, INK, 46); } } i = 0; while (i < 4 && paU == 0) { i++; if (TX[12 + i] != '~') box(-240, TXY[12 + i] - 5.4, TXW[12 + i] - 226, TXY[12 + i] + 5.4, 0, INK, 55); }
     if (plD > 0 && TX[27] != '~') { box(-240, -135, -76, 135, 0, INK, 34); menuBox(TXY[27 + meR]); }
     if (paU == 1) box(-240, -135, 240, 135, 0, INK, 38);
   }
   if (state == 3) box(-240, -135, 240, 135, 0, INK, 34);
+  if (state == 4) garageDraw();
 }

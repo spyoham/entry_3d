@@ -20,14 +20,23 @@ export async function start(file, { mode = 'js', ...opts } = {}) {
     const vm = new Vm(await loadProject(file), { mode, clock: 'real', tessvm: false, spinLimit: 0, ...opts });
     const gi = (name) => { const i = vm.model.globals.findIndex((v) => v.name === name); if (i < 0) throw new Error('no variable ' + name); return i; };
     const li = (name) => { const i = vm.model.lists.findIndex((v) => v.name === name); if (i < 0) throw new Error('no list ' + name); return i; };
+    // (what only the cold code uses lies in the memory of its machine: ../cold.mjs)
+    const own = fs.existsSync(file + '.json') ? JSON.parse(fs.readFileSync(file + '.json', 'utf8')).map : {}, VS = vm.model.lists.findIndex((v) => v.name === 'vmS'), VT = vm.model.lists.findIndex((v) => v.name === 'vmT');
     const FR = Math.max(1, Math.round((vm.fps || 30) / 30));
     const fail = () => { if (vm.errors.length) throw new Error('the work stopped: ' + vm.errors.map((e) => e.message).join('; ')); };
-    if (process.env.MAPN) { const i = vm.model.globals.findIndex((v) => v.name === 'mapN'); if (i >= 0) { vm.tick(); vm.globalSet[i](+process.env.MAPN); } }
+    // (MAPN, ERAN, SKY: which map, era, weather)
+    for (const [e, n] of [['MAPN', 'mapN'], ['ERAN', 'erN'], ['SKY', 'skK']]) if (process.env[e]) { const i = vm.model.globals.findIndex((v) => v.name === n); if (i >= 0) { vm.globalSet[i](+process.env[e]); vm.tick(); vm.globalSet[i](+process.env[e]); const l = vm.model.globals.findIndex((v) => v.name === 'ldSt'); if (l >= 0) vm.globalSet[l](0); } }
     const w = {
         vm, fail,
-        get: (name) => vm.globalGet[gi(name)](),
-        set: (name, v) => vm.globalSet[gi(name)](v),
-        list: (name) => vm.lists[li(name)],
+        get: (name) => (name in own ? vm.listItems(VS)[own[name] - 1] : vm.globalGet[gi(name)]()),
+        set: (name, v) => { if (name in own) vm.listItems(VS)[own[name] - 1] = v; else vm.globalSet[gi(name)](v); },
+        list: (name) => (name in own ? w.items(name) : vm.lists[li(name)]),
+        /** Item i of a list is v from now on, wherever it is kept */
+        put: (name, i, v) => { if (name in own) vm.listItems(VS)[own[name][0] + i - 1] = v; else vm.listItems(li(name))[i - 1] = v; },
+        /** What is in a list, wherever it is kept */
+        // (a list to read and write by A[i], from 0, wherever it lives)
+        live: (name) => { const o = own[name]; if (!o) return vm.lists[li(name)]; const [from, n] = o[0] === 't' ? [o[1], o[2]] : [o[0], o[2] ? vm.listItems(VS)[o[0] - 1] : o[1]], L = () => vm.listItems(o[0] === 't' ? VT : VS); return new Proxy([], { get: (_, k) => (k === 'length' ? n : k === 'slice' ? (a = 0, z = n) => Array.from(L().slice(from + a, from + Math.min(n, z))) : typeof k === 'string' && /^\d+$/.test(k) ? L()[from + +k] : undefined), set: (_, k, v) => { L()[from + +k] = v; return true; } }); },
+        items: (name) => { const o = own[name]; return o ? (o[0] === 't' ? Array.from(vm.listItems(VT)).slice(o[1], o[1] + o[2]) : Array.from(vm.listItems(VS).slice(o[0], o[0] + (o[2] ? vm.listItems(VS)[o[0] - 1] : o[1])))) : Array.from(vm.listItems(li(name))); },
         /** One frame of the work; -> how long it took (ms). */
         one() { const t0 = performance.now(); vm.tick(); fail(); return performance.now() - t0; },
         /** A thirtieth of a second (the tests count by these; the work makes 60 frames a second since v0.5, 30 before); -> its longest frame (ms) */

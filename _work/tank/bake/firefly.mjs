@@ -132,6 +132,6 @@ export default function firefly(M) {
             ['ammo', 'hull', -420, 610, -150, 330, 150, 700, 40], ['ammo', 'hull', 480, 600, -230, 260, 140, 460, 18], ['ammo', 'hull', -510, 900, 1330, 240, 330, 380, 14], ['ammo', 'turret', -60, 1500, 420, 170, 80, 440, 3], ['ammo', 'turret', 560, 1720, 560, 110, 440, 70, 2],
             ['breech', 'gun', 0, 2235, 330, 170, 190, 520], ['traverse', 'turret', -660, 2010, 430, 90, 90, 110], ['engine', 'hull', 0, 940, -1880, 600, 420, 660], ['gearbox', 'hull', 0, 850, 1960, 400, 290, 440], ['fuel', 'hull', 1060, 1410, -1650, 190, 120, 420], ['fuel', 'hull', -1060, 1410, -1650, 190, 120, 420]],
         about: ['1944년 노르망디의 파이어플라이는 거의 모두 M4A4를 고친 VC형입니다.', '17파운더를 얹었지만 장갑은 보통 셔먼과 같고, 승무원은 넷입니다.'],
-        spec: { nation: 'uk', year: 1944, mass: 35.3, power: 425, speed: [40, 5], cross: 25, pivot: 0, turn: 18, traverse: 21, lay: 4, reload: 7.5, rounds: 77, crew: 4,
+        spec: { nation: 'uk', year: 1944, mass: 35.3, power: 425, speed: [40, 5], cross: 25, pivot: 0, turn: 18, traverse: 21, lay: 4, reload: 7.5, rounds: 77, crew: 4, smoke: 2,
             shells: [['APCBC Mk 8T', 'AP', 76.2, 7.7, 884, 0, [174, 163, 150, 137, 126]], ['APDS Mk 1T', 'APDS', 76.2, 3.5, 1204, 0, [275, 256, 233, 213, 194]], ['HE Mk 1T', 'HE', 76.2, 6.98, 876, 580, [20, 19, 18, 17, 16]]] } };
 }

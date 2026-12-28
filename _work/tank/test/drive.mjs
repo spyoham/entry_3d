@@ -1,7 +1,7 @@
 // How the tanks drive: from standing to speed on a road and in a field, stopping, turning, uphill.   node test/drive.mjs out/test.ent
 import { start } from './lib.mjs';
 const w = await start(process.argv[2] ?? 'out/test.ent'), vm = w.vm; vm.tick(); w.set('tsN', 3); w.set('tsF', 0); while (w.get('state') !== 2) w.one(); w.set('auP', 0);
-const at = Object.fromEntries(vm.model.lists.map((l, i) => [l.name, i])), A = (n) => vm.lists[at[n]], names = [...vm.listItems(at.TNM)], SPN = A('TKS').length / names.length;
+const at = Object.fromEntries(vm.model.lists.map((l, i) => [l.name, i])), A = (n) => w.live(n), names = w.items('TNM'), SPN = A('TKS').length / names.length;
 for (let c = 1; c < 10; c++) { A('URL')[c] = 9999; A('AIC')[c] = 9999; A('AIW')[c] = 9999; A('WMO')[c] = 2; A('WTI')[c] = -99999; A('TPX')[c] = 60 + c * 14; A('TPZ')[c] = 1980; }
 const I = vm.listItems(at['$GPU_I']), paved = (x, z) => { const q = I[Math.floor(z / 2) * 1024 + Math.floor(x / 2)]; return (Math.floor(q / 4096) % 64) / 63; };
 const put = (k, x, z, h) => { const L = (n, v) => { A(n)[0] = v; }; L('TNK', k); L('TPX', x); L('TPZ', z); L('UHD', h); L('UAL', 1); for (const n of ['UVL', 'UTN', 'UTH', 'UST', 'UKL', 'UKR', 'UFI', 'UPA', 'URA', 'UPV', 'URV', 'THW']) L(n, 0); for (const n of ['UEN', 'UGB', 'UBR', 'UTG']) L(n, 1); }, step = (n = 1) => { for (let i = 0; i < n; i++) { A('SEE').fill?.(0); w.set('btT', 1); w.set('tsF', 1); w.one(); } }, V = () => A('UVL')[0] * 3.6;

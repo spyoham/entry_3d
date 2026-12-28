@@ -1,14 +1,15 @@
 // The pictures of the manual, as somebody sees them who plays: node test/pics.mjs work.ent out-folder prefix [which,which]    (title, sight, hit, chase, burn, map; each in a page of its own, at the same time)
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawn } from 'node:child_process';
 const [work = 'out/test.ent', dir = 'test/shots', pre = 'pic', which = 'title,sight,hit,chase,burn,map'] = process.argv.slice(2), one = process.env.ONE;
-if (!one) { await Promise.all(which.split(',').map((n, i) => new Promise((d) => { setTimeout(() => spawn(process.execPath, [fileURLToPath(import.meta.url), work, dir, pre], { stdio: 'inherit', env: { ...process.env, ONE: n, PROFILE: 'gpu_pic_' + n } }).on('exit', d), i * 1500); }))); process.exit(0); }
+if (!one) { await Promise.all(which.split(',').map((n, i) => new Promise((d) => { setTimeout(() => spawn(process.execPath, [fileURLToPath(import.meta.url), work, dir, pre], { stdio: 'inherit', env: { ...process.env, ONE: n, PROFILE: 'gpu_pic_' + pre + n } }).on('exit', d), i * 1500); }))); process.exit(0); }
 const { open } = await import('./page.mjs'), g = await open(work, { w: 1600, h: 1000, quiet: true }), p = g.page; fs.mkdirSync(dir, { recursive: true });
 const shot = async (n = '') => { const f = path.join(dir, `${pre}_${one}${n}.jpg`); await p.screenshot({ path: f, type: 'jpeg', quality: 90, clip: { x: 250, y: 52, width: 1100, height: 619 } }); console.log(f, JSON.stringify(await g.errors())); };
 const tap = async (k) => { await p.keyboard.down(k); await p.waitForTimeout(90); await p.keyboard.up(k); }, wait = (t) => p.waitForTimeout(t);
 await p.waitForFunction(() => G('state') >= 1 || window.player.vm.errors.length, null, { timeout: 90000 }); await wait(3500);
 if (one === 'title') { await shot(); await g.close(); process.exit(0); }
 await tap('Enter'); await p.waitForFunction(() => G('state') === 2); await wait(400);
-const put = async (c, k, x, z, a, w = 999) => { await g.set({ tsK: +k, tsX: x, tsZ: z, tsA: a, tsW: w, tsC: c }); await p.waitForFunction(() => G('tsC') === 0); }, D = Math.PI / 180;
+const E0 = await p.evaluate(() => G('erF')); /* (kinds: 1 .. 5 of the era) */
+const put = async (c, k, x, z, a, w = 999) => { await g.set({ tsK: +k + E0, tsX: x, tsZ: z, tsA: a, tsW: w, tsC: c }); await p.waitForFunction(() => G('tsC') === 0); }, D = Math.PI / 180;
 // (the player's tank in the long field, whom it fights so far ahead and to the side; the others far away and quiet)
 const scene = async (me, he, dist, aside, turn, X = 1760, Z = 400, A = 340) => { for (let c = 2; c <= 10; c++) if (c !== 6) await put(c, ((c - 1) % 5) + 1, 60 + c * 12, 1990, 0); await put(1, me, X, Z, A, 0); await put(6, he, X + Math.sin(A * D) * dist + Math.cos(A * D) * aside, Z + Math.cos(A * D) * dist - Math.sin(A * D) * aside, A + 180 + turn); await g.set({ viA: A, viP: -3, viM: 0, btT: 60 }); };
 const aim = async (n = 25, y = 1.4) => { for (let i = 0; i < n; i++) { await p.evaluate((y) => { const r = Math.PI / 180, dx = L('TPX')[5] - G('cX'), dz = L('TPZ')[5] - G('cZ'), dy = L('TPY')[5] + y - G('cY'); S({ viA: Math.atan2(dx, dz) / r, viP: Math.atan2(dy, Math.hypot(dx, dz)) / r }); }, y); await wait(60); } };

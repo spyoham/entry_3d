@@ -12,20 +12,26 @@
 // an upright axis; three numbers)
 // arm: how many mm of armour a shell meets that hits this part. Plates and boxes: as thick as they are (h); turned things 10, tubes a third of r, unless told. A casting is always told:
 // [ahead, to the sides, behind, above and below]. What is hollow or thin (a stowage box, a lamp, a drum) is told too: { arm: 3 }.
+// heat: how many mm it is against the jet of a hollow charge, where that is another number (layers of ceramics, glass, rubber between steel): { arm: 350, heat: 700 }, up to 1023 each.
+// once: 1: a brick of explosive that goes off when it is hit and is gone afterwards: { arm: 5, heat: 350, once: 1 }.
 import { CTX } from '../../circuit/tools/codec.mjs';
+/** what a part may be made of, in the order of bake/data.mjs (TM) and src/tank.js (TSO); new ones only at the end */
+export const MATS = ['paint', 'cast', 'weld', 'steel', 'track', 'rubber', 'wood', 'rust', 'cable', 'glass', 'black', 'white', 'dark', 'cloth', 'red'];
 const R = Math.round, rad = Math.PI / 180;
 export const frame = ([a, p = 0, c = 0]) => {
     const sa = Math.sin(a * rad), ca = Math.cos(a * rad), sp = Math.sin(p * rad), cp = Math.cos(p * rad), sc = Math.sin(c * rad), cc = Math.cos(c * rad), U = [ca, 0, -sa], V = [-sa * sp, cp, -ca * sp], W = [sa * cp, sp, ca * cp];
     return { U: U.map((v, i) => v * cc + V[i] * sc), V: V.map((v, i) => v * cc - U[i] * sc), W };
 };
+/** armour as one number (the triangle's: src/shell.js plateAt) */
+export const pack = (arm, heat = 0, once = 0) => { if (arm > 1023 || heat > 1023) throw new Error(`armour ${arm} / ${heat}: 1023 mm at most`); return R(arm) + 1024 * R(heat / 4) + (once ? 262144 : 0); };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export class Body {
     /** o: the point of the tank the body turns round (its own 0); everything is told in the tank's space */
     constructor(name, mats, o = [0, 0, 0]) { this.name = name; this.mats = mats; this.ops = []; this.o = o; }
-    add(kind, mat, at, ang, geo, { mir = 0, foot = 0, flat = 0, clean = 0, taper = 0, n = 1, how = 0, step = [0, 0, 0], arm = 0 } = {}) {
+    add(kind, mat, at, ang, geo, { mir = 0, foot = 0, flat = 0, clean = 0, taper = 0, n = 1, how = 0, step = [0, 0, 0], arm = 0, heat = 0, once = 0 } = {}) {
         const m = this.mats.indexOf(mat); if (m < 0) throw new Error('no material ' + mat);
         const st = how === 0 ? step.map(R) : [R(step[0] * 4), R((step[1] ?? 0) - this.o[how === 1 ? 1 : 0]), R((step[2] ?? 0) - this.o[2])];
-        this.ops.push({ kind, m, flags: (mir ? 1 : 0) + (foot ? 2 : 0) + (flat ? 4 : 0) + (clean ? 8 : 0), at: at.map((v, i) => R(v - this.o[i])), ang: [0, 1, 2].map((i) => R((ang[i] ?? 0) * 4)), taper: R(taper), n, how, st, geo: geo.map(R), arm: Array.isArray(arm) ? arm.map(R) : R(arm) }); if (kind === 4 && !Array.isArray(arm)) this.untold = (this.untold ?? 0) + 1; return this;
+        this.ops.push({ kind, m, flags: (mir ? 1 : 0) + (foot ? 2 : 0) + (flat ? 4 : 0) + (clean ? 8 : 0), at: at.map((v, i) => R(v - this.o[i])), ang: [0, 1, 2].map((i) => R((ang[i] ?? 0) * 4)), taper: R(taper), n, how, st, geo: geo.map(R), arm: Array.isArray(arm) ? arm.map((v, i) => pack(v, Array.isArray(heat) ? heat[i] : heat)) : pack(arm, heat, once) }); if ((heat || once) && (!arm || /wood|rubber|cable|glass|cloth|black|white|dark|red/.test(mat))) throw new Error(`${mat} with heat: it needs arm too, and has to be of steel`); if (kind === 4 && !Array.isArray(arm)) this.untold = (this.untold ?? 0) + 1; return this;
     }
     /** at: the middle of its foot; size: [along U, along V, along W] (whole sizes) */
     box(mat, at, ang, [u, v, h], o) { return this.add(0, mat, at, ang, [u / 2, v / 2, h], o); }
@@ -54,13 +60,17 @@ export class Body {
         }
         return this;
     }
+    /** all of it (what has been added so far) so much to the left, up, ahead; the numbers that are told beside it (turret, gun, inside, sight, ...) are the designer's to change */
+    move(d) { this.o = this.o.map((v, i) => v + d[i]); return this; }
     /** a number on a wall that may be round: text's middle at the height y, z along it, on the left side (side 1) or the right one (-1); at: wallOf(...) */
     number(text, at, { y, z, side = 1, size = 180, gap = 0.72, layers = [['white', 24]] }) {
         const W = (u, v) => at(y + v, z - side * u, side); let lift = 2;
+        // (where the wall is flat a stroke needs no pieces)
+        const even = (a, b) => { const p = W(...a), q = W(...b), m = W((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return dot(p.n, m.n) > 0.9998 && dot(q.n, m.n) > 0.9998 && Math.hypot(...m.p.map((v, i) => v - (p.p[i] + q.p[i]) / 2)) < 0.8; };
         for (const [mat, w] of layers) {
             [...text].forEach((c, i) => { for (const path of DIGITS[c]) {
                 // (the line in short pieces, their ends cut so that they meet)
-                const big = path.map(([u, v]) => [(u + (i - (text.length - 1) / 2) * gap) * size, v * size]), P = [big[0]]; for (let j = 0; j + 1 < big.length; j++) { const [a, b] = [big[j], big[j + 1]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 95); for (let k = 1; k <= n; k++) P.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+                const big = path.map(([u, v]) => [(u + (i - (text.length - 1) / 2) * gap) * size, v * size]), P = [big[0]]; for (let j = 0; j + 1 < big.length; j++) { const [a, b] = [big[j], big[j + 1]], n = even(a, b) ? 1 : Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 95); for (let k = 1; k <= n; k++) P.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
                 const dir = P.slice(1).map((p, j) => { const x = p[0] - P[j][0], y = p[1] - P[j][1], l = Math.hypot(x, y); return [x / l, y / l]; }), E = P.map((p, j) => { const d = dir[j - 1] ?? dir[j], e = dir[j] ?? dir[j - 1], n = [-d[1] - e[1], d[0] + e[0]], q = Math.max(0.55, (n[0] * -d[1] + n[1] * d[0])), k = w / 2 / q; return [n[0] * k, n[1] * k]; });
                 for (let j = 0; j + 1 < P.length; j++) {
                     const q = [[P[j], E[j], -1], [P[j + 1], E[j + 1], -1], [P[j + 1], E[j + 1], 1], [P[j], E[j], 1]].map(([p, e, k]) => W(p[0] + e[0] * k, p[1] + e[1] * k).p), m = W((P[j][0] + P[j + 1][0]) / 2, (P[j][1] + P[j + 1][1]) / 2), g = [Math.atan2(m.n[0], m.n[2]) / rad, Math.asin(m.n[1]) / rad], f = frame(g);
@@ -93,8 +103,19 @@ export function wallOf(body, o, from = 0) {
         return { p: [p[0] * side, p[1], p[2]], n: [n[0] / l * side, n[1] / l, n[2] / l] };
     };
 }
+/** the top of a casting: at(x, z) -> { p, n }: how high it is there and which way it faces (for hatches, periscopes, hooks) */
+export function roofOf(body, o, from = 0) {
+    const f = castAt(body, o), [RN, KN] = o.geo, S = 0.125, pts = []; for (let r = from; r <= RN - 1; r += S) for (let k = 0; k <= KN - 1; k += S) pts.push([r, k, ...f(r, k)]);
+    return (x, z) => {
+        const X = Math.abs(x), d = (p) => (p[0] - X) ** 2 + (p[2] - z) ** 2; let best = null, bd = 1e18; for (const p of pts) { const e = d(p.slice(2)) - p[3] * 0.5; if (e < bd) { bd = e; best = p; } }
+        let [r, k] = best, st = S / 2, b = d(f(r, k)); for (let i = 0; i < 40; i++) { let go = false; for (const [a, c] of [[st, 0], [-st, 0], [0, st], [0, -st]]) { if (r + a < 0 || r + a > RN - 1 || k + c < 0 || k + c > KN - 1) continue; const e = d(f(r + a, k + c)); if (e < b) { b = e; r += a; k += c; go = true; } } if (!go) st /= 2; }
+        const e = 0.02, p = f(r, k), u = f(Math.min(RN - 1, r + e), k).map((v, i) => v - f(Math.max(0, r - e), k)[i]), v = f(r, Math.min(KN - 1, k + e)).map((q, i) => q - f(r, Math.max(0, k - e))[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1), s = x < 0 ? -1 : 1;
+        return { p: [p[0] * s, p[1], p[2]], n: [n[0] / l * s, n[1] / l, n[2] / l] };
+    };
+}
 /** how much armour a part is, where its face looks along n (the tank's space): as src/tank.js reckons it */
-export const armOf = (o, n = [0, 0, 1]) => (Array.isArray(o.arm) ? (n[2] > 0 ? o.arm[0] : o.arm[2]) * n[2] ** 2 + o.arm[1] * n[0] ** 2 + o.arm[3] * n[1] ** 2 : o.arm || (o.kind === 0 ? o.geo[2] : o.kind === 1 || o.kind === 5 ? o.geo[o.kind === 5 ? 5 : 0] : o.kind === 3 ? o.geo[0] / 3 : 10));
+export const armOf = (o, n = [0, 0, 1], jet = 0) => { const v = (a) => (jet && 4 * Math.floor(a % 262144 / 1024)) || a % 1024; return thick(Array.isArray(o.arm) ? o.arm.map(v) : v(o.arm), o, n); };
+const thick = (arm, o, n) => (Array.isArray(arm) ? (n[2] > 0 ? arm[0] : arm[2]) * n[2] ** 2 + arm[1] * n[0] ** 2 + arm[3] * n[1] ** 2 : arm || (o.kind === 0 ? o.geo[2] : o.kind === 1 || o.kind === 5 ? o.geo[o.kind === 5 ? 5 : 0] : o.kind === 3 ? o.geo[0] / 3 : 10));
 /** How many triangles a part becomes (as src/tank.js makes them, those without an area not counted) */
 export function triangles(o) {
     const c = o.n * (o.flags & 1 ? 2 : 1), g = o.geo;
