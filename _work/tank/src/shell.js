@@ -233,7 +233,7 @@ function strike(ai) {
         // the charge goes off: splinters all round
         q = r * 0.75 - fz; if (q < 0.05) q = 0.05; if (q > l) q = l; bx = core(c, w, q, p); way(c, q, 1, 1); x = hP; y = hO; ox += dx * q; oy += dy * q; oz += dz * q; wave(c, w, SHL[s + 5]); r = 58 + SHL[s + 5] / 2; if (r > 110) r = 110; q = 64 + SHL[s + 5] / 5; if (q > 120) q = 120; splinters(c, w, r, 180, q); run = 0;
       } else {
-        if (got == 1) gw += l; q = core(c, w, l, p); p -= q; way(c, l, 1, got); if (got == 1 && fz >= 0) fz += l; if (kd == 6) p -= l * 60;
+        q = core(c, w, l, p); if (q > 0 && got == 0) { got = 1; htR = 1; } /* (only thin sheets lay before it, a grille, a cover: it is inside all the same) */ if (got == 1) gw += l; p -= q; way(c, l, 1, got); if (got == 1 && fz >= 0) fz += l; if (kd == 6) p -= l * 60;
         if (run == 1) { ox += dx * l; oy += dy * l; oz += dz * l; hP = crP; hO = crO; hT = 0; if (p <= 0) run = 0; }
       }
     }

@@ -21,10 +21,13 @@ function seen(tris, ang, slant) {
 }
 /** the best place in it for a gunner whose shells lie so far (m) round where he aims */
 function best(v, tank, bodies, spread, ang) {
-    const { W, H, x0, y0, u, T } = v, s = Math.abs(Math.sin(ang * Math.PI / 180)), c = Math.abs(Math.cos(ang * Math.PI / 180)), val = new Float32Array(W * H), top = tank.way.y ? Math.max(...tank.way.y) : 900;
+    const { W, H, x0, y0, u, T } = v, s = Math.abs(Math.sin(ang * Math.PI / 180)), c = Math.abs(Math.cos(ang * Math.PI / 180)), val = new Float32Array(W * H), by = new Uint8Array(W * H), top = tank.way.y ? Math.max(...tank.way.y) : 900;
     // what it is worth: something that matters behind it (as wide as the box looks from there)
-    for (const [what, where, x, y, z, hx, hy, hz] of tank.inside) { if (!bodies.includes(where)) continue; const m = (x * u[0] + z * u[2]) / PX, r = (hx * c + hz * s) / PX; for (let j = Math.max(0, Math.floor((y - hy) / PX) - y0); j <= Math.min(H - 1, (y + hy) / PX - y0); j++) for (let i = Math.max(0, Math.floor(m - r) - x0); i <= Math.min(W - 1, m + r - x0); i++) val[j * W + i] += WORTH[what] ?? 0; }
-    const mm = T.map((t, i) => { if (t < 0) return 9999; let q = t; if (val[i] === 0) q += 60; else if (val[i] < 2) q += 15; if (ang > 40 && ang < 140 && bodies.includes('hull') && ((Math.floor(i / W) + y0) * PX) < 950) q += 22; return Math.min(q, 999); });
+    for (const [what, where, x, y, z, hx, hy, hz] of tank.inside) { if (!bodies.includes(where)) continue; const m = (x * u[0] + z * u[2]) / PX, r = (hx * c + hz * s) / PX;
+        // (within 30 cm of it: what comes in there still throws its splinters that way)
+        for (let j = Math.max(0, Math.floor((y - hy) / PX) - y0 - 6); j <= Math.min(H - 1, (y + hy) / PX - y0 + 6); j++) for (let i = Math.max(0, Math.floor(m - r) - x0 - 6); i <= Math.min(W - 1, m + r - x0 + 6); i++) by[j * W + i] = 1;
+        for (let j = Math.max(0, Math.floor((y - hy) / PX) - y0); j <= Math.min(H - 1, (y + hy) / PX - y0); j++) for (let i = Math.max(0, Math.floor(m - r) - x0); i <= Math.min(W - 1, m + r - x0); i++) val[j * W + i] += WORTH[what] ?? 0; }
+    const mm = T.map((t, i) => { if (t < 0) return 9999; let q = t; if (val[i] === 0) q += by[i] ? 60 : 450; else if (val[i] < 2) q += 15; if (ang > 40 && ang < 140 && bodies.includes('hull') && ((Math.floor(i / W) + y0) * PX) < 950) q += 22; return Math.min(q, 999); });
     const R = Math.ceil(spread * 2000 / PX), K = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const g = Math.exp(-(i * i + j * j) * (PX / 1000 / spread) ** 2 / 2); if (g > 0.05) K.push([i, j, g]); } const all = K.reduce((a, k) => a + k[2], 0);
     let b = [1e9, 0, 0]; for (let j = 1; j < H - 1; j += 2) for (let i = 1; i < W - 1; i += 2) {
         if (T[j * W + i] < 0) continue; const l = K.map(([di, dj, g]) => { const x = i + di, y = j + dj; return [x < 0 || y < 0 || x >= W || y >= H ? 9999 : mm[y * W + x], g]; }).sort((p, q) => p[0] - q[0]); let sum = 0, t = 9999; for (const [m, g] of l) { sum += g; if (sum >= 0.7 * all) { t = m; break; } }

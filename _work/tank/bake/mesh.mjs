@@ -2,7 +2,7 @@
 //   mesh(tank) -> [{ b: body, p: part, m: material, n: [facing], a: mm of armour, v: [9 numbers, mm, the tank's space, turret ahead] }]
 import { frame, castAt, armOf } from './parts.mjs';
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const SOFT = { wood: 0.05, rubber: 0.1, cable: 0.2, glass: 0.2, black: 0, white: 0, dark: 0 };
+export const SOFT = { wood: 0.05, rubber: 0.1, cable: 0.2, glass: 0.2, black: 0, white: 0, dark: 0, cloth: 0, red: 0.2 };
 export function mesh(tank, bodies = [0, 1, 2], jet = 0) {
     const out = [];
     for (const bi of bodies) { const b = tank.bodies[bi]; for (const [pi, o] of b.ops.entries()) {

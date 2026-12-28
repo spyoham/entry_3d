@@ -10,7 +10,7 @@
 
 ```
 node build.mjs                                   # data/pack.json + src/*.js → out/test.ent (시험용 갈고리가 든 것)
-node build.mjs "../../전차전 v0.2.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
+node build.mjs "../../전차전 v0.3.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
 node bake/data.mjs                               # 전차·그림·맵을 고친 뒤: → data/pack.json
 node bake/armour.mjs tiger1                      # 전차의 장갑 지도와 속, 잘못된 데
 node bake/weak.mjs tiger1,t3485                  # 인공지능이 겨눌 자리
@@ -114,6 +114,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | 정리만 한 고침이 싸움을 바꾸지 않았나(글로 바꾼 판과 `COLD=0`판도 이것으로 견준다) | `node test/same.mjs out/test.ent 420` |
 | 글을 풀어 만든 삼각형과 상자가 같은가 | `node test/mesh.mjs out/test.ent` |
 | 살펴보기가 말하는 두께 | `node test/plumb.mjs out/test.ent 120` |
+| 두 출발 자리가 고른가(이긴 수, 부순 수, 거점을 지킨 시간), 자리를 옮겨 가며 | `node test/fair.mjs out/test.ent 5 '{"spawn":[[[x,z,방향]…다섯],[…다섯]]}'` |
 | 가고 싶은데 못 가는 전차 | `node test/jam.mjs out/test.ent 3 --why` |
 | 안정기: 달릴 때 포가 얼마나 흔들리나 | `node test/stab.mjs` |
 | 한 판의 일지 | `node test/battle.mjs out/test.ent 300 --log` |

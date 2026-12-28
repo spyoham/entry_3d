@@ -5,7 +5,7 @@ import { compileProgram } from '../circuit/ejs.mjs'; import { expandMacros, decl
 import { files as sounds } from './sounds.mjs'; import { WEN } from './bake/weak.mjs';
 import { ALPHA, RADIX, TOP, LOWEST, LETTERS } from '../circuit/tools/codec.mjs'; import { trim, lint } from '../glasscity/build.mjs'; import { chill } from './cold.mjs';
 const HERE = path.dirname(url.fileURLToPath(import.meta.url)), C = '../circuit/src/';
-export const VERSION = '0.2', NAME = '전차전', JSON_MAX = 15.5e6, SPEED = 60, OUT = path.join(HERE, 'out', 'test.ent');
+export const VERSION = '0.3', NAME = '전차전', JSON_MAX = 15.5e6, SPEED = 60, OUT = path.join(HERE, 'out', 'test.ent');
 export const FILES = [C + 'codec.js', 'src/load.js', 'src/world.js', 'src/tank.js', 'src/ears.js', 'src/trace.js', 'src/shade.js', 'src/smoke.js', 'src/render.js', 'src/place.js', 'src/nav.js', 'src/drive.js', 'src/shell.js', 'src/mind.js', 'src/wits.js', 'src/aim.js', 'src/hitcam.js', 'src/hud.js', 'src/battle.js', 'src/garage.js', 'src/sound.js', 'src/probe.js', 'src/main.js'];
 // what runs as a text (cold.mjs): all of these files but the functions named after them
 export const COLD = { 'src/ears.js': [], 'src/hud.js': ['houses'], 'src/battle.js': [], 'src/garage.js': ['glass'], 'src/hitcam.js': [], 'src/sound.js': [], 'src/mind.js': [], 'src/wits.js': [], 'src/aim.js': [], 'src/shell.js': [] };
@@ -64,7 +64,7 @@ export function sources(release = false) {
 export function program(release = false, set = COLD) {
     const { src: whole, count, letters } = sources(release), { src: warm } = trim(whole); if (process.env.COLD === '0') return { src: warm, count, letters, cold: null };
     const there = new Set([...warm.matchAll(/(?:^|[\s;}])function ([\w$]+)\(/g)].map((m) => m[1])), names = Object.entries(set).flatMap(([f, not]) => [...fs.readFileSync(path.join(HERE, f), 'utf8').matchAll(/^function ([\w$]+)\(/gm)].map((m) => m[1]).filter((n) => !/^M_/.test(n) && there.has(n) && !not.includes(n)));
-    const cold = chill(warm, names, { alphabet: ALPHA, letters: LETTERS, profile: !!process.env.COLD_PROFILE, rooms: { GAL: 80, GE: 32, GF: 0, SEE: 256, HCS: 400, SKX: 72, SKZ: 72, SKT: 72, SDQ: 0, ...Object.fromEntries([...'XYZUVWPQRT'].map((c) => ['BU' + c, 24])) } }); return { src: cold.src, count, letters: letters + cold.stats.letters, cold };
+    const cold = chill(warm, names, { alphabet: ALPHA, letters: LETTERS, profile: !!process.env.COLD_PROFILE, rooms: { GAL: 80, GE: 32, GF: 0, SEE: 256, HCS: 0, SKX: 72, SKZ: 72, SKT: 72, SDQ: 0, ...Object.fromEntries([...'XYZUVWPQRT'].map((c) => ['BU' + c, 24])) } }); return { src: cold.src, count, letters: letters + cold.stats.letters, cold };
 }
 export function build(out = OUT, release = false) {
     // (only the engines that are there)

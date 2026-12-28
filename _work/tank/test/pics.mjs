@@ -13,7 +13,8 @@ const put = async (c, k, x, z, a, w = 999) => { await g.set({ tsK: +k + E0, tsX:
 // (the player's tank in the long field, whom it fights so far ahead and to the side; the others far away and quiet)
 const scene = async (me, he, dist, aside, turn, X = 1760, Z = 400, A = 340) => { for (let c = 2; c <= 10; c++) if (c !== 6) await put(c, ((c - 1) % 5) + 1, 60 + c * 12, 1990, 0); await put(1, me, X, Z, A, 0); await put(6, he, X + Math.sin(A * D) * dist + Math.cos(A * D) * aside, Z + Math.cos(A * D) * dist - Math.sin(A * D) * aside, A + 180 + turn); await g.set({ viA: A, viP: -3, viM: 0, btT: 60 }); };
 const aim = async (n = 25, y = 1.4) => { for (let i = 0; i < n; i++) { await p.evaluate((y) => { const r = Math.PI / 180, dx = L('TPX')[5] - G('cX'), dz = L('TPZ')[5] - G('cZ'), dy = L('TPY')[5] + y - G('cY'); S({ viA: Math.atan2(dx, dz) / r, viP: Math.atan2(dy, Math.hypot(dx, dz)) / r }); }, y); await wait(60); } };
-if (one === 'sight') { await scene(1, 2, 420, 0, 38); await wait(6500); await tap('v'); await wait(500); await g.set({ rgS: 425, viZ: 2 }); await aim(45); await shot(); }
+// (SIGHT="me,he,metres": whose sight, at whom)
+if (one === 'sight') { const [me, he, far] = (process.env.SIGHT ?? '1,2,420').split(',').map(Number); await scene(me, he, far, 0, 38); await wait(6500); await tap('v'); await wait(500); await g.set({ rgS: Math.round((far + 5) / 25) * 25, viZ: 2 }); await aim(45); await shot(); if (process.env.THERMAL) { await tap('t'); await wait(900); await aim(12); await shot('t'); await g.set({ viZ: 1 }); await aim(12); await shot('u'); } }
 if (one === 'hit') { await scene(3, 1, 330, 0, 52); await wait(6500); await tap('v'); await wait(400); await g.set({ rgS: 325, viZ: 1 }); await aim(35, 1.5); await tap(' '); for (const n of [1, 2, 3, 4]) { await wait(650); await shot(n); } }
 // (before the farm in the middle of the map: a shot, and what becomes of it)
 if (one === 'farm') {

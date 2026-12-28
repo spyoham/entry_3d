@@ -111,8 +111,8 @@ function wits(ac, adt) {
     if (t > 0) {
       // how it stands against him; where to aim (the beginners: just at the middle of him)
       x = TPX[t] - TPX[c]; z = TPZ[t] - TPZ[c]; d = Math.sqrt(x * x + z * z); WDG[c] = odds(t, c, d, 0); i = 0; if (d > 550) i = 1; if (WTR[c] == 1) i = 2; WOK[c] = odds(c, t, d, i); if (lv > 0 && WOK[c] < 0.05) {
-        // (it cannot go through him there: from near by it takes his track, else he is not worth a shell)
-        if (lv > 1 && d < 420 && UKL[t] <= 0 && UKR[t] <= 0) trackOf(c, t); else WOK[c] = 0 - 1;
+        // (it cannot go through him there: from near by it takes his track)
+        if (lv > 1 && d < 420 && UKL[t] <= 0 && UKR[t] <= 0) trackOf(c, t);
       }
       WAU[c] = wkU; AIP[c] = wkY; if (lv == 0) { WAU[c] = 0; AIP[c] = 1.3; }
       // (the better shell, when the usual one would not go through)

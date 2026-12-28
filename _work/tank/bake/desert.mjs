@@ -23,7 +23,7 @@ const [PX, PZ] = CFG.fight.point; for (const [dx0, dz0, turn, lng, col, n] of CF
         B(M['rahmen' + c], hx - 0.02, 0, 0, 0.035, hy - 0.1, 0.025, 'X'); for (const v of [-0.75, -0.35, 0.35, 0.75]) B(M.dunkel, hx + 0.02, 0, v, 0.02, hy - 0.2, 0.018, 'XzZ');
         if ((dx0 + dz0 + k) % 3 !== 0) { B(M.dunkel, -hx * 0.45, 0.25, hz - 0.02, 0.55, 0.42, 0.012, 'Z'); B(M.dunkel, hx * 0.3, 0.25, 0.02 - hz, 0.55, 0.42, 0.012, 'z'); } if (k === 0 && lng > 7) B(M.dunkel, hx * 0.35, -0.25, hz - 0.02, 0.45, 0.98, 0.012, 'Z'); }
 }
-const near = (x, z, L, r) => L.some((p) => Math.hypot(p[0] - x, p[1] - z) < r), FT = CFG.fight, keep = FT ? [...FT.spawn.flat(), ...(FT.posts ?? FT.wish).flat(), ...(FT.trial ?? []), ...(CFG.dug ?? []), FT.point] : [], inTown = (x, z) => (CFG.boxes ?? []).some((b) => Math.hypot(b[0] + PX - x, b[1] + PZ - z) < b[3] / 2 + 2);
+const near = (x, z, L, r) => L.some((p) => Math.hypot(p[0] - x, p[1] - z) < r), FT = CFG.fight, keep = FT ? [...FT.spawn.flat(), ...(FT.posts ?? FT.wish).flat(), ...(FT.trial ?? []), ...(CFG.dug ?? []), ...(CFG.keep ?? []), FT.point] : [], inTown = (x, z) => (CFG.boxes ?? []).some((b) => Math.hypot(b[0] + PX - x, b[1] + PZ - z) < b[3] / 2 + 2);
 let many = 0; for (let go = 0; go < 60000 && many < (CFG.rocks ?? 260); go++) {
     // (most lie on the slopes, some have rolled down to their foot; several together, a large one and what broke off it)
     const x = 12 + rnd() * 2024, z = 12 + rnd() * 2024, q = steep(x, z), foot = q < 0.25 && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => steep(x + Math.cos(k * 0.785) * 22, z + Math.sin(k * 0.785) * 22) > 0.45); if (!(q > 0.36 && q < 1.1 && rnd() < 0.5) && !(foot && rnd() < 0.5)) continue; if (near(x, z, keep, 16)) continue;

@@ -128,7 +128,7 @@ function wreck(ac) {
 function back(adt) {
   let c = 1;
   while (c <= NU) {
-    if (UAL[c] == 0) { URS[c] -= adt; if (c != PL && URS[c] <= 0) { if (lvK > 0) { wreck(c); comes(c, rand(0, 4)); } else comes(c, 0); mindNew(c); witsNew(c, 2); } }
+    if (UAL[c] == 0) { URS[c] -= adt; if ((c != PL || auP == 1) && URS[c] <= 0) { if (lvK > 0) { wreck(c); comes(c, rand(0, 4)); } else comes(c, 0); mindNew(c); witsNew(c, 2); } }
     c++;
   }
 }
