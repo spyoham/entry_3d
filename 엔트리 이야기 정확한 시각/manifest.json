@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "엔트리 이야기 정확한 시각",
+  "version": "1.0.0",
+  "description": "엔트리 이야기의 글과 댓글이 서버에 등록된 시각을 초와 1000분의 1초까지 보여 줍니다.",
+  "minimum_chrome_version": "111",
+  "content_scripts": [
+    {
+      "matches": ["https://playentry.org/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "icons": { "128": "icon.png" }
+}
