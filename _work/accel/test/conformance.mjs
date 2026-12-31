@@ -1183,6 +1183,22 @@ timing('angles', 4, ({ list, script }) => {
             ...[1, 2, 3].flatMap(() => [B('rotate_relative', [n(107.77), null]), B('direction_relative', [n(-107.77), null]), ...read()]));
     }
 });
+/* A picture by a value: a name goes before the number of a place, whether the value is a number or a text. */
+for (const [what, names] of [['digits', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']], ['mixed', ['끝', '3', '2', '2.5', '08', ' 7', '1e0', '0x2', 'true', '-1', '']]]) timing(`picture-by-value-${what}`, 4, ({ p, list, script }) => {
+    const B = b.B;
+    const r = list('pictures');
+    const v = p.variable('v', 0);
+    const start = p.variable('last', names[4]);
+    const values = [0, 1, 2, 3, 5, 9, 10, 11, 12, -1, 2.5, 3.5, 0.5, '0', '1', '03', '08', ' 2 ', '2.0', '1e0', '0x3', '1E1', '', ' ', '7', ' 7', '끝', '없음', 'true', 'NaN'];
+    const read = () => ['picture_index', 'picture_name'].map((k) => b.push(r, B('coordinate_object', [null, 'self', null, k])));
+    const from = () => B('change_to_some_shape', [b.getv(start), null]);
+    for (const x of values) {
+        script(from(), B('change_to_some_shape', [b.lit(x), null]), ...read(), b.setv(v, b.lit(x)), from(), B('change_to_some_shape', [b.getv(v), null]), ...read(),
+            from(), B('change_to_some_shape', [b.add(b.getv(v), 1), null]), ...read(), from(), B('change_to_some_shape', [b.div(b.getv(v), 2), null]), ...read(),
+            from(), B('change_to_some_shape', [b.cmp(b.getv(v), 'LESS', 3), null]), ...read());
+    }
+    return { sprite: true, entity: { names } };
+});
 
 /* ---------------------------------------------------------------------------- running --- */
 

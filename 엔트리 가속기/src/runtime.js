@@ -174,13 +174,17 @@ function keysRead(model, hats) {
     return { codes, any };
 }
 
-function lookup(items, key) {
-    if (key === null || key === undefined || key === '') return null;
+/**
+ * A picture or a sound by a value, as Entry looks for it (EntryObject.getPicture, getSound): the value is read as a
+ * text, then it is an id, or a name, or the number of the place. So 2 is the picture NAMED 2 when there is one, and
+ * 2.5 is no place at all.
+ */
+function lookup(items, value) {
+    const key = String(value).trim();
     for (const item of items) if (item.id === key) return item;
     for (const item of items) if (item.name === key) return item;
-    const index = typeof key === 'number' ? key : /^-?\d+\.?\d*$/.test(key) ? Number(key) : NaN;
-    if (index > 0 && index <= items.length) return items[Math.floor(index) - 1] ?? null;
-    return null;
+    const place = /^-?\d+\.?\d*(?:[eE][+-]?\d+)?$|^0x/i.test(key) ? Number(key) : NaN;
+    return place > 0 && place <= items.length ? items[place - 1] ?? null : null;
 }
 
 class Target {
@@ -196,16 +200,28 @@ class Target {
         this.wrap = vm.exact && !vm.tessvm ? X.mod360 : X.mod360js; // how an angle is brought between 0 and 360
         this.pictures = model.pictures;
         this.sounds = model.sounds;
+        this.found = new Map(); // value of a block -> the picture it means
         this.entity = null;
         this.clones = [];
         this.threads = [];
         this.hats = { start: [], mouseDown: [], mouseUp: [], objDown: [], objUp: [], scene: [], clone: [], key: new Map(), message: new Map() };
     }
     getPicture(value) {
-        return lookup(this.pictures, value) ?? (value ? null : this.model.defaultPicture ?? this.pictures[0] ?? null);
+        let picture = this.found.get(value);
+        if (picture === undefined) {
+            picture = this.pick(this.pictures, value, this.model.defaultPicture ?? this.pictures[0] ?? null);
+            if (this.found.size > 5000) this.found.clear();
+            this.found.set(value, picture);
+        }
+        return picture;
     }
     getSound(value) {
-        return lookup(this.sounds, value) ?? (value ? null : this.sounds[0] ?? null);
+        return this.pick(this.sounds, value, this.sounds[0] ?? null);
+    }
+    /** chosen: the one that is chosen in the editor, for an empty value (for tessvm 0 is empty too, when nothing is called so). */
+    pick(items, value, chosen) {
+        if (value === '' || value === null || value === undefined) return chosen;
+        return lookup(items, value) ?? (this.vm.tessvm && !value ? chosen : null);
     }
     /** The entity as the project file describes it. */
     makeMain() {

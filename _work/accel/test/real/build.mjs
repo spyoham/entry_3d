@@ -122,12 +122,12 @@ export class Project {
         });
         return oid;
     }
-    /** An object with one picture of 40 x 20 (red), which can have effects: a text box has none in Entry. */
-    sprite(name, stacks, entity = {}, oid = id('o')) {
-        const picture = { id: id('p'), name: '빨강', fileurl: RED, thumbUrl: RED, imageType: 'png', scale: 100, dimension: { width: 40, height: 20 } };
+    /** An object with a picture of 40 x 20 (red), which can have effects: a text box has none in Entry. entity.names: of its pictures (one each). */
+    sprite(name, stacks, { names = ['빨강'], ...entity } = {}, oid = id('o')) {
+        const pictures = names.map((name) => ({ id: id('p'), name, fileurl: RED, thumbUrl: RED, imageType: 'png', scale: 100, dimension: { width: 40, height: 20 } }));
         this.objects.push({
-            id: oid, name, objectType: 'sprite', rotateMethod: entity.rotateMethod ?? 'free', scene: 'sc01', selectedPictureId: picture.id,
-            sprite: { pictures: [picture], sounds: [] }, lock: false, script: JSON.stringify(stacks),
+            id: oid, name, objectType: 'sprite', rotateMethod: entity.rotateMethod ?? 'free', scene: 'sc01', selectedPictureId: pictures[0].id,
+            sprite: { pictures, sounds: [] }, lock: false, script: JSON.stringify(stacks),
             entity: { x: 0, y: 0, regX: 20, regY: 10, scaleX: 1, scaleY: 1, rotation: 0, direction: 90, width: 40, height: 20, visible: true, ...entity },
         });
         return oid;
