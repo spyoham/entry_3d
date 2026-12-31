@@ -29,6 +29,7 @@ assert.ok(at(0.99) < 10 && at(1) < 30); // 30 = 기본 여유
 assert.equal(lagOf([], 30), 15);
 assert.equal(lagOf([200], 30), 15); // 하나뿐이면 튀는 값을 믿지 않는다
 assert.equal(lagOf([60, 45, 300], 30), 45);
+assert.equal(lagOf([8732, 9000], 30), 15); // 붙잡혔던 값은 배우지 않는다
 assert.equal(sendAt(1000, 30, { offset: 100 }, 40), 890);
 assert.equal(estimate([]), null);
 console.log('ok');

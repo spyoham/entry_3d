@@ -24,10 +24,13 @@
     return Math.ceil(arrive / 1000) * 1000 - est.rtt / 2 - est.offset;
   }
 
+  // 이보다 긴 것은 요청이 어딘가에 붙잡혔던 것이다. 배우면 다음 글을 몇 초나 일찍 보내게 된다.
+  const LAG_MAX = 1000;
+
   // 보내고 나서 서버가 글의 시각을 적을 때까지 걸리는 시간.
   // 시험 글로 배운 값 가운데 가장 짧은 것을 쓴다 (길게 잡으면 정각보다 일러질 수 있다).
   function lagOf(learned, rtt) {
-    const l = learned.slice(-5);
+    const l = learned.filter((x) => x < LAG_MAX).slice(-5);
     if (l.length >= 2) return Math.min(...l);
     return Math.min(rtt / 2, ...l);
   }
@@ -35,5 +38,5 @@
   // 내 시계로 언제 보내야 서버 시계 target + margin에 적히는가
   const sendAt = (target, margin, est, lag) => target + margin - est.offset - lag;
 
-  globalThis.OnTimeTiming = { estimate, nextProbe, lagOf, sendAt };
+  globalThis.OnTimeTiming = { estimate, nextProbe, lagOf, sendAt, LAG_MAX };
 })();

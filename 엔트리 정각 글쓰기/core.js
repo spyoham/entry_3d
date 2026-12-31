@@ -11,6 +11,14 @@
     while (now() < at);
   };
 
+  // 요청 하나가 어디서 시간을 썼는지 (늦었을 때 까닭을 보려고 남긴다)
+  function netOf(url) {
+    const e = performance.getEntriesByName(url, 'resource').pop();
+    if (!e || !e.requestStart) return null;
+    const ms = (a, b) => Math.round(b - a);
+    return { queue: ms(e.startTime, e.requestStart), connect: ms(e.connectStart, e.connectEnd), server: ms(e.requestStart, e.responseStart), protocol: e.nextHopProtocol };
+  }
+
   async function send(url, init, at, timeout) {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), timeout);
@@ -34,7 +42,7 @@
     try {
       json = JSON.parse(r.text);
     } catch (e) {}
-    return { sent: r.sent, got: r.got, status: r.status, data: (json && json.data) || null, error: (json && json.errors && json.errors[0]) || null };
+    return { sent: r.sent, got: r.got, status: r.status, data: (json && json.data) || null, error: (json && json.errors && json.errors[0]) || null, run: json && json.extensions && json.extensions.runTime, net: netOf(SITE + '/graphql/' + name) };
   }
 
   const LIST = `query SELECT_ENTRYSTORY($pageParam: PageParam $user: String $category: String $term: String $searchType: String){

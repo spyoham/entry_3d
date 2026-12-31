@@ -65,7 +65,16 @@ function draw() {
       if (j.state !== 'done') box.append(el('div', 'bad', (j.state === 'missed' ? '놓침: ' : '실패: ') + (j.error || '')));
       else if (r.dry) box.append(el('div', 'good', `연습 끝: 올렸다면 정각 ${signed(r.diff)}쯤 (짐작한 값)`));
       else {
-        box.append(el('div', 'good', `서버가 적은 시각 ${clockText(r.created, true)} · 정각 ${signed(r.diff)}`));
+        const late = r.diff < 0 || r.diff > 500;
+        box.append(el('div', late ? 'bad' : 'good', `서버가 적은 시각 ${clockText(r.created, true)} · 정각 ${signed(r.diff)}`));
+        if (late && r.rtt) box.append(el('div', 'dim', `보내기까지 ${signed(r.late)}, 보낸 뒤 글이 만들어지기까지 ${Math.round(r.lag)} ms${r.net ? ` (브라우저 ${r.net.queue}, 연결 ${r.net.connect}, 서버 ${r.net.server} ms)` : ''}`));
+        if (r.twin) {
+          const t = el('a', 'bad', '같은 글이 하나 더 올라갔습니다. 열어서 지우기');
+          t.href = 'https://playentry.org/community/entrystory/' + r.twin;
+          t.target = '_blank';
+          t.style.display = 'block';
+          box.append(t);
+        }
         const a = el('a', '', '글 보기');
         a.href = 'https://playentry.org/community/entrystory/' + r.post;
         a.target = '_blank';
@@ -81,7 +90,7 @@ function draw() {
 async function refresh() {
   const s = await chrome.storage.local.get(['jobs', 'lags']);
   jobs = s.jobs || [];
-  const l = (s.lags || []).slice(-5);
+  const l = (s.lags || []).filter((x) => x.lag < 1000).slice(-5);
   $('lags').textContent = l.length ? `배운 전송 지연 ${l.length}개: ${l.map((x) => Math.round(x.lag)).join(', ')} ms` : '아직 배운 전송 지연이 없습니다.';
   $('forget').hidden = !l.length;
   draw();
@@ -127,8 +136,19 @@ async function who() {
 }
 addEventListener('focus', who);
 
+// 날짜를 잘못 고르면 (연도가 넘어가기 쉽다) 바로 보이게 얼마 뒤인지 적는다
+function showWhen() {
+  const left = new Date($('at').value).getTime() - Date.now();
+  const h = left / 3600e3;
+  $('when').className = left < 0 || h > 48 ? 'bad' : 'dim';
+  $('when').textContent = !Number.isFinite(left) ? '' : left < 0 ? '이미 지난 시각입니다.' : h >= 48 ? `${Math.floor(h / 24)}일 뒤입니다. 연도와 날짜가 맞는지 보세요.` : h >= 1 ? `${Math.floor(h)}시간 ${Math.floor(h * 60) % 60}분 뒤입니다.` : `${Math.floor(h * 60)}분 뒤입니다.`;
+}
+$('at').oninput = showWhen;
+setInterval(showWhen, 5000);
+
 const n = new Date();
 $('at').value = localInput(new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1)); // 다음 자정
+showWhen();
 chrome.storage.local.get('draft').then((s) => ($('content').value = s.draft || ''));
 newTest();
 refresh();

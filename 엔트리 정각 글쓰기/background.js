@@ -1,13 +1,14 @@
 // 배경: 예약을 맡아 두었다가 때가 되면 준비하고 보낸다.
 importScripts('core.js', 'timing.js');
 const { SITE, now, api } = globalThis.OnTime;
-const { estimate, nextProbe, lagOf, sendAt } = globalThis.OnTimeTiming;
+const { estimate, nextProbe, lagOf, sendAt, LAG_MAX } = globalThis.OnTimeTiming;
 
 const PREPARE = 70 * 1000; // 이만큼 전부터 준비
 const MIN_LEAD = 25 * 1000; // 이보다 가까운 시각은 예약받지 않음
 const TOO_LATE = 60 * 1000; // 컴퓨터가 잠들었거나 해서 이보다 늦으면 올리지 않음
 const QUIET = 15 * 60 * 1000; // 다른 예약 앞 15분에는 시험 글을 막음 (사이트의 도배 제한이 10분)
 const MARGIN = 30;
+const STUCK = 1500; // 보낸 글이 이만큼 답이 없으면 다른 길로도 보내 본다
 const PENDING = ['armed', 'preparing', 'sending'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
@@ -135,10 +136,11 @@ function reasonOf(r) {
 let running = false;
 let again = false; // 도는 동안 새 예약이 들어왔다
 
-async function measure(link, until) {
+async function measure(link, until, gone) {
   const samples = [];
   let est = null;
   for (let i = 0; i < 14 && now() < until; i++) {
+    if (await gone()) break;
     const at = est ? nextProbe(est, now()) : 0;
     if (at > until) break;
     if (at) await sleep(at - now() - 60);
@@ -164,6 +166,31 @@ async function findPosted(link, auth, content, since, waits = [1000, 1500, 2000,
   return null;
 }
 
+const madeOf = (x) => {
+  const c = x && x.r && x.r.data && x.r.data.createEntryStory;
+  return c && c.discuss && c.discuss.id ? c : null;
+};
+
+// 첫 번째 보내기. 요청이 길에서 붙잡힌 것 같으면(답이 없고 목록에도 없으면) 다른 길로 하나 더 보낸다.
+// 붙잡혔던 것이 나중에 닿으면 서버가 같은 내용이라며 거절한다 (2003).
+// 돌려주는 것: { x: 결과 { r, error, via }, rest: 아직 안 끝난 다른 하나 }
+async function sendFirst(first, second, auth, content, at, since) {
+  const via = (link, when) => call(link, 'post', auth, content, when).then((r) => ({ r, via: link.via }), (e) => ({ error: e.message, via: link.via }));
+  let ended = false;
+  const main = via(first, at).finally(() => (ended = true));
+  const quick = await Promise.race([main, waitTo(Math.max(at, now()) + STUCK).then(() => null)]);
+  if (quick || !second) return { x: quick || (await main) };
+  const there = await Promise.race([
+    call(second, 'mine', auth).then((l) => l.some((p) => (p.content || '').trim() === content && Date.parse(p.created) >= since), () => true),
+    sleep(2000).then(() => true),
+    main.then(() => true),
+  ]);
+  if (ended || there) return { x: await main }; // 이미 올라갔거나, 다른 길도 막혔다
+  const other = via(second, 0);
+  const a = await Promise.race([main.then((x) => ({ x, rest: other })), other.then((x) => ({ x, rest: main }))]);
+  return madeOf(a.x) ? a : { x: await main, rest: other };
+}
+
 async function finish(id, p, title, message) {
   await patch(id, { ...p, note: '' });
   if (title) notify(title, message);
@@ -179,7 +206,9 @@ async function run(job) {
   }
   await patch(id, { state: 'preparing', note: '엔트리 탭을 여는 중' });
   const link = await openLink();
+  const gone = async () => !(await jobOf(id)); // 준비하는 사이에 취소했나 (붙들고 있으면 다음 예약이 늦어진다)
   try {
+    if (await gone()) return;
     // 1. 로그인 확인. 문제가 있으면 알리고, 고칠 때까지 다시 본다.
     let auth = null;
     let why = '';
@@ -196,12 +225,13 @@ async function run(job) {
       await note(id, why);
       if (now() + skew > T - 3000) return finish(id, { state: 'failed', error: why }, '정각 글쓰기: 올리지 못했습니다', why);
       await sleep(3000);
-      if (!(await jobOf(id))) return;
+      if (await gone()) return;
     }
 
     // 2. 서버 시계 재기
     await note(id, '서버 시계를 재는 중');
-    let est = await measure(link, T - skew - 5000);
+    let est = await measure(link, T - skew - 5000, gone);
+    if (await gone()) return;
     const measured = !!est;
     if (!est) est = { offset: skew, error: 1000, rtt: 60 };
     const { lags = [] } = await chrome.storage.local.get('lags');
@@ -209,41 +239,68 @@ async function run(job) {
     const at = sendAt(T, job.margin, est, lag);
     await patch(id, { note: '준비 끝', clock: { offset: est.offset, error: est.error, rtt: est.rtt, lag, measured } });
 
-    // 3. 연결 데우기
-    for (const before of [3500, 1800]) {
+    // 3. 연결 데우기. 탭과 배경 두 길을 다 데우고, 답은 기다리지 않는다 (붙잡히면 글까지 늦어진다).
+    const alt = link.via === 'tab' ? { tab: null, delta: 0, via: 'direct' } : null;
+    const warmed = [];
+    const warm = (l) => {
+      const w = { via: l.via, before: Math.round(at - now()), ms: null };
+      warmed.push(w);
+      call(l, 'warm', auth, 0).then((r) => Object.assign(w, { ms: Math.round(r.got - r.sent), run: r.run, net: r.net }), (e) => (w.error = e.message));
+    };
+    for (const before of [4000, 2000]) {
       if (at - before > now()) {
+        while (at - before - now() > 1500) {
+          await sleep(1000);
+          await chrome.runtime.getPlatformInfo();
+          if (await gone()) return;
+        }
         await waitTo(at - before);
-        await call(link, 'warm', auth, 0).catch(() => {});
+        warm(link);
+        if (alt) warm(alt);
       }
     }
-    if (!(await jobOf(id))) return; // 그 사이에 취소함
+    await waitTo(at - 400);
+    if (await gone()) return;
     await patch(id, { state: 'sending' }); // 여기서 꺼지면 다시 켜졌을 때 또 보내지 않고 찾아보기만 한다
+    const alive = (l) => {
+      const w = warmed.filter((x) => x.via === l.via).pop();
+      return !w || (w.ms !== null && w.ms < 1000);
+    };
+    // 탭 쪽이 붙잡혀 있고 배경 쪽이 살아 있으면 배경에서 보낸다
+    const routes = alt ? (!alive(link) && alive(alt) ? [alt, link] : [link, alt]) : [link, null];
     await waitTo(at - 200);
 
     // 4. 보내기
     if (job.dry) {
-      const r = await call(link, 'warm', auth, at);
-      return finish(id, { state: 'done', result: { dry: true, diff: r.sent + est.offset + lag - T, late: r.sent - at, rtt: r.got - r.sent, via: link.via } });
+      const r = await call(routes[0], 'warm', auth, at);
+      return finish(id, { state: 'done', result: { dry: true, diff: r.sent + est.offset + lag - T, late: r.sent - at, rtt: r.got - r.sent, via: routes[0].via, net: r.net, warmed } });
     }
     const since = T - 5000;
     let error = '';
     for (let n = 1; n <= 3; n++) {
-      let r = null;
-      try {
-        r = await call(link, 'post', auth, job.content, n === 1 ? at : 0);
-      } catch (e) {
-        error = e.message;
-      }
-      const c = r && r.data && r.data.createEntryStory;
+      const route = (n === 2 && routes[1]) || routes[0];
+      const { x: sent, rest } =
+        n === 1
+          ? await sendFirst(routes[0], routes[1], auth, job.content, at, since)
+          : { x: await call(route, 'post', auth, job.content, 0).then((r) => ({ r, via: route.via }), (e) => ({ error: e.message, via: route.via })) };
+      const r = sent.r || null;
+      if (sent.error) error = sent.error;
+      const c = madeOf(sent);
       const d = c && c.discuss;
-      if (d && d.id) {
+      if (d) {
         const created = Date.parse(d.created);
         const learned = created - (r.sent + est.offset);
-        if (n === 1 && measured && Number.isFinite(learned)) {
-          await chrome.storage.local.set({ lags: [...lags, { at: now(), lag: learned, via: link.via }].slice(-20) });
+        if (n === 1 && measured && learned < LAG_MAX) {
+          await chrome.storage.local.set({ lags: [...lags, { at: now(), lag: learned, via: sent.via }].slice(-20) });
         }
-        const result = { post: d.id, created, diff: created - T, late: r.sent - at, rtt: r.got - r.sent, lag: learned, tries: n, via: link.via, warning: !!c.warning };
-        return finish(id, { state: 'done', result }, '정각 글쓰기: 올렸습니다', `정각과의 차이 ${Math.round(created - T)} ms`);
+        const result = { post: d.id, created, diff: created - T, late: r.sent - at, rtt: r.got - r.sent, lag: learned, tries: n, via: sent.via, warning: !!c.warning, net: r.net, run: r.run, warmed, second: !!rest };
+        await finish(id, { state: 'done', result }, '정각 글쓰기: 올렸습니다', `정각과의 차이 ${Math.round(created - T)} ms`);
+        const twin = madeOf(rest && (await rest));
+        if (twin && twin.discuss.id !== d.id) {
+          await patch(id, { result: { ...result, twin: twin.discuss.id } });
+          notify('정각 글쓰기: 같은 글이 두 개입니다', '첫 요청이 늦게 닿아 같은 글이 하나 더 올라갔습니다. 결과 화면에서 확인하고 하나를 지워 주세요.');
+        }
+        return;
       }
       let known = false;
       if (r) {

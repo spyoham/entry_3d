@@ -1,5 +1,5 @@
 // 확장을 진짜 크로미움에 올려 가짜 엔트리 서버(mock.mjs)를 상대로 시험한다.
-//   node test.mjs <이름>    learn | login | lost | retry | block | guard | wake | real      이름이 없으면 모두 동시에
+//   node test.mjs <이름>    learn | login | lost | retry | block | guard | wake | tabstuck | allstuck | poststuck | twins | real      이름이 없으면 모두 동시에
 // real만 진짜 사이트에 간다: 로그인 없이 연습만 하므로 아무것도 올리지 않는다.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -169,6 +169,57 @@ const cases = {
     ok(f.state === 'done' && f.result.found && s.creates === before, '보내다 꺼졌으면 찾아보기만 함');
   },
 
+  // 2026-12-31 13:00에 실제로 있었던 일: 정각 직전부터 요청이 9초씩 붙잡힘. 탭 쪽만 그럴 때
+  async tabstuck() {
+    const s = await mock();
+    const b = await open(s);
+    await b.login();
+    const t = soon();
+    await b.ask('reserve', { content: '탭이 막힘', at: t });
+    s.hold = (name, via) => (Date.now() > t - 5000 && via === 'tab' ? 9000 : 0);
+    const r = await b.over('탭이 막힘');
+    ok(r.state === 'done' && r.result.via === 'direct' && r.result.diff >= 0 && r.result.diff < 150 && s.posts.length === 1, '살아 있는 길로 제때 보냄', { ...r.result, error: r.error });
+  },
+
+  // 두 길이 다 붙잡힐 때: 어쩔 수 없이 늦지만, 보내는 것까지 늦지는 않는다
+  async allstuck() {
+    const s = await mock();
+    const b = await open(s);
+    await b.login();
+    const t = soon();
+    await b.ask('reserve', { content: '다 막힘', at: t });
+    s.hold = () => (Date.now() > t - 5000 ? 6000 : 0);
+    const r = await b.over('다 막힘');
+    ok(r.state === 'done' && Math.abs(r.result.late) < 20 && r.result.diff < 6300 && s.posts.length === 1, '정각에 보내기는 함', { ...r.result, error: r.error });
+    ok(!(await b.page.evaluate(async () => (await chrome.storage.local.get('lags')).lags)), '붙잡힌 값은 배우지 않음');
+  },
+
+  // 글 요청 하나만 붙잡힐 때: 1.5초 뒤 다른 길로 보내고, 늦게 닿은 것은 서버가 거절한다
+  async poststuck() {
+    const s = await mock();
+    const b = await open(s);
+    await b.login();
+    s.hold = (name, via) => (name === 'CREATE_ENTRYSTORY' && via === 'tab' ? 6000 : 0);
+    await b.ask('reserve', { content: '글만 막힘', at: soon() });
+    const r = await b.over('글만 막힘');
+    ok(r.state === 'done' && r.result.via === 'direct' && r.result.diff < 2000, '다른 길로 보냄', { ...r.result, error: r.error });
+    await sleep(6000);
+    ok(s.creates === 2 && s.posts.length === 1 && !(await b.job('글만 막힘')).result.twin, '늦게 닿은 것은 거절되어 하나만 남음');
+  },
+
+  // 만약 사이트가 거절하지 않아 둘 다 올라가면 알려 준다
+  async twins() {
+    const s = await mock();
+    s.twins = true;
+    const b = await open(s);
+    await b.login();
+    s.hold = (name, via) => (name === 'CREATE_ENTRYSTORY' && via === 'tab' ? 4000 : 0);
+    await b.ask('reserve', { content: '쌍둥이', at: soon() });
+    const r = await b.until('쌍둥이', (j) => j.result && j.result.twin, 60000);
+    ok(s.posts.length === 2 && r.result.twin !== r.result.post, '둘이 올라갔다고 알림');
+    await b.page.screenshot({ path: path.join(path.dirname(ME), '.tmp/twin.png'), fullPage: true });
+  },
+
   // 예약해 두고 배경이 잠든 뒤 알람으로 깨어난다 (준비가 70초 전부터라 100초쯤 걸린다)
   async wake() {
     const s = await mock();
@@ -197,6 +248,7 @@ const cases = {
     const r = await b.over('연습');
     ok(r.state === 'done' && r.result.via === 'tab' && r.clock.measured && r.clock.error < 15, '진짜 서버의 시계를 잼', r.clock);
     ok(Math.abs(r.result.late) < 3, '정한 순간에 보냄 (늦은 ms)', r.result);
+    ok(r.result.warmed.length === 4 && r.result.warmed.every((w) => w.ms < 1000), '두 길 모두 답이 옴');
   },
 };
 
@@ -208,13 +260,17 @@ if (pick) {
   // 확장이 든 크로미움은 곱게 닫으면 수십 초가 걸리기도 한다. 그냥 끝내면 Playwright가 함께 정리한다.
   process.exit(bad ? 1 : 0);
 }
-const codes = await Promise.all(Object.keys(cases).map((name) => new Promise((done) => {
+// 한꺼번에 여섯까지만: 더 많으면 컴퓨터가 밀려 시각 시험이 흔들린다. 가장 긴 wake부터.
+const queue = Object.keys(cases).sort((a, b) => ['wake', 'learn'].includes(b) - ['wake', 'learn'].includes(a));
+const codes = [];
+const one = (name) => new Promise((done) => {
   const p = spawn(process.execPath, [ME, name], { env: { ...process.env, ONTIME_TMP: TMP } });
   let out = '';
   p.stdout.on('data', (d) => (out += d));
   p.stderr.on('data', (d) => (out += d));
-  p.on('close', (code) => { console.log(`== ${name}\n${out}`); done(code); });
-})));
+  p.on('close', (code) => { console.log(`== ${name}\n${out}`); codes.push(code); done(); });
+});
+await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await one(queue.shift()); }));
 try {
   fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 } catch (e) {
