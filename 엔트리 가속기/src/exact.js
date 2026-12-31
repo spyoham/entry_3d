@@ -609,6 +609,23 @@ export function sub(a, b) { S[0] = a; S[1] = b; subS(); return S[2]; }
 export function mul(a, b) { S[0] = a; S[1] = b; mulS(); return S[2]; }
 export function div(a, b) { S[0] = a; S[1] = b; divS(); return S[2]; }
 
+/**
+ * An angle as Entry keeps it: v mod 360, 0 or more. Entry works it out on the decimal digits of v,
+ * so that 376.1904761904762 becomes 16.1904761904762 and not 16.190476190476204.
+ */
+export function mod360(v) {
+    if (v >= 0 && v < 360) return v + 0;
+    if (Number.isInteger(v) || !(Math.abs(v) < 1e15)) { const r = v % 360; return r < 0 ? r + 360 : r + 0; }
+    const k = Math.floor(v / 360);
+    const r = sub(v, 360 * k);
+    return r < 0 ? sub(v, 360 * (k - 1)) : r;       // (just below a turn the quotient can be rounded up to it)
+}
+/** The same by the computer's own numbers. */
+export function mod360js(v) {
+    const r = v % 360;
+    return r < 0 ? r + 360 : r;
+}
+
 /** The fractional part block ("unnatural"). */
 export function frac(v) {
     let r = sub(v, Math.floor(v));

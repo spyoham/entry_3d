@@ -6,8 +6,9 @@ export const B = (type, params = [], statements = []) => ({
     id: id(), x: 0, y: 0, type, params, statements,
     movable: null, deletable: 1, emphasized: false, readOnly: null, copyable: true, assemble: true, extensions: [],
 });
-const lit = (v) => (v !== null && typeof v === 'object' ? v : typeof v === 'number' ? n(v) : s(v));
+export const lit = (v) => (v !== null && typeof v === 'object' ? v : typeof v === 'number' ? n(v) : s(v));
 
+const RED = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nGN4pqExIIhh1OJRi0ctHrV41OJRi0ctHrV45FgMAEMuyO5qhNCUAAAAAElFTkSuQmCC';
 export const n = (v) => B('number', [v]);
 export const s = (v) => B('text', [String(v)]);
 export const T = () => B('True', [null]);
@@ -118,6 +119,16 @@ export class Project {
             entity: { x: 0, y: 0, regX: 0, regY: 0, scaleX: 1, scaleY: 1, rotation: 0, direction: 90, width: 60, height: 24,
                 visible: true, font: '20px Nanum Gothic', colour: '#000000', bgColor: 'transparent', textAlign: 0,
                 lineBreak: false, underLine: false, strike: false, text: name, ...entity },
+        });
+        return oid;
+    }
+    /** An object with one picture of 40 x 20 (red), which can have effects: a text box has none in Entry. */
+    sprite(name, stacks, entity = {}, oid = id('o')) {
+        const picture = { id: id('p'), name: '빨강', fileurl: RED, thumbUrl: RED, imageType: 'png', scale: 100, dimension: { width: 40, height: 20 } };
+        this.objects.push({
+            id: oid, name, objectType: 'sprite', rotateMethod: entity.rotateMethod ?? 'free', scene: 'sc01', selectedPictureId: picture.id,
+            sprite: { pictures: [picture], sounds: [] }, lock: false, script: JSON.stringify(stacks),
+            entity: { x: 0, y: 0, regX: 20, regY: 10, scaleX: 1, scaleY: 1, rotation: 0, direction: 90, width: 40, height: 20, visible: true, ...entity },
         });
         return oid;
     }

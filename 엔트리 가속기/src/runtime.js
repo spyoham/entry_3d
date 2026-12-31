@@ -109,8 +109,7 @@ export class Entity {
         this.removed = false;
     }
     setDirection(dir, flippable) {
-        let d = dir % 360;
-        if (d < 0) d += 360;
+        const d = this.target.wrap(dir);
         if (this.target.rotateMethod === 'vertical' && !flippable) {
             const wasRight = this.direction >= 0 && this.direction < 180;
             const isRight = d >= 0 && d < 180;
@@ -122,9 +121,7 @@ export class Entity {
         this.direction = d;
     }
     setRotation(rotation) {
-        let r = (this.target.rotateMethod === 'free' ? rotation : 0) % 360;
-        if (r < 0) r += 360;
-        this.rotation = r;
+        this.rotation = this.target.rotateMethod === 'free' ? this.target.wrap(rotation) : 0;
     }
     getSize() {
         return (this.width * Math.abs(this.scaleX) + this.height * Math.abs(this.scaleY)) / 2;
@@ -196,6 +193,7 @@ class Target {
         this.objectType = model.objectType;
         this.sceneId = model.sceneId;
         this.rotateMethod = model.rotateMethod;
+        this.wrap = vm.exact && !vm.tessvm ? X.mod360 : X.mod360js; // how an angle is brought between 0 and 360
         this.pictures = model.pictures;
         this.sounds = model.sounds;
         this.entity = null;

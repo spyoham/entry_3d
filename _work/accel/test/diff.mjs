@@ -61,6 +61,8 @@ function core() {
             return n ? `${base} #${n + 1}` : base;
         };
     }
+    // The reference lists the objects by scenes, as Entry does, and gives them new ids too: they are paired by their names, those of one name in that order.
+    const byName = (targets, scenes) => [...targets].sort((a, b) => (scenes ? scenes.indexOf(a.sceneId) - scenes.indexOf(b.sceneId) : 0)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     function entityState(e, picture, clones, name) {
         return { name, x: e.x, y: e.y, rotation: e.rotation, direction: e.direction, scaleX: e.scaleX, scaleY: e.scaleY,
             visible: e.visible, picture, clones, text: e.text };
@@ -77,7 +79,7 @@ function core() {
         for (const v of vm.variables) if (!v.objectId && !v.isList) put(v);
         for (const v of vm.variables) if (!v.objectId && v.isList) put(v);
         for (const t of vm.targets) for (const v of vm.variables) if (v.objectId === t.id) put(v);
-        const ents = vm.targets.map((t) => entityState(t.entity, t.pictures.indexOf(t.entity.picture), t.clones.length, t.name));
+        const ents = byName(vm.targets).map((t) => entityState(t.entity, t.pictures.indexOf(t.entity.picture), t.clones.length, t.name));
         return { vars: out, ents };
     }
     function stateOfMine(vm) {
@@ -89,7 +91,7 @@ function core() {
             const x = t.entity.v[k];
             out.set(key(v.isList, t.name, v.name), v.isList ? { name: `${t.name}.${v.name}`, list: x } : { name: `${t.name}.${v.name}`, value: x });
         }));
-        const ents = vm.targets.map((t) => entityState(t.entity, t.pictures.indexOf(t.entity.picture), t.clones.length, t.name));
+        const ents = byName(vm.targets, vm.scenes.map((s) => s.id)).map((t) => entityState(t.entity, t.pictures.indexOf(t.entity.picture), t.clones.length, t.name));
         return { vars: out, ents };
     }
 

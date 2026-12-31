@@ -76,9 +76,16 @@ for (const file of files) {
         }
         if (count) diffs.push(`list ${name}: ${count} of ${m.length} differ, first [${first + 1}] mine ${JSON.stringify(m[first])}  entry ${JSON.stringify(str(items[first]))}`);
     }
-    want.objects.forEach((o, i) => {
-        const e = mine.objects[i];
+    want.objects.forEach((o) => {
+        const e = mine.objects.find((x) => x.id === o.id);          // (Entry lists the objects by scenes)
         if (!e) return;
+        if (String(e.clones) !== String(o.clones)) diffs.push(`object ${o.name}: clones mine ${e.clones}  entry ${o.clones}`);
+        else o.each.forEach((c, at) => {
+            for (const k of Object.keys(c)) {
+                checked++;
+                if (String(e.each[at][k]) !== String(c[k])) diffs.push(`object ${o.name}, clone ${at + 1}, ${k}: mine ${e.each[at][k]}  entry ${c[k]}`);
+            }
+        });
         for (const k of ['x', 'y', 'rotation', 'direction', 'scaleX', 'scaleY', 'visible']) {
             checked++;
             if (e[k] !== String(o[k])) diffs.push(`object ${o.name}.${k}: mine ${e[k]}  entry ${o[k]}`);

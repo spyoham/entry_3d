@@ -130,11 +130,15 @@ export function pageCollect() {
     const out = { vars: {}, lists: {}, objects: [], errors: window.__errors, state: E.engine.state };
     for (const v of E.variableContainer.variables_) out.vars[objectName(v.object_) + v.getName()] = enc(v.getValue());
     for (const l of E.variableContainer.lists_) out.lists[objectName(l.object_) + l.getName()] = l.getArray().map((x) => enc(x.data));
+    const stateOf = (e) => ({ x: e.getX(), y: e.getY(), rotation: e.getRotation(), direction: e.getDirection(),
+        scaleX: e.getScaleX(), scaleY: e.getScaleY(), visible: e.getVisible() });
+    // (the clones' looks too. Not the width of a text box of one line: Entry measures the letters, the tests' works say anything)
+    const lookOf = (e) => ({ ...(e.type === 'textBox' && !e.getLineBreak() ? {} : { regX: e.getRegX(), regY: e.getRegY(), width: e.getWidth(), height: e.getHeight() }),
+        text: e.getText ? String(e.getText() ?? '') : '', alpha: e.effect?.alpha ?? 1, brightness: e.effect?.brightness ?? 0 });
     for (const o of E.container.getAllObjects()) {
         const e = o.entity;
-        out.objects.push({ name: o.name, x: e.getX(), y: e.getY(), rotation: e.getRotation(), direction: e.getDirection(),
-            scaleX: e.getScaleX(), scaleY: e.getScaleY(), visible: e.getVisible(), clones: o.clonedEntities.length,
-            text: e.getText ? String(e.getText()) : '' });
+        out.objects.push({ id: o.id, name: o.name, ...stateOf(e), clones: o.clonedEntities.length,
+            text: e.getText ? String(e.getText()) : '', each: o.clonedEntities.map((c) => ({ ...stateOf(c), ...lookOf(c) })) });
     }
     return out;
 }

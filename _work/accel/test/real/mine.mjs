@@ -21,9 +21,11 @@ function stateOf(vm) {
         if (v.isList) lists[`${t.name}.${v.name}`] = x.map(text);
         else vars[`${t.name}.${v.name}`] = text(x);
     }));
-    const objects = vm.targets.map((t) => ({ name: t.name, x: text(t.entity.x), y: text(t.entity.y), rotation: text(t.entity.rotation),
-        direction: text(t.entity.direction), scaleX: text(t.entity.scaleX), scaleY: text(t.entity.scaleY), visible: text(t.entity.visible),
-        clones: text(t.clones.length) }));
+    const one = (e) => ({ x: text(e.x), y: text(e.y), rotation: text(e.rotation), direction: text(e.direction),
+        scaleX: text(e.scaleX), scaleY: text(e.scaleY), visible: text(e.visible) });
+    const objects = vm.targets.map((t) => ({ id: t.id, name: t.name, ...one(t.entity), clones: text(t.clones.length),
+        each: t.clones.map((c) => ({ ...one(c), regX: text(c.regX), regY: text(c.regY), width: text(c.width), height: text(c.height),
+            text: text(c.text ?? ''), alpha: text(c.alpha), brightness: text(c.brightness) })) }));
     return { vars, lists, objects, errors: vm.errors.map((e) => String(e.message)), unknown: vm.unknown.map(([type]) => type) };
 }
 

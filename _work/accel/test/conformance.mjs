@@ -1,6 +1,7 @@
 // Conformance with the real Entry engine: test works are run on Entry itself (headless Chromium)
 // and on the accelerator in mode 'entry', and every variable and list is compared.
-//   node test/conformance.mjs [--only name,group,...] [--from name] [--show] [--values] [--headed] [--node]
+//   node test/conformance.mjs [--only name,group,...] [--from name] [--part 1/4] [--show] [--values] [--headed] [--node]
+// --part 1/4: every fourth work (four of these side by side take a quarter of the time).
 // The accelerator runs in a page of the same browser as Entry (--node: here in Node, where sin and
 // cos of some angles differ from Chromium's in the last digit).
 import { openRealEntry } from './real/entry.mjs';
@@ -10,6 +11,7 @@ import { openMine, runInNode } from './real/mine.mjs';
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null; // names or groups, comma separated
 const from = args.includes('--from') ? args[args.indexOf('--from') + 1] : null;
+const [part, parts] = args.includes('--part') ? args[args.indexOf('--part') + 1].split('/').map(Number) : [1, 1];
 const show = args.includes('--show');
 const values = args.includes('--values'); // print every value of the lists compared
 const { Project, n, s } = b;
@@ -602,7 +604,7 @@ function timing(name, ticks, build) {
             stack: (st) => stacks.push(st),
         };
         const extra = build(api) ?? {};
-        p.object('main', stacks, extra.entity);
+        p[extra.sprite ? 'sprite' : 'object']('main', stacks, extra.entity, extra.oid);
         for (const o of extra.objects ?? []) p.object(o.name, o.stacks);
         return { project: p.json(), labels: {} };
     } });
@@ -1124,6 +1126,64 @@ timing('realtime-functions-2', 110, ({ list, mark, script, stack, p, tick }) => 
     script(at(102), mark(r), un(0), mark(r), b.repeat(2, [un(0)]), mark(r), un(1), mark(r), b.repeat(2, [un(1)]), mark(r));
 });
 
+/* The size blocks, one after the other: on the object, on a clone of it (made when it had been given another size) and on a
+   clone of that clone. "to the first size" is the size a clone had when it was made; "to n percent" (an old block) goes by
+   the size the object had at the start, also in clones. */
+const SIZES = {
+    none: () => [], 'set 50': () => [b.B('set_scale_size', [n(50), null])], 'grow 13': () => [b.B('change_scale_size', [n(13), null])],
+    'shrink 200': () => [b.B('change_scale_size', [n(-200), null])], 'wide +20': () => [b.B('stretch_scale_size', ['WIDTH', n(20), null])],
+    'high -8': () => [b.B('stretch_scale_size', ['HEIGHT', n(-8), null])], 'flip x': () => [b.B('flip_x', [null])], 'flip y': () => [b.B('flip_y', [null])],
+    first: () => [b.B('reset_scale_size', [null])], '150%': () => [b.B('set_scale_percent', [n(150), null])],
+    '-40%': () => [b.B('set_scale_percent', [n(-40), null])], '+10%': () => [b.B('change_scale_percent', [n(10), null])],
+    '-130%': () => [b.B('change_scale_percent', [n(-130), null])],
+};
+for (const [part, before] of [['none', 'set 50', 'wide +20'], ['flip y', '150%', 'high -8'], ['+10%', 'flip x', '-40%']].entries()) {
+    const names = Object.keys(SIZES);
+    cases.push({ name: `sizes-${part + 1}`, group: 'sizes', ticks: names.length ** 2 + 6,
+        // every clone writes down what was done to it: its number, and an x behind it for a clone of a clone
+        about: (object, clone) => { const k = parseInt(clone.text, 10); return `${object}; clone: ${names[Math.floor(k / names.length)]}${clone.text.endsWith('x') ? `; its clone: ${names[k % names.length]}` : ''}`; },
+        make() {
+            const p = new Project(`sizes-${part + 1}`);
+            for (const first of before) {
+                const oid = `obj${part}${before.indexOf(first)}`;
+                const k = p.variable('k', -1, oid);
+                const child = p.variable('child', 0, oid);
+                const each = (value) => names.map((name, i) => b.iff(b.cmp(value(), 'EQUAL', i), SIZES[name]()));
+                p.object(first, [
+                    b.onStart(...SIZES[first](), b.repeat(names.length ** 2, [b.chgv(k, 1), b.createClone('self')])),
+                    b.onClone(b.ifelse(b.cmp(b.getv(child), 'EQUAL', 0),
+                        [b.B('text_write', [b.getv(k), null]), ...each(() => b.qm(b.getv(k), names.length, 'QUOTIENT')), b.setv(child, 1), b.createClone('self')],
+                        [b.B('text_append', [b.s('x'), null]), ...each(() => b.qm(b.getv(k), names.length, 'MOD'))])),
+                ], { scaleX: 0.7, scaleY: -1.3, lineBreak: true, width: 60, height: 24 }, oid);
+            }
+            return { project: p.json(), labels: {} };
+        } });
+}
+/* What a clone takes over: its place, angles and picture's middle are rounded to 2 places, the scale is not. */
+for (const rotateMethod of ['free', 'vertical', 'none']) timing(`clone-state-${rotateMethod}`, 12, ({ p, list, script, stack }) => {
+    const B = b.B;
+    const r = list('of clones');
+    const gen = p.variable('gen', 0, 'main1');
+    const go = [B('locate_xy', [b.div(100, 7), b.div(-500, 9), null]), B('rotate_absolute', [b.div(100, 3), null]), B('direction_absolute', [b.div(700, 3), null]),
+        B('stretch_scale_size', ['WIDTH', b.div(10, 3), null]), B('change_effect_amount', ['transparency', b.div(100, 7), null]), B('add_effect_amount', ['brightness', b.div(100, 6), null])];
+    script(...go, b.createClone('self'), B('hide', [null]), b.createClone('self'), B('move_x', [b.div(1, 700), null]), b.createClone('self'));
+    stack(b.onClone(...['x', 'y', 'rotation', 'direction', 'size'].map((k) => b.push(r, B('coordinate_object', [null, 'self', null, k]))),
+        b.chgv(gen, 1), b.iff(b.cmp(b.getv(gen), 'LESS', 4), [
+            B('move_direction', [b.div(20, 3), null]), B('direction_relative', [b.div(500, 7), null]), B('rotate_relative', [b.div(50, 7), null]), b.createClone('self')])));
+    return { sprite: true, entity: { rotateMethod, scaleX: 1.234567 }, oid: 'main1' };
+});
+/* Angles: every one is kept between 0 and 360, by the decimal digits. */
+timing('angles', 4, ({ list, script }) => {
+    const B = b.B;
+    const r = list('angles');
+    const read = () => ['rotation', 'direction'].map((k) => b.push(r, B('coordinate_object', [null, 'self', null, k])));
+    for (const v of [0, 360, -360, 0.1, 359.9, 360.1, 719.9999999999999, 720.0000000000001, 1080.0000000000002, -0.1, -1e-20, 1e-20, -360.5, 142857.14285714287, -142857.14285714287,
+        1e-7, 123456.789, 33.333, -33.333, 142857142857142.86, 376.1904761904762, 9007199254740991, 'abc', '-725.55']) {
+        script(B('rotate_absolute', [b.lit(v), null]), B('direction_absolute', [b.lit(v), null]), ...read(), B('rotate_relative', [b.lit(v), null]), B('direction_relative', [b.lit(v), null]), ...read(),
+            ...[1, 2, 3].flatMap(() => [B('rotate_relative', [n(107.77), null]), B('direction_relative', [n(-107.77), null]), ...read()]));
+    }
+});
+
 /* ---------------------------------------------------------------------------- running --- */
 
 const str = (v) => (v && typeof v === 'object' ? ('n' in v ? v.n : 's' in v ? v.s : v.o) : String(v));
@@ -1132,7 +1192,8 @@ const real = await openRealEntry({ headed: args.includes('--headed') });
 const mineBrowser = args.includes('--node') ? null : await openMine(real.context);
 let failed = 0;
 let total = 0;
-for (const c of cases) {
+for (const [at, c] of cases.entries()) {
+    if (at % parts !== part - 1) continue;
     if (only && !only.includes(c.name) && !only.includes(c.group)) continue;
     if (from && cases.findIndex((x) => x.name === from) > cases.indexOf(c)) continue;
     const { project, labels } = c.make();
@@ -1167,12 +1228,18 @@ for (const c of cases) {
             }
         }
     }
-    want.objects.forEach((o, i) => {
-        const m = got.objects[i];
+    want.objects.forEach((o) => {
+        const m = got.objects.find((x) => x.id === o.id);   // (Entry lists the objects by scenes)
         for (const k of ['x', 'y', 'rotation', 'direction', 'scaleX', 'scaleY', 'visible', 'clones']) {
             checked++;
             if (String(m[k]) !== String(o[k])) diffs.push(`object ${o.name}.${k}: mine ${m[k]}  entry ${o[k]}`);
         }
+        o.each.forEach((want, at) => {
+            for (const k of Object.keys(want)) {
+                checked++;
+                if (String(m.each[at]?.[k]) !== String(want[k])) diffs.push(`object ${o.name}, clone ${at + 1}${c.about ? ` (${c.about(o.name, want)})` : ''}, ${k}: mine ${m.each[at]?.[k]}  entry ${want[k]}`);
+            }
+        });
     });
     total += checked;
     const notes = [];

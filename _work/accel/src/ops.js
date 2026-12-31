@@ -175,17 +175,26 @@ export function makeOps(vm) {
         e.dialog = null;
         removeItem(displayOf(e), e);
     }
+    const cut = (v) => Math.round(v * 100) / 100;
     O.createClone = (e, which) => {
         const target = which === 'self' ? e.target : vm.targetById.get(which);
         if (!target) return;
         if (target.clones.length > MAX_CLONES) return;
         const src = which === 'self' ? e : target.entity;
         const c = new Entity(target, true);
-        c.x = src.x; c.y = src.y; c.regX = src.regX; c.regY = src.regY;
         c.scaleX = src.scaleX; c.scaleY = src.scaleY;
-        c.scaleOriginX = src.scaleOriginX; c.scaleOriginY = src.scaleOriginY;
-        c.rotation = src.rotation; c.direction = src.direction;
-        c.width = src.width; c.height = src.height; c.visible = src.visible; c.flip = src.flip;
+        if (vm.tessvm) {
+            c.x = src.x; c.y = src.y; c.regX = src.regX; c.regY = src.regY;
+            c.rotation = src.rotation; c.direction = src.direction; c.width = src.width; c.height = src.height;
+            c.scaleOriginX = src.scaleOriginX; c.scaleOriginY = src.scaleOriginY;
+        } else {
+            // Entry writes the object down as in a work's file and reads that: all but the scale with two decimals,
+            // and the size it has now is the clone's first one (what "back to the first size" gives)
+            c.x = cut(src.x); c.y = cut(src.y); c.regX = cut(src.regX); c.regY = cut(src.regY);
+            c.setRotation(cut(src.rotation)); c.setDirection(cut(src.direction), true); c.width = cut(src.width); c.height = cut(src.height);
+            c.scaleOriginX = src.scaleX; c.scaleOriginY = src.scaleY;
+        }
+        c.visible = src.visible; c.flip = src.flip;
         c.picture = src.picture; c.hsv = src.hsv; c.hue = src.hue; c.brightness = src.brightness; c.alpha = src.alpha;
         c.text = src.text; c.colour = src.colour; c.bgColor = src.bgColor; c.fontSize = src.fontSize;
         c.fontFamily = src.fontFamily; c.fontBold = src.fontBold; c.fontItalic = src.fontItalic;
@@ -443,10 +452,8 @@ export function makeOps(vm) {
     O.bounceWall = (e) => {
         const free = e.target.rotateMethod === 'free';
         let angle;
-        if (free) {
-            angle = (e.rotation + e.direction) % 360;
-            if (angle < 0) angle += 360;
-        } else angle = e.direction;
+        if (free) angle = e.target.wrap(e.rotation + e.direction);
+        else angle = e.direction;
         const check = (wall, flag, turn) => {
             const skip = e.collision === flag;
             let hit = C.touchesWall(e, wall, 0);
@@ -537,15 +544,10 @@ export function makeOps(vm) {
         else e.scaleY *= scale;
     };
     O.resetSize = (e) => { e.scaleX = e.scaleOriginX; e.scaleY = e.scaleOriginY; };
-    O.setScalePercent = (e, v) => {
-        const s = Math.max(v, 1) / 100;
-        e.scaleX = (e.scaleX < 0 ? -1 : 1) * Math.abs(e.scaleOriginX) * s;
-        e.scaleY = (e.scaleY < 0 ? -1 : 1) * Math.abs(e.scaleOriginY) * s;
-    };
-    O.changeScalePercent = (e, v) => {
-        const now = e.scaleOriginX ? Math.abs(e.scaleX / e.scaleOriginX) * 100 : 100;
-        O.setScalePercent(e, now + v);
-    };
+    // two blocks of older Entry versions: so many percent of the size the object had at the start (a clone too), and so
+    // many percent more than now. Neither has a least size, and a number below 0 turns the picture over.
+    O.setScalePercent = (e, v) => { e.scaleX = (v / 100) * e.target.entity.scaleOriginX; e.scaleY = (v / 100) * e.target.entity.scaleOriginY; };
+    O.changeScalePercent = (e, v) => { const s = (v + 100) / 100; e.scaleX *= s; e.scaleY *= s; };
     O.flip = (e, axis) => {
         if (axis === 'y') e.scaleY = -e.scaleY;
         else e.scaleX = -e.scaleX;
