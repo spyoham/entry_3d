@@ -1,6 +1,6 @@
 // Conformance with the real Entry engine: test works are run on Entry itself (headless Chromium)
 // and on the accelerator in mode 'entry', and every variable and list is compared.
-//   node test/conformance.mjs [--only name,group,...] [--from name] [--part 1/4] [--show] [--values] [--headed] [--node]
+//   node test/conformance.mjs [--types] [--only name,group,...] [--from name] [--part 1/4] [--show] [--values] [--headed] [--node]
 // --part 1/4: every fourth work (four of these side by side take a quarter of the time).
 // The accelerator runs in a page of the same browser as Entry (--node: here in Node, where sin and
 // cos of some angles differ from Chromium's in the last digit).
@@ -13,6 +13,7 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',
 const from = args.includes('--from') ? args[args.indexOf('--from') + 1] : null;
 const [part, parts] = args.includes('--part') ? args[args.indexOf('--part') + 1].split('/').map(Number) : [1, 1];
 const show = args.includes('--show');
+const times = args.includes('--times'); // how long every case took
 const values = args.includes('--values'); // print every value of the lists compared
 const { Project, n, s } = b;
 
@@ -590,8 +591,8 @@ for (let seed = 1; seed <= 12; seed++) tableCase('random-' + seed, ({ t, run, du
 }, { ticks: 18, rows: ROWS.slice(0, 4) });
 
 /* scheduler: object "clock" counts frames; the tests record the frame number at their milestones */
-function timing(name, ticks, build) {
-    cases.push({ name, ticks, make() {
+function timing(name, ticks, build, clock = false) {
+    cases.push({ name, ticks, clock, make() {
         const p = new Project(name);
         const tick = p.variable('tick');
         p.object('clock', [b.onStart(b.forever([b.chgv(tick, 1)]))]);
@@ -606,7 +607,9 @@ function timing(name, ticks, build) {
         const extra = build(api) ?? {};
         p[extra.sprite ? 'sprite' : 'object']('main', stacks, extra.entity, extra.oid);
         for (const o of extra.objects ?? []) p.object(o.name, o.stacks);
-        return { project: p.json(), labels: {} };
+        const project = p.json();
+        extra.change?.(project);
+        return { project, labels: extra.labels ?? {} };
     } });
 }
 const trick = () => b.waitUntil(b.not(b.continueRepeat()));
@@ -1183,6 +1186,249 @@ timing('angles', 4, ({ list, script }) => {
             ...[1, 2, 3].flatMap(() => [B('rotate_relative', [n(107.77), null]), B('direction_relative', [n(-107.77), null]), ...read()]));
     }
 });
+/* The blocks that move: to another object, along an angle, back from the wall. */
+for (const rotateMethod of ['free', 'vertical', 'none']) timing(`moves-${rotateMethod}`, 40, ({ p, list, script }) => {
+    const B = b.B;
+    const at = p.object('목표', [], { x: 33.3, y: -41.7, text: 'x' });
+    const r = list('places');
+    const read = () => ['x', 'y', 'rotation', 'direction'].map((k) => b.push(r, B('coordinate_object', [null, 'self', null, k])));
+    const go = (x, y, turn, dir) => [B('locate_xy', [b.lit(x), b.lit(y), null]), B('rotate_absolute', [b.lit(turn), null]), B('direction_absolute', [b.lit(dir), null])];
+    const steps = [];
+    for (const [x, y, turn, dir] of [[0, 0, 0, 90], [-100.5, 77.25, 30, 0], [33.3, -41.7, 200, 45], [33.3, 100, 359, 270], [150, -41.7, -10.5, 720.25], [-7, -130, 100, 133.3]]) {
+        steps.push(...go(x, y, turn, dir), B('see_angle_object', [at, null]), ...read(), B('move_direction', [b.lit(12.5), null]), ...read(), B('move_to_angle', [b.lit(10), b.lit(33.3), null]), ...read(),
+            B('move_to_angle', [b.lit(-7.7), B('angle', ['-210']), null]), ...read(), b.push(r, B('distance_something', [null, at, null])), B('see_angle_object', ['mouse', null]), ...read(), b.push(r, B('distance_something', [null, 'mouse', null])),
+            B('see_angle_object', ['main1', null]), ...read(), B('locate', [at, null]), ...read(), B('see_angle_object', [at, null]), ...read(), B('locate', ['mouse', null]), ...read());
+        for (const wall of [[0, 134], [0, -134], [239, 0], [-239, 0], [239, 134]]) for (const d of [0, 45, 90, 180, 200, 300]) steps.push(...go(wall[0], wall[1], 0, d), B('bounce_wall', [null]), ...read(), B('move_direction', [b.lit(3), null]), B('bounce_wall', [null]), ...read());
+    }
+    script(...steps, B('locate_object_time', [b.lit(0.1), at, null]), ...read(), ...go(5, 6, 7, 8), B('locate_object_time', [b.lit(0), at, null]), ...read(), ...go(5, 6, 7, 8), B('locate_object_time', [b.lit(0.2), 'mouse', null]), ...read(),
+        B('locate_xy_time', [b.lit(0.05), b.lit(10), b.lit(20), null]), ...read(), B('move_xy_time', [b.lit(0.05), b.lit(10.5), b.lit(20), null]), ...read());
+    return { sprite: true, entity: { rotateMethod }, oid: 'main1' };
+});
+/* Touching: the walls, the mouse, another object, a clone; small, turned, hidden, clear. */
+timing('touching', 6, ({ p, list, script }) => {
+    const B = b.B;
+    const other = p.sprite('벽돌', [b.onStart(b.createClone('self'), B('locate_xy', [b.lit(-120), b.lit(60), null]))], { x: 50, y: 20, scaleX: 2 });
+    const r = list('touching');
+    const labels = [];
+    let how = '';
+    const read = (what) => ['wall', 'wall_up', 'wall_down', 'wall_left', 'wall_right', 'mouse', other].map((k) => { labels.push(`${k === other ? 'the other' : k} at ${how}, ${what}`); return b.push(r, B('reach_something', [null, k, null])); });
+    const steps = [b.waitSec(0), b.waitSec(0)];
+    for (const [x, y] of [[0, 0], [50, 20], [109, 20], [111, 20], [-120, 60], [221, 0], [219.4, 0], [-221, 0], [0, 126], [0, 124.4], [0, -126], [300, 0], [50, 45]]) {
+        how = `${x},${y}`;
+        steps.push(B('locate_xy', [b.lit(x), b.lit(y), null]), B('rotate_absolute', [b.lit(0), null]), B('set_scale_size', [b.lit(30), null]), ...read('size 30'), B('rotate_absolute', [b.lit(90), null]), ...read('turned 90'), B('rotate_absolute', [b.lit(33), null]), ...read('turned 33'), B('set_scale_size', [b.lit(5), null]), ...read('size 5'),
+            B('change_effect_amount', ['transparency', b.lit(100), null]), ...read('clear'), B('erase_all_effects', [null]), B('hide', [null]), ...read('hidden'), B('show', [null]));
+    }
+    script(...steps);
+    return { sprite: true, labels: { touching: labels } };
+});
+/* Pictures one after the other, effects beyond their limits, colours as numbers. */
+timing('looks', 4, ({ p, list, script }) => {
+    const B = b.B;
+    const r = list('looks');
+    const index = () => b.push(r, B('coordinate_object', [null, 'self', null, 'picture_index']));
+    script(...['next', 'next', 'next', 'prev', 'prev', 'prev', 'prev'].flatMap((w) => [B('change_to_next_shape', [w, null]), index()]));
+    for (const c of ['#ff0000', 'FF8000', '#abc', '#12345', 'red', '', '#ABCDEF', '#1234567', 255]) for (const k of ['r', 'g', 'b']) script(b.push(r, B('change_hex_to_rgb', [b.lit(c), k])));
+    for (const [x, y, z] of [[1, 2, 3], [255, 255, 255], [256, 0, 0], [-1, 0, 0], [0, 300, 0], [0, -5, 9], [1.7, 2.2, 3.9], [12.5, 0, 0.4], [1000, 1000, 1000], [0, 0, 255.9]]) script(b.push(r, B('change_rgb_to_hex', [b.lit(x), b.lit(y), b.lit(z)])));
+    return { sprite: true, entity: { names: ['가', '나', '다'] } };
+});
+for (const [name, steps] of Object.entries({
+    'over and under': [['color', 150], ['brightness', 150], ['transparency', 150], ['color', -400], ['brightness', -300], ['transparency', -20]], small: [['color', 33.3], ['brightness', -33.3], ['transparency', 33.3], ['brightness', 0.1]],
+})) for (const how of ['add_effect_amount', 'change_effect_amount']) timing(`effects-${how}-${name.replace(/ /g, '-')}`, 3, ({ script, stack }) => {
+    script(...steps.map(([k, v]) => b.B(how, [k, b.lit(v), null])), b.createClone('self'), ...steps.slice(0, 2).map(([k, v]) => b.B(how, [k, b.lit(v), null])));
+    stack(b.onClone(b.B('add_effect_amount', ['color', b.lit(7), null]), b.B('add_effect_amount', ['transparency', b.lit(5), null])));
+    return { sprite: true };
+});
+/* The pen and the fill: what they are set to, with and without a stroke, before and after erasing, and in a clone. */
+for (const first of ['none', 'pen', 'fill']) for (const [at, last] of [[], [['brush_erase_all', null]], [['brush_stamp', null]], [['stop_drawing', null], ['stop_fill', null]], [['start_drawing', null], ['locate_xy', 10, 20, null], ['brush_erase_all', null], ['locate_xy', 30, 20, null]]].entries()) timing(`pen-${first}-${at}`, 3, ({ script, stack }) => {
+    const B = b.B;
+    const steps = [['set_color', '#12ab9f'], ['set_fill_color', 'abc'], ['set_thickness', 5.5], ['change_thickness', -10], ['change_thickness', 2.25], ['set_brush_tranparency', 130], ['change_brush_transparency', -33.3], ['set_color', 'nothing']];
+    const make = ([type, ...values]) => B(type, values.length ? [...values.map((v) => (v === null ? null : b.lit(v))), ...(values.at(-1) === null ? [] : [null])] : [null]);
+    const begin = first === 'none' ? [] : [B(first === 'pen' ? 'start_drawing' : 'start_fill', [null]), B('locate_xy', [b.lit(50), b.lit(50), null])];
+    script(...begin, ...steps.map(make), ...last.map(make), b.createClone('self'), B('change_thickness', [b.lit(-0.5), null]));
+    stack(b.onClone(B('move_x', [b.lit(5), null]), B('change_thickness', [b.lit(3), null]), ...(at % 2 ? [B('brush_erase_all', [null])] : [])));
+    return { sprite: true };
+});
+/* What lies over what: objects, clones, pens and stamps, one step or all the way. */
+for (const [k, where] of ['FRONT', 'FORWARD', 'BACKWARD', 'BACK'].entries()) for (const with_ of ['alone', 'pens']) timing(`order-${where}-${with_}`, 6, ({ p, script, stack }) => {
+    const B = b.B;
+    const ink = with_ === 'pens' ? [B('start_drawing', [null]), B('move_x', [b.lit(5), null]), B('brush_stamp', [null]), B('start_fill', [null])] : [];
+    for (const name of ['a', 'b', 'c']) p.sprite(name, [b.onStart(...(name === 'b' ? ink : []), b.createClone('self')), b.onClone(...(name === 'c' ? ink : []), b.waitSec(0), B('change_object_index', [['BACK', 'BACKWARD', 'FORWARD', 'FRONT'][k], null]))], {}, `o_${name}`);
+    script(b.waitSec(0), ...ink, B('change_object_index', [where, null]), b.createClone('self'), b.waitSec(0), B('change_object_index', [where, null]));
+    stack(b.onClone(B('change_object_index', [where, null])));
+    return { sprite: true };
+});
+/* Bubbles: what is said, for how long, taken away by another script or by the next bubble. */
+for (const ticks of [2, 6, 11, 30]) timing(`bubbles-${ticks}`, ticks, ({ p, list, script, stack, tick }) => {
+    const B = b.B;
+    const r = list('when');
+    const say = (t) => b.push(r, b.join(t, b.join(' ', b.getv(tick))));
+    const says = (name, ...body) => p.sprite(name, body);
+    script(B('dialog_time', [b.lit(1 / 3), b.lit(0.2), 'speak', null]), say('two tenths'), B('dialog', [B('True', []), 'think', null]), b.waitSec(0.06), B('remove_dialog', [null]), say('gone'));
+    says('taken away', b.onStart(B('dialog_time', [b.lit('for long'), b.lit(9), 'think', null]), say('ended')), b.onStart(b.waitSec(0.05), B('remove_dialog', [null]), say('took it away'), B('dialog', [b.lit(''), 'speak', null])));
+    says('two', b.onStart(B('dialog_time', [b.lit('one'), b.lit(0.1), 'speak', null]), say('first ended')), b.onStart(b.waitSec(0.04), B('dialog_time', [b.lit('the other, which goes on for more than fifteen letters'), b.lit(0.2), 'think', null]), say('second ended')), b.onStart(b.waitSec(0.15), B('remove_dialog', [null]), say('taken away at last')));
+    says('none', b.onStart(B('dialog_time', [b.lit(12.34567), b.lit(0), 'speak', null]), say('no time'), B('dialog_time', [b.lit('x'), b.lit(-1), 'speak', null]), say('less than none'), B('dialog', [b.lit(-0.00049), 'speak', null])));
+    says('hidden', b.onStart(B('hide', [null]), B('dialog', [b.lit('unseen'), 'speak', null]), b.createClone('self'), b.waitSec(0), B('show', [null])));
+    return { sprite: true };
+}, true);
+/* Playing a sound and waiting for its end, for some seconds, for a part of it; the older blocks too. */
+timing('sound-waits', 60, ({ list, script, tick }) => {
+    const B = b.B;
+    const r = list('when');
+    const say = (t) => b.push(r, b.join(t, b.join(' ', b.getv(tick))));
+    const snd = () => B('get_sounds', ['snd1']);
+    script(say('start'), B('sound_something_wait_with_block', [snd(), null]), say('whole'), B('sound_something_second_wait_with_block', [snd(), b.lit(0.06), null]), say('seconds'), B('sound_something_second_wait_with_block', [snd(), b.lit(0), null]), say('no seconds'),
+        B('sound_from_to_and_wait', [snd(), b.lit(0.02), b.lit(0.07), null]), say('part'), B('sound_speed_set', [b.lit(2), null]), B('sound_something_wait_with_block', [snd(), null]), say('whole, twice as fast'), B('sound_from_to_and_wait', [snd(), b.lit(0.1), b.lit(0), null]), say('part, twice as fast'));
+    script(B('sound_something_wait', ['snd1', null]), say('old: whole'), B('sound_something_second_wait', ['snd1', b.lit(0.05), null]), say('old: seconds'));
+    return { sprite: true, change(project) { for (const o of project.objects) if (o.sprite) o.sprite.sounds = [{ id: 'snd1', name: '소리', duration: 0.1, ext: '.mp3', filename: 'none', fileurl: 'none.mp3' }]; } };
+}, true);
+/* Entry works the values of a block out anew every time it comes back to the block: every frame of a wait, every round of
+   a loop. A function that gives the value and does something besides shows it. */
+for (const [name, make] of Object.entries({
+    wait_second: (B, f) => [B('wait_second', [f(0.1), null])],
+    'wait-0': (B, f) => [B('wait_second', [f(0), null])],
+    locate_xy_time: (B, f) => [B('locate_xy_time', [f(0.1), b.lit(50), f(20), null])],
+    move_xy_time: (B, f) => [B('move_xy_time', [f(0.1), b.lit(50), f(20), null])],
+    rotate_by_time: (B, f) => [B('rotate_by_time', [f(0.1), f(90), null])],
+    direction_relative_duration: (B, f) => [B('direction_relative_duration', [f(0.1), f(90), null])],
+    locate_object_time: (B, f, self) => [B('locate_object_time', [f(0.1), self, null])],
+    dialog_time: (B, f) => [B('dialog_time', [f('hello'), f(0.1), 'speak', null])],
+    repeat_basic: (B, f) => [b.repeat(f(4), [b.waitSec(0)])],
+    'repeat_basic-empty': (B, f) => [b.repeat(f(3), [])],
+    repeat_while_true: (B, f) => [B('repeat_while_true', [b.cmp(f(1), 'EQUAL', b.getv('NN')), 'until', null], [[b.chgv('NN', 0.25)]])],
+    wait_until_true: (B, f) => [b.waitUntil(b.cmp(f(1), 'EQUAL', 1))],
+    if_else: (B, f) => [b.ifelse(b.cmp(f(1), 'EQUAL', 1), [b.waitSec(0)], [])],
+    'function-waits': (B, f, self, p) => [p.func('waits', ['x'], [], (args) => ({ body: [b.waitSec(0), b.waitSec(0), b.chgv('NN', args[0]()), b.waitSec(0)] }))(f(3))],
+    'function-at-once': (B, f, self, p) => [p.func('at once', ['x', 'y'], [], (args) => ({ body: [b.chgv('NN', args[1]())] }))(f(3), f(4))],
+    'function-value': (B, f, self, p) => [b.setv('NN', p.func('value', ['x'], [], (args) => ({ body: [], result: args[0]() }))(f(3)))],
+    sound: (B, f) => [B('sound_something_second_wait_with_block', [B('get_sounds', ['snd1']), f(0.06), null])],
+})) timing(`values-again-${name}`, 25, ({ p, list, script, tick }) => {
+    const count = p.variable('count', 0), n = p.variable('n', 0), r = list('when');
+    const calls = new Map();
+    const f = (result) => { if (!calls.has(result)) calls.set(result, p.func(`gives ${result}`, [], [], () => ({ body: [b.chgv(count, 1)], result }))); return calls.get(result)(); };
+    const swap = (x) => { for (const g of p.functions) g.content = g.content.replaceAll('"NN"', JSON.stringify(n)); return JSON.parse(JSON.stringify(x).replaceAll('"NN"', JSON.stringify(n))); };
+    script(...swap(make(b.B, f, 'main1', p)), b.push(r, b.join(b.getv(tick), b.join(' ', b.getv(count)))));
+    return { sprite: true, oid: 'main1', change(project) { for (const o of project.objects) if (o.sprite) o.sprite.sounds = [{ id: 'snd1', name: '소리', duration: 0.1, ext: '.mp3', filename: 'none', fileurl: 'none.mp3' }]; } };
+}, true);
+/* A text box with nothing in it: its clone starts with the text the box has in the editor. */
+timing('text-empty', 3, ({ p, list, script }) => {
+    const B = b.B;
+    const r = list('read');
+    for (const [name, entity] of [['named', { text: '' }], ['written', { text: '가나' }], ['long', { text: '두\n줄', lineBreak: true, width: 100, height: 50 }]]) p.object(name, [b.onStart(b.push(r, B('text_read', ['self', null])), b.createClone('self'), B('text_write', [b.lit(''), null]), b.push(r, B('text_read', ['self', null])), b.createClone('self'), B('text_write', [b.lit('new'), null]), b.createClone('self'))], entity);
+    return {};
+});
+/* How large a text box is: its width follows the text, its height stays until the font changes. */
+timing('text-sizes', 6, ({ p, list }) => {
+    const B = b.B;
+    const wild = { 'as saved': { text: '가나다', width: 70, height: 31 }, 'two lines': { text: '가\n나다', width: 70, height: 24 }, 'another size': { text: '가나다', width: 70, height: 31, font: '20px Nanum Gothic', fontSize: 33 }, breaking: { text: '가나다 라마바', width: 70, height: 60, lineBreak: true, scaleX: 1.5, scaleY: 1.5 } };
+    for (const [name, entity] of Object.entries(wild)) {
+        const r = list(name);
+        const read = () => b.push(r, B('coordinate_object', [null, 'self', null, 'size']));
+        const steps = [read(), B('text_write', [b.lit('xy'), null]), read(), B('text_write', [b.lit('one\ntwo\nthree'), null]), read(), B('set_scale_size', [b.lit(100), null]), read(), B('text_append', [b.lit(1 / 3), null]), read(), b.createClone('self'), B('change_scale_size', [b.lit(-20), null]), read()];
+        p.object(name, [b.onStart(read(), ...steps, B('text_change_effect', ['strike', 'on', null]), read(), B('text_change_effect', ['fontBold', 'on', null]), read(), B('text_write', [b.lit('a'), null]), read(), B('text_change_font', ['Nanum Pen Script', null]), read(), b.createClone('self'), B('text_flush', [null]), read()), b.onClone(read(), ...steps.filter((x) => x.type !== 'create_clone'))], entity);
+    }
+    return {};
+});
+/* Blocks that do nothing, and blocks that do something in the slot of a value, as some tools write them: what stands in a slot is worked out. */
+timing('idle-blocks', 6, ({ p, list, script }) => {
+    const B = b.B;
+    const r = list('what happened');
+    const [v, w, z] = ['v', 'w', 'z'].map((name) => p.variable(name, 1));
+    const count = p.variable('count', 0);
+    const nothing = (x) => B('test_wrapper', [x, 1]);
+    const f = p.func('adds', ['x'], [], ([x]) => ({ body: [b.chgv(count, x())] }));
+    script(nothing(b.setv(v, 2)), b.push(r, b.getv(v)), nothing(f(5)), b.push(r, b.getv(count)), nothing(b.push(r, 'in a slot')), nothing(b.add(1, 2)), nothing(b.lit(3)),
+        nothing(B('whalesbot_eagle_1001_rise', [b.setv(v, 9)])), b.push(r, b.getv(v)), B('whalesbot_eagle_1001_rise', [b.setv(v, 10)]), b.push(r, b.getv(v)), nothing(B('move_x', [b.lit(7), null])), nothing(nothing(b.chgv(w, 4))), b.push(r, b.getv(w)),
+        b.push(r, b.join('<', b.join(b.setv(z, 8), '>'))), b.push(r, b.getv(z)), b.repeat(5, [nothing(b.chgv(count, 1)), b.iff(b.cmp(b.getv(count), 'EQUAL', 7), [nothing(b.setv(w, 70))]), trick()]), b.push(r, b.getv(count)), b.push(r, b.getv(w)),
+        nothing(b.setv(z, B('robotis_kkokdu_lite_mic', [null]))), b.waitSec(0), b.push(r, b.getv(z)), nothing(f(B('whalesbot_eagle_1001_rise', [B('robotis_kkokdu_lite_mic', [null])]))), b.waitSec(0), b.push(r, b.getv(count)));
+    return { sprite: true };
+});
+/* Where a text box begins and ends for another object that touches it. */
+const TEXT_BOXES = {
+    centred: { text: '가나다라' }, left: { text: '가나다라', textAlign: 1 }, right: { text: '가나다라', textAlign: 2 }, lines: { text: 'aa\nbbbbbb\nc' }, 'lines-left': { text: 'aa\nbbbbbb\nc', textAlign: 1 }, tall: { text: '가나', height: 60 },
+    breaking: { text: '가나다 라마바 사아 자차카타파하', lineBreak: true, width: 90, height: 60 }, 'breaking-left': { text: '가나다 라마바 사아', lineBreak: true, width: 90, height: 60, textAlign: 1 }, 'breaking-right': { text: '가나다 라마바 사아', lineBreak: true, width: 90, height: 40, textAlign: 2 },
+    empty: { text: ' ' }, turned: { text: '가나다라', textAlign: 1, rotation: 30, scaleX: 1.5, scaleY: 0.8 }, hidden: { text: '가나다라', visible: false },
+};
+for (const [name, entity] of Object.entries(TEXT_BOXES)) for (const probe of ['text', 'sprite']) timing(`touching-${probe}-${name}`, 4, ({ p, list }) => {
+    const B = b.B;
+    const box = p.object('box', [], { fontSize: 20, font: '20px Nanum Gothic', colour: '#000000', bgColor: 'transparent', textAlign: 0, lineBreak: false, width: 50, height: 22, ...entity });
+    const r = list('touching');
+    const labels = [];
+    const look = (x, y) => { labels.push(`${x}, ${y}`); return [B('locate_xy', [b.lit(x), b.lit(y), null]), b.push(r, B('reach_something', [null, box, null]))]; };
+    const steps = [];
+    for (let x = -120; x <= 120; x += 3) steps.push(...look(x, 0));
+    for (let y = -80; y <= 80; y += 2) steps.push(...look(0, y));
+    if (probe === 'text') p.object('probe', [b.onStart(b.waitSec(0), ...steps)], { text: 'x', fontSize: 20, font: '20px Nanum Gothic', width: 10, height: 22 });
+    else p.sprite('probe', [b.onStart(b.waitSec(0), B('set_scale_size', [b.lit(10), null]), ...steps)]);
+    return { labels: { touching: labels } };
+});
+/* The looks of a text, and the windows of variables, lists and the stopwatch. */
+timing('text-looks', 4, ({ p, list, script }) => {
+    const B = b.B;
+    const l = list('L');
+    const v = p.variable('shown', 1), h = p.variable('hidden', 1);
+    p.object('styles', [b.onStart(...['strike', 'underLine', 'fontItalic', 'fontBold'].map((k) => B('text_change_effect', [k, 'on', null])), B('text_change_effect', ['strike', 'off', null]), B('text_change_font', ['Nanum Pen Script', null]), B('text_change_font_color', [b.lit('ff8000'), null]), B('text_change_bg_color', [b.lit('#00ff00'), null]), b.createClone('self'), b.waitSec(0), B('text_change_font_color', [b.lit('red'), null]), B('text_change_bg_color', [b.lit(123), null]))], { text: '가' });
+    script(B('show_variable', [v, null]), B('hide_variable', [v, null]), B('show_variable', [v, null]), B('hide_variable', [h, null]), B('show_list', [l, null]), B('set_visible_project_timer', [null, 'SHOW', null, null]));
+    return { sprite: true };
+});
+/* The blocks of older Entry versions that no other test has. */
+timing('old-looks', 4, ({ list, script }) => {
+    const B = b.B;
+    const r = list('read');
+    const read = () => [B('get_x_coordinate', []), B('get_y_coordinate', []), B('get_angle', [null]), B('get_rotation_direction', ['ROTATION']), B('get_rotation_direction', ['DIRECTION'])].map((x) => b.push(r, x));
+    script(B('locate_xy', [b.lit(12.345), b.lit(-6.789), null]), B('rotate_absolute', [b.lit(33.333), null]), B('direction_absolute', [b.lit(-12.25), null]), ...read(),
+        ...['set_effect', 'set_effect_amount', 'set_entity_effect'].flatMap((t) => [['color', 40], ['brightness', 30], ['transparency', 20], ['opacity', 70]].map(([k, x]) => B(t, [k, b.lit(x), null]))), b.createClone('self'));
+    return { sprite: true };
+});
+/* Scenes: what starts in which order, what ends, what stays; the neighbours of the first and the last; clones and messages over a change. */
+for (const way of ['start_scene', 'neighbour']) timing(`scenes-${way}`, 40, ({ p, list, script, stack, tick }) => {
+    const B = b.B;
+    const r = list('what happened');
+    const say = (t) => b.push(r, b.join(t, b.join(' ', b.getv(tick))));
+    const rounds = p.variable('rounds', 0);
+    const go = (id, side) => (way === 'start_scene' ? B('start_scene', [id, null]) : B('start_neighbor_scene', [side, null]));
+    const m = p.message('여기');
+    const heard = (name) => b.onMessage(m, say(`${name} heard`), b.waitSec(0), say(`${name} heard, later`));
+    const scene = (...body) => [B('when_scene_start', [null]), ...body];
+    script(say('first: run'), b.waitSec(0), say('first: later'), b.cast(m), go('sc02', 'next'), say('first: after the change'));
+    stack(scene(say('first: scene'), b.chgv(rounds, 1), b.waitSec(0), say('first: scene later'), b.iff(b.cmp(b.getv(rounds), 'GREATER', 0), [go('sc02', 'next')]), say('first: end')));
+    stack(heard('first'));
+    p.object('second', [b.onStart(say('second: run')), scene(say('second: scene'), b.createClone('self'), b.cast(m), b.waitSec(0), B('move_x', [b.lit(10), null]), b.waitSec(0), say('second: goes on'), go('sc03', 'next'), say('second: after')), b.onClone(say('second: clone'), b.forever([B('move_y', [b.lit(1), null])])), heard('second')]);
+    p.object('third', [scene(say('third: scene'), b.iff(b.cmp(b.getv(rounds), 'EQUAL', 0), [B('start_neighbor_scene', ['next', null]), say('third: no next')]), b.waitSec(0), say('third: later'), b.chgv(rounds, 1), b.iff(b.cmp(b.getv(rounds), 'GREATER', 5), [b.stopObject('thisThread')]), way === 'start_scene' ? B('start_scene', ['sc01', null]) : B('start_neighbor_scene', ['prev', null])), heard('third')]);
+    return { sprite: true, change(project) {
+        project.scenes = [{ id: 'sc01', name: '하나' }, { id: 'sc02', name: '둘' }, { id: 'sc03', name: '셋' }];
+        for (const o of project.objects) if (o.name === 'second') o.scene = 'sc02'; else if (o.name === 'third') o.scene = 'sc03';
+    } };
+});
+/* The clones of an object are taken away: by the object, by one of them, while they do something. */
+timing('clones-gone', 12, ({ p, list, script, stack, tick }) => {
+    const B = b.B;
+    const r = list('what happened');
+    const say = (t) => b.push(r, b.join(t, b.join(' ', b.getv(tick))));
+    const n = p.variable('nth', 0);
+    script(b.repeat(3, [b.createClone('self'), trick()]), b.waitSec(0), say('three'), B('remove_all_clones', [null]), say('gone'), b.waitSec(0), b.repeat(4, [b.createClone('self'), trick()]), say('four'), b.waitSec(0), say('later'), b.deleteClone(), say('not a clone'));
+    stack(b.onClone(b.chgv(n, 1), say('clone'), b.iff(b.cmp(b.getv(n), 'EQUAL', 6), [B('remove_all_clones', [null]), say('by a clone')]), b.waitSec(0), say('clone later'), b.iff(b.cmp(b.getv(n), 'EQUAL', 7), [b.deleteClone(), say('deleted')]), b.forever([B('move_x', [b.lit(1), null])])));
+    return { sprite: true };
+});
+/* The loudness and the speed of sounds are kept between their limits. */
+timing('sound-settings', 3, ({ list, script }) => {
+    const B = b.B;
+    const r = list('settings');
+    const read = () => [b.push(r, B('get_sound_volume', [null, null])), b.push(r, B('get_sound_speed', [null, null]))];
+    for (const v of [50, -20, 33.3, 0.1, 250, -999, 'x', '7.7']) script(B('sound_volume_set', [b.lit(v), null]), ...read(), B('sound_volume_change', [b.lit(v), null]), ...read(), B('sound_volume_change', [b.lit(-0.7), null]), ...read());
+    for (const v of [1, 0.1, 1.33, 3, -1, 'x', 0.7]) script(B('sound_speed_set', [b.lit(v), null]), ...read(), B('sound_speed_change', [b.lit(v), null]), ...read(), B('sound_speed_change', [b.lit(-0.25), null]), ...read());
+});
+/* What is written into a text box, and read from it: every decimal. */
+timing('text-box', 4, ({ p, list, script }) => {
+    const B = b.B;
+    const r = list('texts');
+    const v = p.variable('v', 0);
+    const read = () => b.push(r, B('text_read', ['self', null]));
+    const values = [b.div(1, 3), b.add(0.1, 0.2), b.lit(3.14159), b.lit('2.50000'), b.lit('1e-7'), b.lit(1e21), b.cmp(1, 'LESS', 2), b.lit(''), b.lit(5), b.div(-1, 7), b.lit('0.123456초'), b.lit(' a\nb '), b.lit('0.0005'), b.div(2, 0), b.lit('007')];
+    for (const x of values) {
+        script(b.setv(v, x), B('text_write', [b.getv(v), null]), read(), B('text_append', [x, null]), read(), B('text_prepend', [b.getv(v), null]), read(), B('text_write', [x, null]), read(),
+            B('text_flush', [null]), read(), B('text_append', [b.getv(v), null]), read(), b.push(r, B('length_of_string', [null, B('text_read', ['self', null]), null])));
+    }
+});
 /* A picture by a value: a name goes before the number of a place, whether the value is a number or a text. */
 for (const [what, names] of [['digits', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']], ['mixed', ['끝', '3', '2', '2.5', '08', ' 7', '1e0', '0x2', 'true', '-1', '']]]) timing(`picture-by-value-${what}`, 4, ({ p, list, script }) => {
     const B = b.B;
@@ -1204,7 +1450,14 @@ for (const [what, names] of [['digits', ['0', '1', '2', '3', '4', '5', '6', '7',
 
 const str = (v) => (v && typeof v === 'object' ? ('n' in v ? v.n : 's' in v ? v.s : v.o) : String(v));
 
+if (args.includes('--types')) { // the blocks that are in the cases
+    const types = new Set();
+    for (const c of cases) for (const [, t] of JSON.stringify(c.make().project).matchAll(/\\*"type\\*":\\*"(\w+)/g)) types.add(t);
+    console.log([...types].filter((t) => !/^(func|stringParam|booleanParam)_/.test(t)).sort().join(' '));
+    process.exit(0);
+}
 const real = await openRealEntry({ headed: args.includes('--headed') });
+let clocked = null; // a browser whose clock only goes on when told to (it cannot be taken back, so it is another one)
 const mineBrowser = args.includes('--node') ? null : await openMine(real.context);
 let failed = 0;
 let total = 0;
@@ -1213,8 +1466,12 @@ for (const [at, c] of cases.entries()) {
     if (only && !only.includes(c.name) && !only.includes(c.group)) continue;
     if (from && cases.findIndex((x) => x.name === from) > cases.indexOf(c)) continue;
     const { project, labels } = c.make();
+    const began = performance.now();
     let want;
-    try { want = await real.run(JSON.parse(JSON.stringify(project)), c.ticks, { raf: /functions/.test(c.name) }); } catch (err) { console.log(`ERROR ${c.name} (entry): ${String(err).slice(0, 300)}`); failed++; continue; }
+    // (cases that wait for some seconds run on a clock that goes on by 20 ms a frame)
+    if (c.clock) project.speed = 50;
+    const copy = JSON.parse(JSON.stringify(project));
+    try { want = c.clock ? await (clocked ??= await openRealEntry()).runVirtual(copy, c.ticks, { keep: true }) : await real.run(copy, c.ticks, { raf: /functions/.test(c.name) }); } catch (err) { console.log(`ERROR ${c.name} (entry): ${String(err).slice(0, 300)}`); failed++; continue; }
     const got = mineBrowser ? await mineBrowser.run(project, c.ticks) : runInNode(project, c.ticks);
     const diffs = [];
     let checked = 0;
@@ -1246,7 +1503,7 @@ for (const [at, c] of cases.entries()) {
     }
     want.objects.forEach((o) => {
         const m = got.objects.find((x) => x.id === o.id);   // (Entry lists the objects by scenes)
-        for (const k of ['x', 'y', 'rotation', 'direction', 'scaleX', 'scaleY', 'visible', 'clones']) {
+        for (const k of ['x', 'y', 'rotation', 'direction', 'scaleX', 'scaleY', 'visible', 'clones', 'brush', 'paint', 'effects', 'dialog', 'look']) {
             checked++;
             if (String(m[k]) !== String(o[k])) diffs.push(`object ${o.name}.${k}: mine ${m[k]}  entry ${o[k]}`);
         }
@@ -1257,15 +1514,19 @@ for (const [at, c] of cases.entries()) {
             }
         });
     });
+    checked += 2;
+    if (want.shown !== got.shown) diffs.push(`windows shown: mine [${got.shown}]  entry [${want.shown}]`);
+    if (want.order !== got.order) diffs.push(`what lies over what: mine [${got.order}]  entry [${want.order}]`);
     total += checked;
     const notes = [];
     if (want.errors.length) notes.push(`entry errors: ${want.errors.slice(0, 2).join(' / ')}`);
     if (got.errors.length) notes.push(`mine errors: ${got.errors[0]}`);
     if (want.state !== 'run') notes.push(`entry state ${want.state} after ${want.ticks} ticks`);
     if (diffs.length) failed++;
-    console.log(`${diffs.length ? 'DIFF' : 'same'} ${c.name}: ${checked} values, ${diffs.length} differ${notes.length ? ' | ' + notes.join(' | ') : ''}`);
+    console.log(`${diffs.length ? 'DIFF' : 'same'} ${c.name}: ${checked} values, ${diffs.length} differ${notes.length ? ' | ' + notes.join(' | ') : ''}${times ? ` | ${Math.round(performance.now() - began)} ms` : ''}`);
     for (const d of diffs.slice(0, show ? 400 : 12)) console.log('   ' + d.slice(0, show ? 3000 : 400));
 }
 await real.close();
+await clocked?.close();
 console.log(`${total} values compared, ${failed} case(s) differ`);
 process.exit(failed ? 1 : 0);

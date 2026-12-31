@@ -10,7 +10,7 @@
  *
  * Stage units: x -240..240, y -135..135 (up). Everything is premultiplied alpha.
  */
-import { paintTextBox, boxOrigin } from './text.js';
+import { paintTextBox, paintedSize, boxCorner } from './text.js';
 
 /** Text boxes are repainted in one frame until this much time went into it; the rest wait (see `textTexture`). */
 const TEXT_BUDGET_MS = 10;
@@ -222,6 +222,7 @@ export class Renderer {
         this.scale = 1; // device pixels per stage unit
         this.layers = new Map(); // PenLayer -> gl state
         this.texts = new Map(); // entity or stamp -> text texture
+        this.solids = new Map(); // colour -> texture of it
         this.pictures = new Set(); // pictures that hold a texture
         this.matrix = new Float32Array(9);
         this.matrixHue = new Float32Array(9);
@@ -239,6 +240,7 @@ export class Renderer {
         this.gl = gl;
         this.layers.clear();
         this.texts.clear();
+        this.solids.clear();
         for (const p of this.pictures) p.tex = null;
         this.pictures.clear();
 
@@ -281,6 +283,8 @@ export class Renderer {
         this.layers.clear();
         for (const rec of this.texts.values()) if (rec.tex) gl.deleteTexture(rec.tex);
         this.texts.clear();
+        for (const tex of this.solids.values()) gl.deleteTexture(tex);
+        this.solids.clear();
         for (const p of this.pictures) { if (p.tex) gl.deleteTexture(p.tex); p.tex = null; }
         this.pictures.clear();
         if (this.screenTex) { gl.deleteTexture(this.screenTex); this.screenTex = null; }
@@ -346,7 +350,7 @@ export class Renderer {
         const need = this.scale * Math.max(Math.abs(item.scaleX), Math.abs(item.scaleY), 0.01);
         let raster = 1;
         while (raster < need && raster < 8) raster *= 2;
-        const limit = 4096 / Math.max(item.width + 40, item.height + 40, 1);
+        const limit = 4096 / paintedSize(item);
         if (raster > limit) raster = Math.max(limit, 0.25);
         if (!rec) {
             rec = { tex: null, canvas: this.opts.textCanvas ? this.opts.textCanvas() : document.createElement('canvas'), version: -1, epoch: -1, raster: 0, info: null, used: 0 };
@@ -381,6 +385,33 @@ export class Renderer {
         return rec;
     }
 
+    /** A texture of one colour, for the background of a text box (which can be far wider than the stage). */
+    solidTexture(colour) {
+        const gl = this.gl;
+        let tex = this.solids.get(colour);
+        if (tex) return tex;
+        if (this.solids.size >= 64) { // a work that writes another colour every frame
+            const [oldest, old] = this.solids.entries().next().value;
+            gl.deleteTexture(old);
+            this.solids.delete(oldest);
+        }
+        const canvas = this.solidCanvas ??= this.opts.textCanvas ? this.opts.textCanvas() : document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, 0, 1, 1);
+        tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        this.boundTex = tex;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        this.solids.set(colour, tex);
+        return tex;
+    }
+
     /* -------------------------------------------------------------------- drawing --- */
 
     drawQuad(item, tex, w, h, originX, originY) {
@@ -409,7 +440,7 @@ export class Renderer {
             let color = colorMatrix(item.hsv || 0, this.matrix);
             if (hue !== 0) color = times(color, hueMatrix(hue, this.matrixHue), this.matrixBoth); // Entry: the hue first
             gl.uniformMatrix3fv(U.u_color, false, color);
-            gl.uniform1f(U.u_bright, (item.brightness || 0) / 255);
+            gl.uniform1f(U.u_bright, Math.max(-100, Math.min(100, item.brightness || 0)) / 255);
         }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         this.stats.draws++;
@@ -465,10 +496,12 @@ export class Renderer {
         if (!item.visible) return;
         if (item.alpha !== undefined && item.alpha <= 0) return;
         if (item.type === 'textBox') {
+            if (String(item.bgColor)[0] === '#') {
+                const [left, top] = boxCorner(item);
+                this.drawQuad(item, this.solidTexture(item.bgColor), item.width, item.height, -left, -top);
+            }
             const rec = this.textTexture(item);
-            if (!rec) return;
-            const [ox, oy] = boxOrigin(item);
-            this.drawQuad(item, rec.tex, rec.info.width, rec.info.height, ox + rec.info.pad, oy + rec.info.pad);
+            if (rec) this.drawQuad(item, rec.tex, rec.info.width, rec.info.height, -rec.info.left, -rec.info.top);
             return;
         }
         const picture = item.picture;

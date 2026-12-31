@@ -85,8 +85,9 @@ export function loadModel(project, opts = {}) {
     const variables = (project.variables ?? []).map((v) => variableModel(v, tess));
     const globals = variables.filter((v) => !v.object && (v.type === 'variable' || v.type === 'slide'));
     const lists = variables.filter((v) => !v.object && v.type === 'list');
-    const timer = variables.find((v) => v.type === 'timer') ?? null;
-    const answer = variables.find((v) => v.type === 'answer') ?? null;
+    // (the editor always saves these two; Entry makes them, hidden, where a file has none)
+    const timer = variables.find((v) => v.type === 'timer') ?? variableModel({ id: 'timer', name: '초시계', variableType: 'timer', x: 134, y: -70 }, tess);
+    const answer = variables.find((v) => v.type === 'answer') ?? variableModel({ id: 'answer', name: '대답', variableType: 'answer', x: 150, y: -100 }, tess);
 
     const targets = (project.objects ?? []).map((raw, index) => {
         const sprite = raw.sprite ?? {};

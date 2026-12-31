@@ -5,6 +5,7 @@
 import { STOP, Entity, PenLayer, MAX_CLONES } from './runtime.js';
 import { hex2rgb, isNumber, madeValue } from './helpers.js';
 import * as C from './collide.js';
+import { keepFirstFont } from './text.js';
 import { makeTableOps } from './table.js';
 import { makeExpansion } from './expansion.js';
 import { HATS } from './compiler.js';
@@ -117,6 +118,16 @@ export function makeOps(vm) {
         do yield; while (!done);
     };
     O.save = () => { vm.saves.write(vm); };
+    /**
+     * The clock behind "say for some seconds" and "play and wait". Entry looks at it after the scripts of a
+     * frame, so what waits for it goes on in the frame after that one (the block that only waits has another
+     * clock). wait.over: somebody ended the waiting.
+     */
+    const engineWait = function* (ms, wait = null) {
+        const end = vm.now() + (ms > 0 ? ms : 0);
+        if (vm.tessvm) { do { yield; } while (!wait?.over && vm.now() < end); return; }
+        for (let due = false; !due && !wait?.over;) { due = vm.now() >= end; yield; }
+    };
     O.wait = function* (sec) {
         const end = vm.now() + (60 / vm.fps) * sec * 1000;
         yield;
@@ -196,9 +207,12 @@ export function makeOps(vm) {
         }
         c.visible = src.visible; c.flip = src.flip;
         c.picture = src.picture; c.hsv = src.hsv; c.hue = src.hue; c.brightness = src.brightness; c.alpha = src.alpha;
-        c.text = src.text; c.colour = src.colour; c.bgColor = src.bgColor; c.fontSize = src.fontSize;
+        c.text = src.text || src.type !== 'textBox' || vm.tessvm ? src.text : target.firstText; c.colour = src.colour; c.bgColor = src.bgColor; c.fontSize = src.fontSize;
         c.fontFamily = src.fontFamily; c.fontBold = src.fontBold; c.fontItalic = src.fontItalic;
+        c.firstFontStill = !vm.tessvm && src.fontSize === 20 && src.fontFamily === 'Nanum Gothic' && !src.fontBold && !src.fontItalic;
         c.underLine = src.underLine; c.strike = src.strike; c.textAlign = src.textAlign; c.lineBreak = src.lineBreak;
+        // (a text box without line breaks is measured anew: as wide as the other, not rounded)
+        if (!vm.tessvm && c.type === 'textBox' && !c.lineBreak) { c.width = src.width; if (c.text !== src.text) textChanged(c); }
         vm.raiseOn(c, 'clone');
         const v = src.v;
         const copy = new Array(v.length);
@@ -210,9 +224,10 @@ export function makeOps(vm) {
         c.v = copy;
         target.clones.push(c);
         const list = displayOf(src);
-        let index = list.indexOf(src) - layerCount(src) - src.stamps.length;
-        if (index < 0) index = 0;
-        list.splice(index, 0, c);
+        // Entry puts the clone below the object's pen, fill and stamps, which it takes to lie right under the object. When
+        // the object went to the back without them there is no such place, and the clone comes to lie over everything.
+        const index = list.indexOf(src) - layerCount(src) - src.stamps.length;
+        list.splice(index < 0 ? list.length : index, 0, c);
         if (src.brush) {
             const b = src.brush;
             c.brush = { r: b.r, g: b.g, b: b.b, opacity: b.opacity, thickness: b.thickness, stop: b.stop, has: false, x: 0, y: 0, last: -1 };
@@ -264,7 +279,7 @@ export function makeOps(vm) {
             if (at >= 0) list[at] = e;
             target.entity = e;
             vm.mains[target.index] = e;
-            host.measureText?.(e);
+            host.measureText?.(e, vm.tessvm || target.fontApart);
         }
         if (vm.askToken) { vm.askToken = null; host.hideAsk?.(); }
     }
@@ -484,13 +499,14 @@ export function makeOps(vm) {
     O.setVisible = (e, visible) => { e.visible = visible; };
     O.dialog = (e, message, mode) => { e.dialog = { text: dialogText(message), mode: mode === 'think' ? 'think' : 'speak' }; };
     O.dialogTime = function* (e, message, sec, mode) {
-        const dialog = { text: dialogText(message), mode: mode === 'think' ? 'think' : 'speak' };
-        e.dialog = dialog;
-        const end = vm.now() + sec * 1000;
-        do { yield; } while (vm.now() < end);
-        if (e.dialog) e.dialog = null;
+        const wait = { over: false };
+        O.dialog(e, message, mode);
+        e.dialogWait = wait;
+        yield* engineWait(sec * 1000, wait);
+        if (e.dialog) e.dialog = e.dialogWait = null;
     };
-    O.removeDialog = (e) => { e.dialog = null; };
+    // taking the bubble away also ends the waiting of the script that showed it for some seconds
+    O.removeDialog = (e) => { if (e.dialogWait) e.dialogWait.over = true; e.dialog = null; };
     O.setPicture = (e, value) => {
         if (e.type !== 'sprite') return;
         e.setImage(e.target.getPicture(value));
@@ -504,10 +520,8 @@ export function makeOps(vm) {
         if (which !== 'prev') e.setImage(pictures[index === n - 1 ? 0 : index + 1]);
         else e.setImage(pictures[index === 0 ? n - 1 : index - 1] ?? pictures[n - 1]);
     };
-    const applyEffect = (e) => {
-        e.brightness = clamp(e.brightness, -100, 100);
-        e.alpha = clamp(e.alpha, 0, 1);
-    };
+    // (the transparency is kept between its limits, the brightness goes on beyond them: only what is drawn has a limit)
+    const applyEffect = (e) => { e.alpha = clamp(e.alpha, 0, 1); };
     O.addEffect = (e, effect, v) => {
         if (effect === 'color') e.hsv = v + e.hsv;
         else if (effect === 'brightness') e.brightness = v + e.brightness;
@@ -527,12 +541,15 @@ export function makeOps(vm) {
         e.brightness = 0;
         e.alpha = 1;
     };
-    // The effect block of older Entry versions. Its colour is a turn of the hue in degrees (the
-    // newer block's is another filter), and "opacity" is how opaque the object is.
-    O.addEffectOld = (e, effect, v) => {
-        if (effect === 'color') e.hue = v + e.hue;
-        else if (effect === 'brightness') e.brightness = v + e.brightness;
-        else if (effect === 'opacity') e.alpha += v / 100;
+    // The effect blocks of older Entry versions, two that set and two that add. Their colour is a turn of the hue
+    // in degrees (the newer blocks' is another filter); two of them know "opacity", how opaque the object is, two "transparency".
+    O.oldEffect = (e, block, effect, v) => {
+        const set = block === 'set_effect' || block === 'set_entity_effect';
+        const opaque = block === 'set_effect' || block === 'set_effect_volume';
+        if (effect === 'color') e.hue = set ? v : v + e.hue;
+        else if (effect === 'brightness') e.brightness = set ? v : v + e.brightness;
+        else if (effect === 'opacity' && opaque) e.alpha = set ? v / 100 : e.alpha + v / 100;
+        else if (effect === 'transparency' && !opaque) e.alpha = set ? 1 - v / 100 : e.alpha - v / 100;
         applyEffect(e);
     };
     O.getSize = (e) => e.getSize();
@@ -576,27 +593,30 @@ export function makeOps(vm) {
             case 'BACK': target = 0; break;
             default: return;
         }
-        if (target === current) return;
+        // (-1: one step back over its own pen and stamps when nothing else is below. Entry does not move it then)
+        if (target === current || target === -1) return;
         list.splice(current, 1);
         list.splice(clamp(target, 0, list.length), 0, e);
     };
 
     /* --------------------------------------------------------------- text boxes --- */
 
-    const textChanged = (e) => { e.textVersion++; host.measureText?.(e); };
-    O.setText = (e, text) => { e.text = String(rounded(text)); textChanged(e); };
-    O.appendText = (e, text) => { e.text = `${e.text}${rounded(text)}`; textChanged(e); };
-    O.prependText = (e, text) => { e.text = `${rounded(text)}${e.text}`; textChanged(e); };
+    const textChanged = (e, font = false) => { e.textVersion++; if (font) e.firstFontStill = false; host.measureText?.(e, font); };
+    // (a text box shows every decimal; only what is said in a bubble is rounded to 3)
+    O.setText = (e, text) => { e.text = String(text); textChanged(e); };
+    O.appendText = (e, text) => { e.text = `${e.text}${text}`; textChanged(e); };
+    O.prependText = (e, text) => { e.text = `${text}${e.text}`; textChanged(e); };
     O.textEffect = (e, effect, mode) => {
         const on = mode === 'on';
+        if (effect === 'fontItalic' || effect === 'fontBold') keepFirstFont(e);
         if (effect === 'strike') e.strike = on;
         else if (effect === 'underLine') e.underLine = on;
         else if (effect === 'fontItalic') e.fontItalic = on;
         else if (effect === 'fontBold') e.fontBold = on;
-        textChanged(e);
+        textChanged(e, effect === 'fontItalic' || effect === 'fontBold');
     };
-    O.textFont = (e, family) => { e.fontFamily = String(family); textChanged(e); };
-    const colorText = (c) => (c && c[0] !== '#' && /^[0-9a-f]{3,8}$/i.test(c) ? `#${c}` : c);
+    O.textFont = (e, family) => { keepFirstFont(e); e.fontFamily = String(family); textChanged(e, true); };
+    const colorText = (c) => (c[0] === '#' || (vm.tessvm && !/^[0-9a-f]{3,8}$/i.test(c)) ? c : `#${c}`);
     O.textColor = (e, c) => { e.colour = colorText(c); textChanged(e); };
     O.textBgColor = (e, c) => { e.bgColor = colorText(c); textChanged(e); };
     O.readText = (e, id) => {
@@ -611,8 +631,11 @@ export function makeOps(vm) {
         const end = vm.now() + ms;
         return function* () { do { yield; } while (vm.now() < end); };
     };
+    /** A mistake in a slot nobody waits for (compiler.js, slotsOf): not said, and the script goes on. */
+    O.dropped = (err) => { if (!(err instanceof Error)) throw err; };
     O.playSound = (e, id, from, seconds) => {
         const s = soundOf(e, id);
+        if (s && seconds === Infinity) throw new TypeError("Failed to execute 'start' on 'AudioBufferSourceNode': The provided double value is non-finite."); // (as the browser says to Entry)
         if (s) host.playSound?.(s, { owner: e, start: 0, duration: seconds > 0 ? seconds : 0 });
     };
     O.playSoundRange = (e, id, a, b) => {
@@ -621,18 +644,20 @@ export function makeOps(vm) {
         const start = Math.max(Math.min(a, b), 0);
         host.playSound?.(s, { owner: e, start, duration: Math.max(Math.max(a, b) - start, 0) });
     };
-    O.playSoundWait = function* (e, id, from, seconds) {
+    // seconds: null for the whole sound. Otherwise it is cut off when they have passed (a faster sound gets further in them).
+    O.playSoundWait = function* (e, id, seconds) {
         const s = soundOf(e, id);
         if (!s) { yield; return; }
-        host.playSound?.(s, { owner: e, start: 0, duration: seconds > 0 ? seconds : 0 });
-        yield* durationMs(seconds > 0 ? seconds * 1000 : Math.floor((s.duration * 1000) / vm.speed))();
+        if (seconds === null) host.playSound?.(s, { owner: e, start: 0, duration: 0 });
+        else if (seconds > 0) host.playSound?.(s, { owner: e, start: 0, duration: seconds * vm.speed });
+        yield* engineWait(seconds === null ? Math.floor((s.duration * 1000) / vm.speed) : seconds * 1000);
     };
     // The sound blocks of older Entry versions. seconds: null for the whole sound. A time that is
     // not above 0 stops the sound as soon as it starts; "play and wait" with no such sound waits
     // for ever, as in Entry.
     O.playSoundOld = (e, id, seconds) => {
         const s = soundOf(e, id);
-        if (s && seconds > 0) host.playSound?.(s, { owner: e, start: 0, duration: seconds });
+        if (s && seconds > 0) host.playSound?.(s, { owner: e, start: 0, duration: seconds * vm.speed });
     };
     O.playSoundWaitOld = function* (e, id, seconds) {
         const s = soundOf(e, id);
@@ -641,7 +666,7 @@ export function makeOps(vm) {
             host.playSound?.(s, { owner: e, start: 0, duration: 0 });
             yield* durationMs(Math.floor((s.duration * 1000) / vm.speed))();
         } else {
-            if (seconds > 0) host.playSound?.(s, { owner: e, start: 0, duration: seconds });
+            if (seconds > 0) host.playSound?.(s, { owner: e, start: 0, duration: seconds * vm.speed });
             yield* durationMs(seconds > 0 ? seconds * 1000 : 0)();
         }
     };
@@ -651,11 +676,11 @@ export function makeOps(vm) {
         const start = Math.max(Math.min(a, b), 0);
         const length = Math.max(Math.max(a, b) - start, 0);
         host.playSound?.(s, { owner: e, start, duration: length });
-        yield* durationMs((length * 1000) / vm.speed)();
+        yield* engineWait(Math.abs(a - b) * 1000); // (whatever the speed of the sounds is)
     };
     O.volume = () => vm.volume * 100;
     O.setVolume = (v) => { vm.volume = clamp(v / 100, 0, 1); host.setVolume?.(vm.volume); };
-    O.changeVolume = (v) => O.setVolume(vm.volume * 100 + v);
+    O.changeVolume = (v) => { vm.volume = clamp(v / 100 + vm.volume, 0, 1); host.setVolume?.(vm.volume); };
     O.speed = () => vm.speed;
     O.setSpeed = (v) => { vm.speed = clamp(v, 0.5, 2); host.setSpeed?.(vm.speed); };
     O.changeSpeed = (v) => O.setSpeed(vm.speed + v);
@@ -847,7 +872,7 @@ export function makeOps(vm) {
             width: e.width, height: e.height, picture: e.picture, hsv: e.hsv, hue: e.hue, brightness: e.brightness, alpha: e.alpha,
             text: e.text, colour: e.colour, bgColor: e.bgColor, fontSize: e.fontSize, fontFamily: e.fontFamily,
             fontBold: e.fontBold, fontItalic: e.fontItalic, underLine: e.underLine, strike: e.strike,
-            textAlign: e.textAlign, lineBreak: e.lineBreak, textVersion: e.textVersion,
+            textAlign: e.textAlign, lineBreak: e.lineBreak, textVersion: e.textVersion, firstFont: e.firstFont, firstFontStill: e.firstFontStill,
         };
         const list = displayOf(e);
         const at = list.indexOf(e);
@@ -865,7 +890,7 @@ export function makeOps(vm) {
     O.touching = (e, id) => {
         if (!e.visible) return false;
         if (typeof id === 'string' && id.indexOf('wall') >= 0) return C.touchesWall(e, id, 0.2);
-        if (id === 'mouse') return C.hitsPoint(e, vm.mouse.x, vm.mouse.y);
+        if (id === 'mouse') return vm.mouse.moved && C.hitsPoint(e, vm.mouse.x, vm.mouse.y); // (before that nothing touches it, though it reads 0, 0)
         const target = vm.targetById.get(id);
         if (!target) return false;
         const main = target.entity;

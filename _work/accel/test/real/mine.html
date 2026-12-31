@@ -3,6 +3,8 @@
 <title>accelerator under test</title>
 <script type="module">
 import { Vm } from '../../src/runtime.js';
+import { measureTextBox, textBounds, inkAt } from '../../src/text.js';
 window.AccelVm = Vm;
+window.AccelText = { measureText: measureTextBox, textBounds, textInk: inkAt };
 window.accelReady = true;
 </script>

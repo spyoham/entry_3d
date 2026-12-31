@@ -58,6 +58,9 @@ export class PenLayer {
     }
 }
 
+/** The font every text box of Entry begins with, as a work's file has it. */
+const FIRST_FONT = '20px Nanum Gothic';
+
 export class Entity {
     constructor(target, isClone) {
         this.target = target;
@@ -98,12 +101,15 @@ export class Entity {
         this.textAlign = 0;
         this.lineBreak = false;
         this.textVersion = 0;
+        this.firstFontStill = false; // a text box whose font Entry has never set: 20px Nanum Gothic from the beginning (text.js, lineHeightOf)
+        this.firstFont = null; // of a box that breaks lines: its font before the work changed it (text.js, firstLine)
         this.brush = null;
         this.paint = null;
         this.brushLayer = null;
         this.paintLayer = null;
         this.stamps = [];
         this.dialog = null;
+        this.dialogWait = null; // the wait of the script that shows it for some seconds
         this.voice = { speaker: 'kyuri', speed: 0, pitch: 0, volume: 1 };
         this.v = null;
         this.removed = false;
@@ -205,6 +211,7 @@ class Target {
         this.clones = [];
         this.threads = [];
         this.hats = { start: [], mouseDown: [], mouseUp: [], objDown: [], objUp: [], scene: [], clone: [], key: new Map(), message: new Map() };
+        this.firstText = String(model.text || model.name); // a text box: what its clone says when it says nothing itself
     }
     getPicture(value) {
         let picture = this.found.get(value);
@@ -241,7 +248,7 @@ class Target {
         e.height = Number(m.height ?? 0);
         e.visible = m.visible !== false;
         if (this.objectType === 'textBox') {
-            e.text = String(this.model.text ?? m.text ?? '');
+            e.text = this.vm.tessvm ? String(this.model.text ?? m.text ?? '') : String(m.text || this.firstText);
             e.colour = String(m.colour ?? '#000000');
             e.bgColor = String(m.bgColor ?? 'transparent');
             e.textAlign = Number(m.textAlign ?? 0);
@@ -250,9 +257,11 @@ class Target {
             e.strike = Boolean(m.strike);
             const font = parseFont(m.font ?? '20px Nanum Gothic');
             e.fontSize = Number(m.fontSize) || font.size;
+            this.fontApart = !this.vm.tessvm && e.fontSize !== font.size; // (then Entry measures the height too)
             e.fontFamily = font.family;
             e.fontBold = font.bold;
             e.fontItalic = font.italic;
+            e.firstFontStill = m.font === FIRST_FONT && !this.fontApart && !this.vm.tessvm;
             e.regX = 0;
             e.regY = 0;
         } else {
@@ -336,7 +345,7 @@ export class Vm {
         this.pending = null; // 'stop' | 'restart', carried out after the frame
         this.castQueue = [];
         this.keys = new Set();
-        this.mouse = { x: 0, y: 0, down: false, clicked: null };
+        this.mouse = { x: 0, y: 0, moved: false, down: false, clicked: null }; // moved: it has been over the stage
         this.answerValue = 0;
         this.askToken = null;
         this.askOwner = null;
@@ -453,7 +462,7 @@ export class Vm {
             e.v = target.initialLocals();
             target.entity = e;
             this.mains[target.index] = e;
-            this.host.measureText?.(e);
+            this.host.measureText?.(e, target.fontApart);
         }
         for (const scene of this.scenes) {
             const list = this.display.get(scene.id);
@@ -734,6 +743,7 @@ export class Vm {
     mouseMove(x, y) {
         this.mouse.x = Math.round(x * 10) / 10;
         this.mouse.y = Math.round(y * 10) / 10;
+        this.mouse.moved = true;
     }
     /** `picked` is the entity under the pointer (or null). */
     mouseDown(picked) {

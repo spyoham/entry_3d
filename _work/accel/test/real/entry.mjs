@@ -36,7 +36,11 @@ export async function pagePrepare({ project, seed }) {
     }
     if (!E.engine.isState('stop')) await E.engine.toggleStop();
     if (window.__loaded && E.clearProject) E.clearProject();
+    E.Loader.loaded = false;
     await E.loadProject(project);
+    // when the last picture is there Entry puts the objects in order once more, and drops the clones made by then: on the
+    // site a work starts after that
+    for (let i = 0; i < 300 && !(E.Loader.loaded && E.Loader.isLoaded()); i++) await new Promise((r) => setTimeout(r, 10));
     window.__loaded = true;
     if (!window.__gate) {
         // The engine's own timer calls update(); let it through only when a test asks for a frame.
@@ -51,6 +55,8 @@ export async function pagePrepare({ project, seed }) {
     if (!window.__alert) {
         window.__alert = E.toast.alert;
         E.toast.alert = (title, message) => { window.__errors.push(`${title}: ${message}`); };
+        const stop = E.Utils.stopProjectWithToast; // (which block stopped the work, and why)
+        E.Utils.stopProjectWithToast = function (scope, message, error) { window.__errors.push(`${scope?.block?.type ?? scope?.type}: ${error?.message ?? error ?? message}`); return stop.apply(this, arguments); };
     }
 }
 
@@ -135,10 +141,20 @@ export function pageCollect() {
     // (the clones' looks too. Not the width of a text box of one line: Entry measures the letters, the tests' works say anything)
     const lookOf = (e) => ({ ...(e.type === 'textBox' && !e.getLineBreak() ? {} : { regX: e.getRegX(), regY: e.getRegY(), width: e.getWidth(), height: e.getHeight() }),
         text: e.getText ? String(e.getText() ?? '') : '', alpha: e.effect?.alpha ?? 1, brightness: e.effect?.brightness ?? 0 });
+    // the pen, the fill and the effects of an object, and what lies over what
+    const penOf = (e) => {
+        const say = (p) => [p.thickness ?? 0, p.opacity, p.rgb.r, p.rgb.g, p.rgb.b, !!p.stop].join(' ');
+        return { brush: e.brush && e.shapes.length ? say(e.brush) : '', paint: e.paint && e.paintShapes.length ? say({ ...e.paint, rgb: e.paint.rgb, opacity: e.paint.opacity, stop: e.paint.stop, thickness: 0 }) : '',
+            dialog: e.dialog ? `${e.dialog.mode_}: ${e.dialog.message_.replace(/\n/g, '')}` : '', look: e.type === 'textBox' ? [e.fontType, e.fontSize, e.colour, e.bgColor, !!e.fontBold, !!e.fontItalic, !!e.underLine, !!e.strike].join(' ') : '',
+            effects: [e.effect?.alpha ?? 1, e.effect?.brightness ?? 0, e.effect?.hue ?? 0, e.effect?.hsv ?? 0].join(' ') };
+    };
+    const label = (e) => e.parent.id + (e.isClone ? '#' + e.parent.clonedEntities.indexOf(e) : '');
+    out.order = [...(E.stage.selectedObjectContainer?.children ?? [])].filter((c) => c.entity?.parent).map((c) => label(c.entity) + (c === c.entity.object ? '' : c.entity.shapes.includes(c) ? ' brush' : c.entity.paintShapes.includes(c) ? ' paint' : ' stamp')).join(', ');
+    out.shown = [...E.variableContainer.variables_, ...E.variableContainer.lists_, ...(E.engine.projectTimer ? [E.engine.projectTimer] : [])].filter((v) => v.isVisible()).map((v) => (v === E.engine.projectTimer ? 'timer' : v.getId())).sort().join(', ');
     for (const o of E.container.getAllObjects()) {
         const e = o.entity;
-        out.objects.push({ id: o.id, name: o.name, ...stateOf(e), clones: o.clonedEntities.length,
-            text: e.getText ? String(e.getText()) : '', each: o.clonedEntities.map((c) => ({ ...stateOf(c), ...lookOf(c) })) });
+        out.objects.push({ id: o.id, name: o.name, ...stateOf(e), ...penOf(e), clones: o.clonedEntities.length,
+            text: e.getText ? String(e.getText()) : '', each: o.clonedEntities.map((c) => ({ ...stateOf(c), ...lookOf(c), ...penOf(c) })) });
     }
     return out;
 }
@@ -153,6 +169,28 @@ export async function openRealEntry({ headed = false } = {}) {
     const { chromium } = require('playwright');
     const browser = await chromium.launch({ headless: !headed });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    // The page is not the site's own, so its pictures of the walls would spoil the canvas on which Entry looks whether two
+    // things touch: they are asked for, and given, as pictures that may be read.
+    await context.addInitScript(() => {
+        const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+        Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(v) { if (/^https?:/.test(v) && !this.crossOrigin) this.crossOrigin = 'anonymous'; src.set.call(this, v); } });
+        // The fonts of the site are not in both pages: every letter is as wide as its code says, so that the widths of the
+        // text boxes (and with them their sizes) can be compared.
+        const letters = function (text) {
+            const size = parseFloat(/([\d.]+)px/.exec(this.font)?.[1] ?? 10);
+            let width = 0;
+            for (const c of String(text)) width += size * (0.3 + (c.codePointAt(0) % 7) / 10);
+            return { width, actualBoundingBoxAscent: size * 0.8, actualBoundingBoxDescent: size * 0.2, actualBoundingBoxLeft: 0, actualBoundingBoxRight: width, fontBoundingBoxAscent: size * 0.9, fontBoundingBoxDescent: size * 0.2 };
+        };
+        CanvasRenderingContext2D.prototype.measureText = letters;
+        OffscreenCanvasRenderingContext2D.prototype.measureText = letters;
+    });
+    await context.route(/^https:\/\/playentry\.org\/.*\.(png|jpe?g|svg)(\?.*)?$/, async (route) => {
+        try {
+            const response = await route.fetch();
+            await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } });
+        } catch { /* the browser was closed meanwhile */ }
+    });
     const problems = [];
 
     async function enginePage() {
@@ -204,20 +242,26 @@ export async function openRealEntry({ headed = false } = {}) {
      * alone, by the real clock, which is kept aside before the page's clock is replaced). Only the
      * first run of a browser can be timed: the clock, once installed, is there for every later page
      * of the browser from its first moment (performance, Date and event times alike).
+     * opts.keep: the page stays for the next such run (opening one takes some seconds).
      */
     let clockInstalled = false;
+    let keptPage = null;
     async function runVirtual(project, ticks, opts = {}) {
         const stepMs = opts.stepMs ?? 20;
-        const { page, frame } = await enginePage();
+        const again = opts.keep ? keptPage : null;
+        const { page, frame } = again ?? await enginePage();
+        if (opts.keep) keptPage = { page, frame };
         try {
-            await frame.evaluate(pagePrepare, { project, seed: opts.seed ?? null });
+            if (!again) await frame.evaluate(pagePrepare, { project, seed: opts.seed ?? null });
             if (opts.timed) {
                 if (clockInstalled) throw new Error('runVirtual: only the first run of a browser can be timed');
                 await frame.evaluate(() => { window.__realNow = performance.now.bind(performance); window.__tickMs = 0; });
             }
             clockInstalled = true;
-            await page.clock.install();
-            await page.clock.pauseAt(new Date(Date.now() + 60000));
+            if (!again) {
+                await page.clock.install();
+                await page.clock.pauseAt(new Date(Date.now() + 60000));
+            }
             // what waits on a timer inside the page only goes on while the clock is pushed
             const pumped = async (promise) => {
                 let settled = false;
@@ -227,6 +271,7 @@ export async function openRealEntry({ headed = false } = {}) {
                 if (failure) throw failure;
                 return promise;
             };
+            if (again) await pumped(frame.evaluate(pagePrepare, { project, seed: opts.seed ?? null }));
             await pumped(frame.evaluate(pageStart));
             const clockBase = await frame.evaluate(() => Date.now()); // the calendar the work sees is this plus stepMs a frame
             let done = 0;
@@ -240,9 +285,13 @@ export async function openRealEntry({ headed = false } = {}) {
             out.ticks = done;
             out.clockBase = clockBase;
             if (opts.timed) out.ms = await frame.evaluate(() => window.__tickMs);
+            if (opts.keep) await pumped(frame.evaluate(pageStop));
             return out;
+        } catch (err) {
+            keptPage = null;
+            throw err;
         } finally {
-            await page.close();
+            if (!opts.keep) await page.close();
         }
     }
 

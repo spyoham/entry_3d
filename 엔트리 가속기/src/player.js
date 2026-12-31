@@ -21,7 +21,7 @@ import { loadAssets } from './assets.js';
 import { AudioOut } from './audio.js';
 import { Extras } from './extras.js';
 import { Bridge } from './bridge.js';
-import { measureTextBox } from './text.js';
+import { measureTextBox, fontsArrived, textBounds, inkAt } from './text.js';
 import { pick } from './collide.js';
 import { CloudLink } from './cloud.js';
 import { Saves, usesSaves } from './save.js';
@@ -543,9 +543,10 @@ export class Player {
     fontsReady() {
         const vm = this.vm;
         if (!vm) return;
+        fontsArrived();
         this.renderer?.fontsChanged();
         this.dirty = true;
-        if (!vm.running) for (const item of vm.displayList) if (item.kind === 'entity' && item.type === 'textBox') measureTextBox(item);
+        if (!vm.running) for (const item of vm.displayList) if (item.kind === 'entity' && item.type === 'textBox') measureTextBox(item, item.target.fontApart);
     }
 
     /** The threads for heavy loops (threads.js): in the JS mode, on a page that may share its memory with them. */
@@ -563,6 +564,8 @@ export class Player {
         const user = this.opts.user ?? {};
         return {
             measureText: measureTextBox,
+            textBounds,
+            textInk: inkAt,
             notice: (text) => this.toast(text),
             showAsk: () => this.overlay?.showAsk(),
             hideAsk: () => this.overlay?.hideAsk(),

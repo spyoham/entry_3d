@@ -119,6 +119,13 @@ export const HATS = {
 };
 const MATH_OPS = new Set(['square', 'root', 'sin', 'cos', 'tan', 'asin_radian', 'acos_radian', 'atan_radian', 'log', 'ln',
     'unnatural', 'floor', 'ceil', 'round', 'factorial', 'abs']);
+/** Blocks Entry has that do nothing when they run. */
+const IDLE = /^(?:test_wrapper$|whalesbot_eagle_1001_)/;
+/** Blocks whose value is a promise in Entry though no server is asked. */
+const PROMISES = /^robotis_kkokdu_lite_/;
+/** Blocks that do something and are one call: in a slot for a value they do it every time the slot is read. */
+const COMMANDS = new Set(['set_variable', 'change_variable', 'add_value_to_list', 'remove_value_from_list', 'insert_value_to_list', 'change_value_list_index', 'sound_something_with_block', 'sound_something_second_with_block',
+    'move_x', 'move_y', 'locate_x', 'locate_y', 'locate_xy', 'show', 'hide', 'message_cast', 'create_clone', 'text_write', 'text_append', 'text_prepend']);
 const LOOP_TRICK = { continue_repeat: 2, stop_repeat: 3 }; // the values Entry's flow constants have
 
 // Marks around every loop in the code being written; promoteGlobals() takes them out again.
@@ -141,6 +148,9 @@ const QUIET_OPS = new Set(['spin', 'timerValue', 'mouseX', 'mouseY', 'isClicked'
     'stopDrawing', 'startFill', 'stopFill', 'setFillColor', 'eraseAll', 'stamp']);
 const TOKEN_RE = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|[A-Za-z_$][\w$]*/g;
 const GLOBAL_WRITE_RE = /\bG(\d+)\s*(?:\+\+|--|(?:[-+*\/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=(?!=))|(?:\+\+|--)\s*G(\d+)\b/g;
+
+/** Statements that change nothing but the own variables of the function they are in. */
+const CALCULATES = new Set(['set_func_variable', '_if', 'if_else', 'repeat_basic', 'repeat_while_true', 'repeat_inf', 'stop_repeat', 'continue_repeat', 'comment']);
 
 /** Blocks that wait by themselves: carrying a loop trick in a slot, they keep the loop going. */
 const STAYING = new Set([
@@ -863,7 +873,8 @@ export class Compiler {
             /* ----- flow ----- */
             case 'wait_second': {
                 cx.yielded = true;
-                return line(`yield* ${this.op('wait')}(${this.num(p[0], cx)});`);
+                const time = this.val(p[0], cx);
+                return line(this.waiting(`${this.op('wait')}(${this.numOf(time)})`, p, [time]));
             }
             case 'repeat_basic': {
                 const count = this.val(p[0], cx);
@@ -1042,9 +1053,11 @@ export class Compiler {
                 }
                 return line(`${this.hp('lset')}(${ls.c}, ${at.c}, ${value});`);
             }
-            case 'ask_and_wait':
+            case 'ask_and_wait': {
                 cx.yielded = true;
-                return line(`yield* ${this.op('ask')}(e, ${this.raw(p[0], cx)});`);
+                const question = this.val(p[0], cx);
+                return line(this.waiting(`${this.op('ask')}(e, ${question.c})`, p, [question]));
+            }
             case 'set_visible_answer': return line(`${this.op('showAnswer')}(${this.field(p[0], cx)} !== 'HIDE');`);
 
             /* ----- moving ----- */
@@ -1060,12 +1073,14 @@ export class Compiler {
             case 'move_xy_time': case 'locate_xy_time': case 'rotate_by_time': case 'direction_relative_duration': {
                 cx.yielded = true;
                 const name = { move_xy_time: 'moveXYTime', locate_xy_time: 'locateXYTime', rotate_by_time: 'rotateByTime', direction_relative_duration: 'directionByTime' }[type];
-                const args = (type === 'rotate_by_time' || type === 'direction_relative_duration' ? [p[0], p[1]] : [p[0], p[1], p[2]]).map((q) => this.num(q, cx));
-                return line(`yield* ${this.op(name)}(e, ${args.join(', ')});`);
+                const args = (type === 'rotate_by_time' || type === 'direction_relative_duration' ? [p[0], p[1]] : [p[0], p[1], p[2]]).map((q) => this.val(q, cx));
+                return line(this.waiting(`${this.op(name)}(e, ${args.map((v) => this.numOf(v)).join(', ')})`, p, args));
             }
-            case 'locate_object_time':
+            case 'locate_object_time': {
                 cx.yielded = true;
-                return line(`yield* ${this.op('locateObjectTime')}(e, ${this.num(p[0], cx)}, ${this.field(p[1], cx)});`);
+                const time = this.val(p[0], cx);
+                return line(this.waiting(`${this.op('locateObjectTime')}(e, ${this.numOf(time)}, ${this.field(p[1], cx)})`, p, [time]));
+            }
             case 'rotate_relative': return line(`${this.op('setRotation')}(e, ${this.num(p[0], cx)} + e.rotation);`);
             case 'direction_relative': return line(`${this.op('setDirection')}(e, ${this.num(p[0], cx)} + e.direction);`);
             case 'rotate_absolute': return line(`${this.op('setRotation')}(e, ${this.num(p[0], cx)});`);
@@ -1076,18 +1091,19 @@ export class Compiler {
             case 'show': return line(`${this.op('setVisible')}(e, true);`);
             case 'hide': return line(`${this.op('setVisible')}(e, false);`);
             case 'dialog': return line(`${this.op('dialog')}(e, ${this.raw(p[0], cx)}, ${this.field(p[1], cx)});`);
-            case 'dialog_time':
+            case 'dialog_time': {
                 cx.yielded = true;
-                return line(`yield* ${this.op('dialogTime')}(e, ${this.raw(p[0], cx)}, ${this.num(p[1], cx)}, ${this.field(p[2], cx)});`);
+                const says = this.val(p[0], cx);
+                const time = this.val(p[1], cx);
+                return line(this.waiting(`${this.op('dialogTime')}(e, ${says.c}, ${this.numOf(time)}, ${this.field(p[2], cx)})`, p, [says, time]));
+            }
             case 'remove_dialog': return line(`${this.op('removeDialog')}(e);`);
             case 'change_to_some_shape': return line(`${this.op('setPicture')}(e, ${this.raw(p[0], cx)});`);
             case 'change_to_next_shape': return line(`${this.op('nextPicture')}(e, ${this.field(p[0], cx)});`);
-            case 'add_effect_amount': case 'set_effect_amount': return line(`${this.op('addEffect')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
+            case 'add_effect_amount': return line(`${this.op('addEffect')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
             case 'change_effect_amount': return line(`${this.op('setEffect')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
-            case 'set_effect': case 'set_entity_effect':
-                return line(text(p[0]) === 'opacity'
-                    ? `${this.op('setEffect')}(e, 'transparency', 100 - ${this.num(p[1], cx)});`
-                    : `${this.op('setEffect')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
+            case 'set_effect': case 'set_entity_effect': case 'set_effect_amount': case 'set_effect_volume':
+                return line(`${this.op('oldEffect')}(e, '${block.type}', ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
             case 'erase_all_effects': return line(`${this.op('resetEffects')}(e);`);
             case 'change_scale_size': return line(`${this.op('setSize')}(e, ${this.op('getSize')}(e) + ${this.num(p[0], cx)});`);
             case 'set_scale_size': return line(`${this.op('setSize')}(e, ${this.num(p[0], cx)});`);
@@ -1113,15 +1129,13 @@ export class Compiler {
             case 'sound_something_with_block': return line(`${this.op('playSound')}(e, ${this.str(p[0], cx)}, 0, 0);`);
             case 'sound_something_second_with_block': return line(`${this.op('playSound')}(e, ${this.str(p[0], cx)}, 0, ${this.num(p[1], cx)});`);
             case 'sound_from_to': return line(`${this.op('playSoundRange')}(e, ${this.str(p[0], cx)}, ${this.num(p[1], cx)}, ${this.num(p[2], cx)});`);
-            case 'sound_something_wait_with_block':
+            case 'sound_something_wait_with_block': case 'sound_something_second_wait_with_block': case 'sound_from_to_and_wait': {
                 cx.yielded = true;
-                return line(`yield* ${this.op('playSoundWait')}(e, ${this.str(p[0], cx)}, 0, 0);`);
-            case 'sound_something_second_wait_with_block':
-                cx.yielded = true;
-                return line(`yield* ${this.op('playSoundWait')}(e, ${this.str(p[0], cx)}, 0, ${this.num(p[1], cx)});`);
-            case 'sound_from_to_and_wait':
-                cx.yielded = true;
-                return line(`yield* ${this.op('playSoundRangeWait')}(e, ${this.str(p[0], cx)}, ${this.num(p[1], cx)}, ${this.num(p[2], cx)});`);
+                const sound = this.val(p[0], cx);
+                const times = type === 'sound_something_wait_with_block' ? [] : type === 'sound_from_to_and_wait' ? [this.val(p[1], cx), this.val(p[2], cx)] : [this.val(p[1], cx)];
+                const args = times.length ? times.map((v) => this.numOf(v)).join(', ') : 'null';
+                return line(this.waiting(`${this.op(type === 'sound_from_to_and_wait' ? 'playSoundRangeWait' : 'playSoundWait')}(e, ${this.strOf(sound)}, ${args})`, p, [sound, ...times]));
+            }
             case 'sound_volume_change': return line(`${this.op('changeVolume')}(${this.num(p[0], cx)});`);
             case 'sound_volume_set': return line(`${this.op('setVolume')}(${this.num(p[0], cx)});`);
             case 'sound_speed_change': return line(`${this.op('changeSpeed')}(${this.num(p[0], cx)});`);
@@ -1165,9 +1179,11 @@ export class Compiler {
 
             /* ----- speech, timer ----- */
             case 'read_text': return line(`${this.op('speak')}(e, ${this.str(p[0], cx)});`);
-            case 'read_text_wait_with_block':
+            case 'read_text_wait_with_block': {
                 cx.yielded = true;
-                return line(`yield* ${this.op('speakWait')}(e, ${this.str(p[0], cx)});`);
+                const says = this.val(p[0], cx);
+                return line(this.waiting(`${this.op('speakWait')}(e, ${this.strOf(says)})`, p, [says]));
+            }
             case 'set_tts_property': return line(`${this.op('setVoice')}(e, ${this.field(p[0], cx)}, ${this.field(p[1], cx)}, ${this.field(p[2], cx)});`);
             case 'choose_project_timer_action': return line(`${this.op('timerAction')}(${this.field(p[1], cx)});`);
             case 'reset_project_timer': return line(`${this.op('timerAction')}('RESET');`);
@@ -1176,7 +1192,6 @@ export class Compiler {
 
             /* ----- blocks of older Entry versions, which old works still carry ----- */
             case 'change_to_nth_shape': return line(`${this.op('setPicture')}(e, ${this.field(p[0], cx)});`);
-            case 'set_effect_volume': return line(`${this.op('addEffectOld')}(e, ${this.field(p[0], cx)}, ${this.num(p[1], cx)});`);
             case 'set_object_order': return '';
             case 'rotate_by_angle': return line(`${this.op('setRotation')}(e, e.rotation + ${this.num(p[0], cx)});`);
             case 'rotate_by_angle_dropdown': return line(`${this.op('setRotation')}(e, e.rotation + Number(${this.field(p[0], cx)}));`);
@@ -1209,12 +1224,35 @@ export class Compiler {
                         cx.tailDone = true;
                         return line(`if (!(yield* ${this.op(cx.fn ? 'backLF' : 'backL')}(${call.back}))) yield;`);
                     }
+                    if (this.fy.get(type.slice(5)) && !call.back && p.some((q) => this.leavesTraces(q))) return line(this.waiting(call.code, p, call.args));
                     return line(`${call.c};`);
                 }
                 if (HATS[type]) return '';
-                this.note(type);
-                return line(`/* ${type.replace(/\*\//g, '')} */`);
+                if (!IDLE.test(type)) this.note(type);
+                return line(this.slotsOf(block, cx) || `/* ${type.replace(/\*\//g, '')} */`);
         }
+    }
+
+    /**
+     * What the slots of a block do that does nothing itself (or is not known): Entry works them out all the same. When one
+     * of them is a promise there, a mistake in it ends that slot only and says nothing, while the script goes on: some
+     * works find out in this way whether a sound has arrived.
+     */
+    slotsOf(block, cx) {
+        const done = (block.params ?? []).filter(isBlock).map((q) => this.val(q, cx)).filter((v) => v.imp).map((v) => `${v.c};`).join(' ');
+        const promised = (q) => isBlock(q) && (PROMISES.test(q.type) || (q.params ?? []).some(promised));
+        return done && block.params.some(promised) ? `try { ${done} } catch (E) { ${this.op('dropped')}(E); }` : done;
+    }
+    /** A block that does something, in a slot that wants a value (tools that write blocks make these): it is done, and nothing is read. null: not possible here. */
+    command(block, cx) {
+        if (block.statements?.some((list) => list?.length)) return null;
+        const unknown = new Map(this.unknown);
+        const code = this.stmt(block, cx, '').trim();
+        const bare = code.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+        if (/^\/\*[^*]*\*\/$/.test(bare) && IDLE.test(block.type)) return { c: 'undefined', t: U };
+        if (/^(?!(?:if|for|while|do|switch|try|return|const|let|var|throw|break|continue)\b)[^;{}]+;$/.test(bare) && !/\byield\b|\/\*/.test(bare)) return { c: `(${code.slice(0, -1)}, undefined)`, t: U, imp: true };
+        this.unknown = unknown;
+        return null;
     }
 
     tmpLoop(cx) {
@@ -1445,6 +1483,33 @@ export class Compiler {
     }
 
     raw(param, cx) { return this.val(param, cx).c; }
+
+    /**
+     * A block that waits; `values` are what its slots gave. Entry works the slots out anew every time it comes back to the
+     * block, every frame of the wait: that shows when a function of the work in one of them does something besides.
+     */
+    waiting(call, params, values) {
+        const again = values.filter((v, i) => this.leavesTraces(params[i])).map((v) => `${v.c};`).join(' ');
+        return again ? `for (let W = ${call}, w; !(w = W.next()).done;) { yield w.value; ${again} }` : `yield* ${call};`;
+    }
+    /** Does working this value out change anything besides giving it (or draw a random number)? */
+    leavesTraces(param) {
+        if (!isBlock(param)) return false;
+        if (param.type === 'calc_rand' || param.type === 'true_or_false') return true;
+        if (param.type.startsWith('func_') ? this.leaving().has(param.type.slice(5)) : COMMANDS.has(param.type)) return true;
+        return (param.params ?? []).some((q) => this.leavesTraces(q));
+    }
+    /** The functions of the work that do: all but those that only calculate with their own variables. */
+    leaving() {
+        if (this.leavingFns) return this.leavingFns;
+        const found = this.leavingFns = new Set();
+        const does = (list) => list.some((block) => isBlock(block) && (!CALCULATES.has(block.type) || (block.params ?? []).some((q) => this.leavesTraces(q)) || (block.statements ?? []).some(does)));
+        for (let size = -1; size !== found.size;) {
+            size = found.size;
+            for (const fn of this.fns) if (!found.has(fn.id) && (does(fn.body) || this.leavesTraces(fn.ret))) found.add(fn.id);
+        }
+        return found;
+    }
 
     /** getNumberValue: parseFloat(v) || 0 */
     num(param, cx) { return this.numOf(this.val(param, cx)); }
@@ -1698,6 +1763,9 @@ export class Compiler {
                 const slot = cx.fn?.paramIndex.get(type);
                 if (slot !== undefined) return { c: `p${slot}`, t: this.pt.get(cx.fn.id)[slot] };
                 if (/^(?:stringParam|booleanParam)_/.test(type)) return { c: 'null', t: U, k: null };
+                if (type === 'robotis_kkokdu_lite_mic') return { c: '0', t: I, k: 0 }; // (without the robot; a promise in Entry, see slotsOf)
+                const command = this.command(block, cx);
+                if (command) return command;
                 this.note(type);
                 return { c: 'null', t: U, k: null };
             }
@@ -1713,10 +1781,12 @@ export class Compiler {
         }
         const types = this.pt.get(fn.id);
         const args = ['e'];
+        const values = [];
         for (let i = 0; i < fn.params.length; i++) {
             const v = this.valRaw(p[i], cx, fn.id + '#' + i);
             if ((types[i] | v.t) !== types[i]) { types[i] |= v.t; this.changed = true; }
             args.push(v.c);
+            values.push(v);
         }
         const gen = this.fy.get(fn.id);
         if (gen) cx.yielded = true;
@@ -1728,7 +1798,7 @@ export class Compiler {
             const wrap = this.op(`back${cx.fn ? 'F' : 'S'}${asValue ? 'V' : ''}`);
             return { c: `(yield* ${wrap}(${code}))`, t: asValue ? this.rt.get(fn.id) : U, imp: true, back: asValue ? null : code };
         }
-        return { c: gen && !bare ? `(yield* ${code})` : code, t: asValue ? this.rt.get(fn.id) : U, imp: true };
+        return { c: gen && !bare ? `(yield* ${code})` : code, t: asValue ? this.rt.get(fn.id) : U, imp: true, code, args: values };
     }
 
     /* ---------------------------------------------------------------------- arithmetic --- */
