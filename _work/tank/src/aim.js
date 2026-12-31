@@ -101,7 +101,10 @@ function eyeStep(adt) {
     f = 12; if (viB == 2) f = 7.5; if (mod(Math.floor($M_BUTTONS / 2), 2) == 1) f = f * 0.6; look(viA + a * 0.3, viP + a, 0, f); ox = cX + fX * 6; oy = cY + fY * 6; oz = cZ + fZ * 6; dx = fX; dy = fY; dz = fZ; noTr = 1; anyH = 0; trace(4000); noTr = 0; tgD = 0; if (hK > 0) tgD = hT + 6; gmO = 0; gmC = 0; gmD = 0;
   } else if (viM == 1 && UAL[c] > 0) {
     // on the gun, lower than it by what the range asks for
-    gunAt(c, 0); x = TKS[k + 16]; y = TKS[k + 17]; z = TKS[k + 18] + 0.12; cX = gnX + gnL * x + gnA * y + gnU * z; cY = gnY + gnM * x + gnB * y + gnV * z; cZ = gnZ + gnN * x + gnC * y + gnW * z;
+    gunAt(c, 0); x = TKS[k + 16]; y = TKS[k + 17]; z = TKS[k + 18] + 0.12;
+    // (a periscope stands on the roof: where the gun would swing it down into the turret it stays, only its mirror turns)
+    if (y > 0.3) { p = sind(TGU[c]); h = cosd(TGU[c]); if (y * h + z * p < y) { l = y * h - z * p; z = y * p + z * h; y = l * 1; } }
+    cX = gnX + gnL * x + gnA * y + gnU * z; cY = gnY + gnM * x + gnB * y + gnV * z; cZ = gnZ + gnN * x + gnC * y + gnW * z;
     f = TKS[k + 18 + viZ] / SGR; if (mod(Math.floor($M_BUTTONS / 2), 2) == 1) f = f / 2; p = asind(gnV); l = cosd(p); p = p - rise(s, rgS); d = ang(gnU, gnW) - rgL; h = 0 - gnM / l; if (h > 0.9) h = 0.9; if (h < -0.9) h = -0.9;
     // (f: what is seen from the top of the picture to its bottom)
     look(d + a * 0.3, p + a, asind(h), 2 * atand(tand(f / 2) * 1.7778));

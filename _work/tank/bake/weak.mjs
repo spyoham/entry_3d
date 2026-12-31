@@ -9,12 +9,12 @@ const PX = 50, WORTH = { ammo: 3, commander: 2, gunner: 2, loader: 2, driver: 2,
 function seen(tris, ang, slant) {
     const s = Math.sin(ang * Math.PI / 180), c = Math.cos(ang * Math.PI / 180), w = [s, 0, c], u = [-c, 0, s], P = [];
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const t of tris) { const k = t.n[0] * w[0] + t.n[2] * w[2]; if (k < 0.02 || t.a <= 0) continue; const q = [0, 3, 6].map((i) => [(t.v[i] * u[0] + t.v[i + 2] * u[2]) / PX, t.v[i + 1] / PX, t.v[i] * w[0] + t.v[i + 2] * w[2]]); for (const p of q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } P.push([q, k, t.a]); }
+    for (const t of tris) { const k = t.n[0] * w[0] + t.n[2] * w[2]; if (k < 0.02 || t.a <= 0) continue; const q = [0, 3, 6].map((i) => [(t.v[i] * u[0] + t.v[i + 2] * u[2]) / PX, t.v[i + 1] / PX, t.v[i] * w[0] + t.v[i + 2] * w[2]]); for (const p of q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } P.push([q, k, t.a, t.e]); }
     x0 = Math.floor(x0); y0 = Math.floor(y0); const W = Math.ceil(x1) - x0 + 1, H = Math.ceil(y1) - y0 + 1, px = Array.from({ length: W * H }, () => []);
-    for (const [[a, b, d], k, mm] of P) {
+    for (const [[a, b, d], k, mm, once] of P) {
         const D = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]); if (Math.abs(D) < 1e-6) continue;
         // (as src/shell.js counts it: worth more the more it slants, nothing gets in beyond about 70 degrees)
-        const eq = k < (slant < 1.2 ? 0.2 : 0.34) && mm > 11 ? 900 : mm / k ** slant;
+        const eq = k < (slant < 1.2 ? 0.2 : 0.34) && mm > 11 ? 900 : once ? mm : mm / k ** slant;
         for (let y = Math.max(y0, Math.floor(Math.min(a[1], b[1], d[1]))); y <= Math.max(a[1], b[1], d[1]); y++) for (let x = Math.max(x0, Math.floor(Math.min(a[0], b[0], d[0]))); x <= Math.max(a[0], b[0], d[0]); x++) { const e = ((x + .5 - a[0]) * (d[1] - a[1]) - (y + .5 - a[1]) * (d[0] - a[0])) / D, f = ((b[0] - a[0]) * (y + .5 - a[1]) - (b[1] - a[1]) * (x + .5 - a[0])) / D; if (e < -1e-9 || f < -1e-9 || e + f > 1 + 1e-9) continue; const o = (y - y0) * W + x - x0; if (px[o]) px[o].push([a[2] + (b[2] - a[2]) * e + (d[2] - a[2]) * f, eq, mm]); }
     }
     return { W, H, x0, y0, u, w, T: px.map((q) => (q.length ? before(q.sort((a, b) => b[0] - a[0])) : -1)) };

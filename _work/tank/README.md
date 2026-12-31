@@ -10,7 +10,7 @@
 
 ```
 node build.mjs                                   # data/pack.json + src/*.js → out/test.ent (시험용 갈고리가 든 것)
-node build.mjs "../../전차전 v0.4.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
+node build.mjs "../../전차전 v0.5.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
 node bake/data.mjs                               # 전차·그림·맵을 고친 뒤: → data/pack.json
 node bake/armour.mjs tiger1                      # 전차의 장갑 지도와 속, 잘못된 데
 node bake/weak.mjs tiger1,t3485                  # 인공지능이 겨눌 자리
@@ -25,7 +25,9 @@ py -3 bake/tex.py; py -3 bake/puff.py; py -3 bake/planes.py   # 그림 → out/p
 - 어느 맵이든 끝으로 `tools/trial.py 이름`(연습할 자리와 표적 다섯)을 돌린다. 고친 뒤 그 자리에 무엇이 서지 않게 `village.mjs`·`dorf.mjs`·`desert.mjs`를 다시 돌린다.
 `raw/`와 `out/`은 깃에 없다. 그래도 `data/pack.json`이 있어서 `build.mjs`는 돈다.
 
-**시대와 맵**: `bake/data.mjs`의 `TANK=이름:전차,전차/이름@맵:…`(@ 뒤는 그 시대를 고르면 함께 바뀌는 맵), `MAP=rauray,fulda,mojave`. `PACK=이름`을 주면 `data/이름.json`으로 따로 굽고, `build.mjs`에도 같은 것을 주면 그것으로 만든다(시험용). 글은 함께 쓰는 것 하나, 시대마다 하나, 맵마다 둘(땅 / 선 것)로 나뉘고 `src/main.js`의 `loadGo()`가 필요한 것만 차례로 푼다. 카드가 읽는 리스트에는 한 시대의 전차만 올라간다(전차 한 대가 약 200줄).
+**전차를 여럿이 나누어 만들 때**: `node tools/serve.mjs`를 켜 두면(그림 서버: 브라우저 둘에 게임을 띄워 놓고 전차만 갈아 끼운다) `tools/shoot.mjs`가 게임 그림 여덟 장을 5초에 준다. 사진에서 재고(`tools/photo.mjs`) 겹치고 나란히 놓는 법, 지킬 것, 점검표, 보고하는 꼴은 `bake/DESIGN.md`에 있다. 위키미디어의 사진은 `bake/commons.mjs`가 차례를 지켜 받는다.
+
+**시대와 맵**: `bake/data.mjs`의 `TANK=이름:전차,전차/이름@맵:…`(@ 뒤는 그 시대를 고르면 함께 바뀌는 맵. 한 시대에 열 대면 나라마다 둘씩 독일·소련·영국·프랑스·미국 차례로 적는다: 두 편이 하나씩 나누어 갖는다), `MAP=rauray,fulda,mojave`. `PACK=이름`을 주면 `data/이름.json`으로 따로 굽고, `build.mjs`에도 같은 것을 주면 그것으로 만든다(시험용). 글은 함께 쓰는 것 하나, 시대마다 하나, 맵마다 둘(땅 / 선 것)로 나뉘고 `src/main.js`의 `loadGo()`가 필요한 것만 차례로 푼다. 카드가 읽는 리스트에는 한 시대의 전차만 올라간다(전차 한 대가 약 200줄).
 
 ## 글로 바꾼 코드 (`cold.mjs`)
 
@@ -46,6 +48,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | 파일 | 하는 일 |
 |---|---|
 | `bake/parts.mjs` | 부품의 말: 상자, 각기둥, 장갑판, 돌려 깎은 것, 관, 주물, 톱니. **보이는 판이 곧 뚫어야 할 판이다** |
+| `bake/way.mjs` | 전차 한 대가 시대의 글에 적히는 꼴: 궤도가 지나는 길, 그다음 몸통들(`src/tank.js`의 `ldWay`, `ldMesh`가 읽는다) |
 | `bake/<전차>.mjs` | 전차 한 대씩. `sherman.mjs`, `t34.mjs` 같은 것은 형제들이 함께 쓰는 부분, `track.mjs`는 궤도가 도는 길 |
 | `bake/{landde.py,dorf.mjs}`, `bake/{land.py,village.mjs}` | 맵의 땅과 그 위에 선 것 |
 | `cold.mjs` | 드물게 도는 함수를 글로 바꾸기(위) |
@@ -70,7 +73,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 - **포탄의 종류**: 철갑(작약), 경심·분리 철갑, 고폭, 성형 작약(거리와 상관없다), 날개 안정(기울기에 덜 지고 거의 안 튕긴다), 점착(판에 붙어 터져 안쪽을 떨군다). 부품에는 두께가 둘 있다: 쇠탄에 대한 것과 성형 작약에 대한 것(`parts.mjs`의 `heat`). `once`는 한 번 터지면 없어지는 반응 장갑.
 - **현대 전차의 장치**: 안정기(`stab` 0·1·2: 달릴 때 포가 얼마나 흔들리나), 거리계(눈금·광학·레이저), 사격 통제 컴퓨터(움직이는 표적을 앞서 겨눔), 열상(낮은 온도의 땅 위에 엔진·궤도·포신이 밝다), 연막(보이는 것과 컴퓨터의 눈을 함께 가린다, 열상은 뚫는다), 자동 장전, 준비탄(`ready`: 장전하는 자리에 놓인 탄이 떨어지면 느려지고, 서 있으면 하나씩 옮겨 둔다), 분리된 탄약칸(`apart`: 터져도 지붕이 날아가고 승무원은 산다).
 - **땅의 거침**: 높이 격자(2 m)보다 작은 굴곡을 셈으로 더한다. 안정기 없는 전차가 들판을 23 km/h로 달리면 조준이 0.5도쯤 흔들린다.
-- **예광탄과 기관총**(`shell.js`): 날아가는 포탄은 꼬리에 빛이 있다. F를 누르고 있으면 포 옆 기관총이 1분에 800발을 쏜다. 두 발에 하나가 예광탄이고 그것만 날려 본다. 전차를 뚫지 못하므로 맞은 자리의 흙먼지와 불꽃이 전부다. 컴퓨터가 모는 전차는 쓰지 않는다.
+- **예광탄과 기관총**(`shell.js`): 날아가는 포탄은 꼬리에 빛이 있다. Space를 누르고 있으면 포 옆 기관총이 1분에 800발을 쏜다. 총구는 전차 파일의 `mg`(포 옆의 것, 없으면 지붕의 것)이고 `TKS`의 52~54번에 들어간다(`mgAt`). 조준경으로 볼 때는 총구의 불빛을 그리지 않는다(조준경이 총구 바로 옆인 전차에서는 화면이 하얘진다). 두 발에 하나가 예광탄이고 그것만 날려 본다. 닫힌 전차에는 흙먼지와 불꽃이 전부이고, 지붕 없는 포탑(`build.mjs`의 `OPEN`: M10, M18)에서는 8 mm 철판을 뚫는 셈으로 승무원까지 간다(`bullet`). 그런 전차의 곁에서 고폭탄이 터지면 파편이 닿는 사람도 다친다(`rained`: 터진 자리에서 머리까지 얇은 판밖에 없을 때). 컴퓨터 승무원은 상대가 그런 전차이고 420 m 안일 때, 장전하는 동안 한 번에 한 대씩 쏜다(`rake`). 시험은 `test/bullets.mjs`.
 - **부서지는 것**(`TRF`, 세모나 나무마다 하나): 전차가 밀면 나무와 산울타리는 가던 쪽으로 눕고(수관이 땅에 퍼진 채 남는다), 돌담·짚단·전봇대는 부서진다. 담은 돌무더기가 낮게, 전봇대는 밑동이, 짚단은 흩어진 짚이 남는다. 포탄도 그것들을 부순다(철갑탄은 조금 힘을 잃고 지나간다). 집은 부서지지 않는다. 판이 새로 시작되면 모두 돌아온다(`regrow()`).
 - **포신을 못 내리는 자리**(`bake/stop.mjs`): 포탑을 뒤로 돌리면 포신이 엔진 갑판에 닿기 전에 멈춘다. 몇 도부터 몇 도 아래가 막히는지 부품에서 셈해 `TKS` 49·50에 담는다.
 - **궤도 자국**(`shade.js`의 `mark()`, `battle.js`의 `tread()`): 땅 1 m 칸마다 숫자 하나(`TMK`, 512 × 512칸을 돌려 쓴다. 2 m로 하면 한 전차의 두 궤도가 한 칸에서 서로 지운다)에 지나간 방향과 치우침과 폭을 담고, 그릴 때 거기서 두 줄을 셈한다. 풀은 눕고 밀밭에는 길이 난다. 내 눈에서 250 m 안의 전차만 남긴다. 싸움에는 아무 영향이 없다.
@@ -102,17 +105,23 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 
 ## 시험
 
-모두 배포된 가속기 1.13을 깃에서 꺼내(`out/accel113`) 돌린다. 다른 판은 `ACCEL=폴더`, 여럿을 함께 돌릴 때는 `PROFILE=이름`. 다른 맵·시대·날씨는 `MAPN=2 ERAN=3 SKY=3`(그림으로 하는 시험에서 날씨는 `--sky 3`).
+모두 배포된 가속기 1.13을 깃에서 꺼내(`out/accel113`) 돌린다. 다른 판은 `ACCEL=폴더`, 여럿을 함께 돌릴 때는 `PROFILE=이름`(같은 이름 둘이면 브라우저가 꺼진다). 한꺼번에는 Node 시험 열 개, 브라우저 두 개까지: 더 돌리면 기억이 모자라 작품의 잘못처럼 보이는 오류가 난다. 다른 맵·시대·날씨는 `MAPN=2 ERAN=3 SKY=3`(그림으로 하는 시험에서 날씨는 `--sky 3`).
 
 | 무엇 | 어떻게 |
 |---|---|
 | **그림 없이, 빨리** | |
 | 컴퓨터끼리 여러 판: 길이, 관통, 잃는 까닭, 막힌 자리, 전차마다 부순 수와 잃은 수 | `node test/stats.mjs out/test.ent 6 --short` |
 | 영리함이 다른 두 편 | `node test/versus.mjs out/test.ent 7 1,2` |
+| 전차마다의 값어치(두 편을 고르게 나누는 데 쓴다: `build.mjs`의 `WORTH`) | `ERAN=2 node test/worth.mjs run out/test.ent 20 a.txt`를 여럿 함께, 그다음 `node test/worth.mjs fit a.txt b.txt …` |
+| 설명서의 표: 전차의 제원 / 누가 누구를 뚫나(시대 하나에 30초쯤) | `node tools/tables.mjs facts tiger1,pz4h,…`, `node tools/tables.mjs range out/test.ent 2 300` |
 | 사격장: 전차 A의 포탄 N발을 전차 B에 | `node test/gallery.mjs out/test.ent 300 "1:1,2,500,0;…"` |
-| 달리기: 가속, 멈춤, 돌기, 언덕 | `node test/drive.mjs` |
+| 지붕 없는 포탑: 기관총 한 발이 사람을 찾는 비율, 곁에서 터진 고폭탄 | `ERAN=2 node test/bullets.mjs out/test.ent` |
+| 달리기: 가속, 멈춤, 돌기, 언덕 | `node test/drive.mjs out/test.ent 1 7` (번호 둘은 시대를 통틀어 몇째부터 몇째까지: 쉰 대를 일곱으로 나누어 함께 돌리면 2분) |
 | 정리만 한 고침이 싸움을 바꾸지 않았나(글로 바꾼 판과 `COLD=0`판도 이것으로 견준다) | `node test/same.mjs out/test.ent 420` |
 | 글을 풀어 만든 삼각형과 상자가 같은가 | `node test/mesh.mjs out/test.ent` |
+| 새 전차의 흠: 포가 지나가는 부품, 펴진 판, 가려진 조준경, 뚫린 밑, 비쳐 보이는 틈, 들여다보이는 안쪽 면 | `node tools/check/clash.mjs 이름`, `flat.mjs`, `look.mjs`, `feet.mjs`, `slits.mjs`, `back.mjs` |
+| 장갑을 만나지 않고 속에 닿는 길(쉰 대에 10초) | `node tools/check/bare.mjs` (이름을 적으면 그 전차만) |
+| 전차 한 대의 글을 줄이기(부품을 적는 차례) | `node tools/order.mjs 이름 60 --put` |
 | 살펴보기가 말하는 두께 | `node test/plumb.mjs out/test.ent 120` |
 | 두 출발 자리가 고른가(이긴 수, 부순 수, 거점을 지킨 시간), 자리를 옮겨 가며 | `node test/fair.mjs out/test.ent 5 '{"spawn":[[[x,z,방향]…다섯],[…다섯]]}'` |
 | 가고 싶은데 못 가는 전차 | `node test/jam.mjs out/test.ent 3 --why` |
@@ -123,14 +132,14 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | (그 안에서 쓰는 말: `js` 뒤에 `G('변수')`, `S({변수: 값})`, `L('리스트')`, `SL('리스트', 0부터 몇째, 값)`. `until 변수 ms`는 그 변수가 0보다 커질 때까지 기다린다. `S({auP:1})`이면 내 전차도 컴퓨터가 몬다. 제목에서 전차를 고르려면 `S({meR:0~4})` 뒤에 Enter. `HEAR=파일.wav`를 주면 들리는 소리를 그대로 적고, `mark 이름`이 그때의 초를 찍는다) | |
 | 진짜 마우스 잠금(창이 20초쯤 뜬다) | `HEAD=1 node test/lock.mjs` |
 | 정한 거리에서 한 발, 맞힌 장면 | `node test/duel.mjs`, 한복판의 싸움 `node test/scene.mjs` |
-| 정한 자리의 그림, **카드와 CPU 견주기** | `node test/views.mjs out/test.ent test/shots/x.png "215,12,11,50" --tanks "1548,1848,30,-40,3,2,1,0,1" --cmp` (전차: x,z,방향,포탑,포,궤도,칠(1부터),탄 것,종류. 종류는 시대를 통틀어 센 번호이고 그 시대를 `ERAN`으로 올려 두어야 한다: 1시대 1~5, 2시대 6~10, 3시대 11~15. 눈을 따로 두려면 `e x,땅에서의 높이,z,방향,위아래,시야각`) |
+| 정한 자리의 그림, **카드와 CPU 견주기** | `node test/views.mjs out/test.ent test/shots/x.png "215,12,11,50" --tanks "1548,1848,30,-40,3,2,1,0,1" --cmp` (전차: x,z,방향,포탑,포,궤도,칠(1부터),탄 것,종류. 종류는 시대를 통틀어 센 번호이고 그 시대를 `ERAN`으로 올려 두어야 한다: 1시대 1~10, 2시대 11~20, 3시대 21~30 … 눈을 따로 두려면 `e x,땅에서의 높이,z,방향,위아래,시야각`) |
 | 연기와 폭발 | 같은 것에 `--fx "무엇,전차,초"` (1 불, 2 폭발, 3 발사, 4 먼지, 5 연막, 6 옆에 포탄, 7 궤도 자국). 첫 전차 둘레의 나무를 눕히려면 `--fell "미터,방향"` |
 | **속도와 크기** | |
 | 속도(전차 열 대의 싸움, 카드의 시계로도) | `cmd //c "start /b /wait /affinity FFF node test/speed.mjs out/test.ent"` |
 | 카드의 표가 얼마나 찼나 / 블록 / 글자 | `node test/rows.mjs`, `node test/blocks.mjs`, `node test/letters.mjs` |
 | **그림이 카드에 머무나** (가속기 1.14: 하나라도 돌아오면 한 장에 10 ms를 잃는다. 셰이딩을 고치면 꼭) | `ACCEL=out/accel114 node test/ways.mjs out/test.ent` |
 | 사이트가 저장할 크기(로그인 없이, 저장 안 함) | `cd ../glasscity; node test/site.mjs ../tank/out/release.ent` |
-| 전차의 부품: 포신이 차체에 부딪히는지 / 떠 있거나 겹친 부품 / 뜬 자리 / 깜빡일 만큼 가까운 면 / 도는 포탑에 닿는 것 / 어디서도 안 보이는 것 / 비싼 것 / 오목한 윤곽 / 모양이 바뀌었나 | `node tools/check/clash.mjs 이름`, `float.mjs`, `hover.mjs`, `low.mjs`, `sweep.mjs`, `vis.mjs`, `cost.mjs`, `star.mjs`, `hash.mjs` |
+| 전차의 부품: 포신이 차체에 부딪히는지 / 떠 있거나 겹친 부품 / 뜬 자리 / 깜빡일 만큼 가까운 면 / 도는 포탑에 닿는 것 / 어디서도 안 보이는 것 / 비싼 것 / 오목한 윤곽 / 모양이 바뀌었나 / 밑이나 뒤가 뚫린 것 / 펴진 판 / 조준경 앞을 가리는 것 | `node tools/check/clash.mjs 이름`, `float.mjs`, `hover.mjs`, `low.mjs`, `sweep.mjs`, `vis.mjs`, `cost.mjs`, `star.mjs`, `hash.mjs`, `feet.mjs`, `flat.mjs`, `look.mjs` |
 | 광선의 걸음 수 / 셰이더마다 만드는 시간 | `node test/steps.mjs`, `node test/ctime.mjs 파일.glsl` |
 
 ## 자료

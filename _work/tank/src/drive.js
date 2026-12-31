@@ -8,7 +8,7 @@
 //   41 how far ahead of the trunnions its barrel begins (m: what is hit there is the barrel, what is behind it the shield, or the whole upper part of a turret that rocks with the gun),
 //   42 how it finds the range (0 by eye, 1 a rangefinder of two eyes, 2 a laser), 43 1 a sight that sees heat, 44 1 a computer that leads the gun, 45 where along the hull its engine begins (m), 46 how often it can throw smoke,
 //   47 how many rounds lie ready where they are loaded from (0: all of them), 48 how long loading takes when these are gone, and how long it takes to bring one there (s; standing still),
-//   49 from which turn of the turret on its gun is lifted over the engine (degrees), 50 how low it goes there (degrees; bake/stop.mjs)
+//   49 from which turn of the turret on its gun is lifted over the engine (degrees), 50 how low it goes there (degrees; bake/stop.mjs), 51 1 its turret has no roof, 52 .. 54 the muzzle of its machine gun from the trunnions (aside, up, ahead: m)
 // ============================================================
 // team (1, 2), 1 alive; heading, speed, turning (degrees/s); how far its hull rocks (pitch, roll, slopes) and how fast; what the driver wants (-1 .. 1; to the left)
 let UTM = [], UAL = [], UHD = [], UVL = [], UTN = [], UPA = [], UPV = [], URA = [], URV = [], UTH = [], UST = [];

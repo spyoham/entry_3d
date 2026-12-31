@@ -5,7 +5,7 @@ let $SCROLL_Y = 0, $SCREEN = [], $SCREEN_W = 0, $SCREEN_H = 0, $SCREEN_FRAME = 0
 // 0 loading, 1 the title, 2 the battle, 3 how it went
 let state = 0, picN = 0, histOk = 0, ldN = 1, ldT = 0, ldSt = 0, ldPc = 0;
 // which texts are still to be read, one after the other; the era: its number, its first tank's - 1, how many it has
-let LDQ = [], ldQ = 0, erN = 1, erF = 0, erM = 0;
+let LDQ = [], ldQ = 0, erN = 2, erF = 0, erM = 0; // (it begins with the era that belongs to the first map)
 // the card: 0 not asked for yet, 2 it draws, 3 it cannot; how large the pictures are (rays, by the step in QW), so large that one takes no longer than qLim ms. (After a step down the next try comes after 3 s, 6 s ..: something else may have kept the computer busy)
 let gpS = 0, gpN = 0, qR = 4, qT = 0, qCap = 9, qMs = 16, qLim = 27, qWt = 3, QW = [480, 640, 800, 960, 1120, 1280, 1440, 1600];
 let TKC = 0, TKG = 0;

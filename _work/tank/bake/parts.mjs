@@ -16,7 +16,7 @@
 // once: 1: a brick of explosive that goes off when it is hit and is gone afterwards: { arm: 5, heat: 350, once: 1 }.
 import { CTX } from '../../circuit/tools/codec.mjs';
 /** what a part may be made of, in the order of bake/data.mjs (TM) and src/tank.js (TSO); new ones only at the end */
-export const MATS = ['paint', 'cast', 'weld', 'steel', 'track', 'rubber', 'wood', 'rust', 'cable', 'glass', 'black', 'white', 'dark', 'cloth', 'red'];
+export const MATS = ['paint', 'cast', 'weld', 'steel', 'track', 'rubber', 'wood', 'rust', 'cable', 'glass', 'black', 'white', 'dark', 'cloth', 'red', 'amber'];
 const R = Math.round, rad = Math.PI / 180;
 export const frame = ([a, p = 0, c = 0]) => {
     const sa = Math.sin(a * rad), ca = Math.cos(a * rad), sp = Math.sin(p * rad), cp = Math.cos(p * rad), sc = Math.sin(c * rad), cc = Math.cos(c * rad), U = [ca, 0, -sa], V = [-sa * sp, cp, -ca * sp], W = [sa * cp, sp, ca * cp];

@@ -1,5 +1,5 @@
 # Makes the sounds of the game out of the recordings in raw/snd (snd/README.md says which, and whose): snd/mp3/*.mp3 and snd/cues.json, where every piece lies in its file.
-#   py -3 -I -X utf8 snd/make.py [name ...]      all of them, or only those named (eng1 .. eng15, own, near ...); each in a process of its own
+#   py -3 -I -X utf8 snd/make.py [name ...]      all of them, or only those named (eng1 .. eng21, own, near ...); each in a process of its own
 import json, os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np

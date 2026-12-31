@@ -42,7 +42,7 @@ def cut(x, n, length=LEN, fade=FADE, rng=None, whole=None):
         if whole: p = int(np.clip(round(p / (whole * SR)) * whole * SR, 0, room))
         y = x[p:p + L]; out.append(y * w)
     return out
-# ---- the fifteen engines: revs idling and at full speed, layers (source, how loud idling / in the middle / at full speed (dB), revs of the layer against the engine's, how far the colour goes along), colour, how loud
+# ---- the engines: revs idling and at full speed, layers (source, how loud idling / in the middle / at full speed (dB), revs of the layer against the engine's, how far the colour goes along), colour, how loud
 KINDS = {
     1:  dict(name='Maybach HL 230 (V12, petrol)', rpm=(750, 2600), lay=[('db', 0, 0, 0, 1, .45), ('aero', -5, -8, -12, 1, .5)], eq=[(40, 5), (80, 4), (160, 2), (400, 0), (2000, -3), (6000, -8)], loud=0),
     2:  dict(name='V-2 (V12, diesel)', rpm=(600, 1950), lay=[('leob', 0, -3, -9, 1, .4), ('leoa', -10, -3, 0, 1, .4), ('truck', -5, -4, -3, 1, .4)], eq=[(40, 3), (90, 3), (300, 2), (900, 2), (2500, 1), (7000, -6)], loud=1),
@@ -59,6 +59,12 @@ KINDS = {
     13: dict(name='Hispano-Suiza HS 110 (flat twelve)', rpm=(700, 2500), lay=[('truck', 0, 0, -2, 1, .4), ('dump', -9, -3, 0, 1, .4), ('leob', -5, -8, -12, 1, .4)], eq=[(40, 2), (90, 3), (300, 1), (1200, 0), (4000, -2), (8000, -6)], loud=0, blow=(1700, 4300, -34)),
     14: dict(name='SACM V8X (diesel with a gas turbine)', rpm=(800, 2500), lay=[('leob', 0, -5, -9, 1, .4), ('dump', -8, 0, 0, 1, .4), ('jet', -8, -6, -5, 0, 0)], eq=[(40, 1), (90, 2), (300, 1), (1200, 0), (4000, 1), (9000, -3)], loud=0, blow=(3100, 6100, -27)),
     15: dict(name='AGT 1500 (gas turbine)', rpm=(900, 3000), lay=[('m1', 0, 0, 0, 0, 0), ('jet', -9, -7, -5, 0, 0)], eq=[(40, 2), (90, 1), (300, 0), (1200, 0), (4000, 1), (9000, -2)], loud=-2, blow=(2050, 4300, -30)),
+    16: dict(name='GM 6046 (two two-stroke diesels of six)', rpm=(600, 2150), lay=[('gm', 0, -1, -1, 1, .35), ('gm', -2, -2, -2, 1.019, .4), ('bus', -5, -9, -13, 1, .4)], eq=[(40, 1), (90, 3), (250, 3), (900, 1), (2500, -1), (7000, -7)], loud=0),
+    17: dict(name='Bedford Twin-Six (flat twelve, petrol)', rpm=(550, 2250), lay=[('fire', -2, -5, -8, 1, .4), ('db', 0, 0, 0, .98, .45), ('v8', -13, -8, -6, .99, .4)], eq=[(40, 1), (90, 4), (250, 3), (1000, -1), (3000, -4), (7000, -8)], loud=-2),
+    18: dict(name='Nuffield Liberty (V12, petrol)', rpm=(480, 1550), lay=[('aero', 0, -1, -3, 1, .5), ('db', -3, 0, 0, 1, .5), ('v8', -16, -12, -9, 1.01, .4)], eq=[(40, 5), (80, 5), (160, 3), (500, 1), (2000, -3), (6000, -7)], loud=1),
+    19: dict(name='GTD-1250 (gas turbine)', rpm=(900, 3000), lay=[('jet', 0, 0, 0, 0, 0), ('m1', -5, -6, -7, 0, 0)], eq=[(40, 0), (90, 1), (300, 1), (1200, 1), (4000, 1), (9000, -3)], loud=-1, blow=(2700, 5700, -28)),
+    20: dict(name='5TDF (two-stroke, opposed pistons, five cylinders)', rpm=(800, 2800), lay=[('gm', 0, 0, 0, .8333, .4), ('leoa', -14, -7, -3, 1, .4)], eq=[(40, -1), (90, 2), (250, 2), (900, 3), (2500, 2), (7000, -4)], loud=1, blow=(1500, 3700, -27)),
+    21: dict(name='Continental AV-1790 (V12, petrol, air-cooled)', rpm=(650, 2750), lay=[('db', 0, 0, 0, 1, .5), ('bmw', -8, -8, -9, 1, .4), ('v8', -10, -6, -5, 1, .4)], eq=[(40, 5), (90, 5), (200, 2), (700, 0), (2500, -1), (7000, -6)], loud=1),
 }
 def base(k, s):
     """the revs of step s (0 ..) of engine k: idling is the first one"""

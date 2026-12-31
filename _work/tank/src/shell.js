@@ -73,7 +73,7 @@ function shellsStep(adt) {
           else if (k > 0 && (SHL[s + 1] < 5 || SHL[s + 1] == 7)) { breaks(k - 1); SHD[i] += 250; }
           else {
             SHA[i] = 0; if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) sndHit(x, y, z, 5); else sndHit(x, y, z, 1);
-            if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) { fxEarth(x, y, z, l * 0.95); blast(i, x, y, z); }
+            if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) { fxEarth(x, y, z, l * 0.95); blast(i, x, y + 0.2, z); }
             else if (hK == 3) { fxNew(); puffs(fxG, 4, 8, x - dx * 0.3, y, z - dz * 0.3, 0.3, 0 - dx * 3, 1.5, 0 - dz * 3, 2.5, 0.5, 1.6); }
             else { fxNew(); puffs(fxG, 7, 9, x, y + 0.2, z, 0.2, dx * 3, 5, dz * 3, 1.6, 0.28, 1.1); puffs(fxG, 4, 6, x, y + 0.3, z, 0.4, dx * 2, 1.2, dz * 2, 1.5, 0.5, 1.8); }
           }
@@ -106,17 +106,20 @@ function glows() {
   i = 1; while (i <= BUT.length) { if (BUT[i] > 0.06) glow(BUP[i], BUQ[i], BUR[i], BUX[i], BUY[i], BUZ[i], 0.04, 12); i++; }
 }
 // ---- the machine gun beside the gun: every second bullet is a tracer, only those are reckoned: where, how fast, where in the last picture, for how long; until the next one, until the next piece of its sound, the puffs where they strike, how long ago the last one
-let BUX = [], BUY = [], BUZ = [], BUU = [], BUV = [], BUW = [], BUP = [], BUQ = [], BUR = [], BUT = [], mgT = 0, mgS = 0, mgG = 17, mgL = 9;
-function bulletsClear() { BUX = []; BUY = []; BUZ = []; BUU = []; BUV = []; BUW = []; BUP = []; BUQ = []; BUR = []; BUT = []; mgT = 0; mgS = 0; mgL = 9; }
+let BUX = [], BUY = [], BUZ = [], BUU = [], BUV = [], BUW = [], BUP = [], BUQ = [], BUR = [], BUT = [], BUO = [], mgT = 0, mgS = 0, mgG = 17, mgL = 9;
+function bulletsClear() { BUX = []; BUY = []; BUZ = []; BUU = []; BUV = []; BUW = []; BUP = []; BUQ = []; BUR = []; BUT = []; BUO = []; mgT = 0; mgS = 0; mgL = 9; rkC = 0; rkS = 0; }
+// where the machine gun's muzzle is (gnX, gnY, gnZ; as gunAt)
+function mgAt(ac) { let k = TNK[ac] * SPN - SPN, x = TKS[k + 52], y = TKS[k + 53], z = TKS[k + 54] + 0.15; gunAt(ac, z); gnX += gnL * x + gnA * y; gnY += gnM * x + gnB * y; gnZ += gnN * x + gnC * y; }
 // tank ac's trigger is held
 function rattle(ac, adt) {
   let a = 0, b = 0;
   if (mgS <= 0) mgS += sndRattle();
   if (mgT <= 0 && BUT.length < 24) {
-    mgT = 0.15; gunAt(ac, 1.5); a = rand(-100, 100) * 0.000012; b = rand(-100, 100) * 0.000012;
+    mgT = 0.15; mgAt(ac); a = rand(-100, 100) * 0.000012; b = rand(-100, 100) * 0.000012;
     if (mgL > 1.5) { fxNew(); mgG = fxG * 1; } mgL = 0;
-    BUX.push(gnX - gnL * 0.3); BUY.push(gnY - gnM * 0.3); BUZ.push(gnZ - gnN * 0.3); BUU.push((gnU + gnL * a + gnA * b) * 800); BUV.push((gnV + gnM * a + gnB * b) * 800); BUW.push((gnW + gnN * a + gnC * b) * 800); BUP.push(gnX * 1); BUQ.push(gnY * 1); BUR.push(gnZ * 1); BUT.push(0);
-    puffs(ac, 8, 1, gnX - gnL * 0.3 + gnU * 0.5, gnY - gnM * 0.3 + gnV * 0.5, gnZ - gnN * 0.3 + gnW * 0.5, 0, 0, 0, 0, 0, 0.16, 0.06);
+    BUX.push(gnX * 1); BUY.push(gnY * 1); BUZ.push(gnZ * 1); BUU.push((gnU + gnL * a + gnA * b) * 800); BUV.push((gnV + gnM * a + gnB * b) * 800); BUW.push((gnW + gnN * a + gnC * b) * 800); BUP.push(gnX * 1); BUQ.push(gnY * 1); BUR.push(gnZ * 1); BUT.push(0); BUO.push(ac * 1);
+    // (its flash is not seen through the sight: that looks out right beside it in some tanks)
+    if (ac != PL || viM != 1) puffs(ac, 8, 1, gnX + gnU * 0.25, gnY + gnV * 0.25, gnZ + gnW * 0.25, 0, 0, 0, 0, 0, 0.16, 0.06);
   }
 }
 function bulletsStep(adt) {
@@ -130,9 +133,67 @@ function bulletsStep(adt) {
       q = 1; x = ox + dx * hT; y = oy + dy * hT; z = oz + dz * hT;
       // (sparks on steel, dust on the ground; the bullet that is not reckoned strikes beside it)
       if (hK == 3 && hO > 0) { puffs(mgG, 8, 2, x - dx * 0.1, y, z - dz * 0.1, 0.12, 0, 0, 0, 0, 0.13, 0.07); sndTick(x, z); } else { puffs(mgG, 4, 2, x, y + 0.12, z, 0.1, 0, 1.4, 0, 0.7, 0.22, 0.9); v = rand(-150, 150) / 100; puffs(mgG, 4, 2, x + dz * v * 0.4 + dx * v * 2, y + 0.12, z - dx * v * 0.4 + dz * v * 2, 0.1, 0, 1.4, 0, 0.7, 0.2, 0.8); }
+      if (hK == 3 && hO > 0) bullet(BUO[i]);
     }
-    if (q == 1) { BUX.removeAt(i); BUY.removeAt(i); BUZ.removeAt(i); BUU.removeAt(i); BUV.removeAt(i); BUW.removeAt(i); BUP.removeAt(i); BUQ.removeAt(i); BUR.removeAt(i); BUT.removeAt(i); } else i++;
+    if (q == 1) { BUX.removeAt(i); BUY.removeAt(i); BUZ.removeAt(i); BUU.removeAt(i); BUV.removeAt(i); BUW.removeAt(i); BUP.removeAt(i); BUQ.removeAt(i); BUR.removeAt(i); BUT.removeAt(i); BUO.removeAt(i); } else i++;
   }
+}
+// a bullet of tank aw has met a tank (hP, hO, hT say where): 8 mm of steel stop it, but whoever sits under the open sky has only his helmet
+function bullet(aw) {
+  let c = 1, w = aw * 1, n = 0, p = 8, q = 0, l = 0;
+  while (c < NT && TFE[c] < hO) c++;
+  if (UAL[c] > 0 && UTM[c] != UTM[w] && TKS[TNK[c] * SPN - SPN + 51] == 1) while (n < 6 && p > 0) {
+    n++; plateAt(); if (skC > 0.01 && skA > 0.4) { q = skC * 1; if (q < 0.25) q = 0.25; p -= skA / q; }
+    if (p > 0) {
+      l = hT + 0.003; ox += dx * l; oy += dy * l; oz += dz * l; noTr = 1; anyH = 0; trace(4); noTr = 0; l = hT; if (hK != 3 || hO <= TFO[c] || hO > TFE[c]) { l = 2; n = 9; }
+      inside(c, 0, l); if (mdI > 0) { n = 9; if (mdH == 0) shot(c, w, 42 + rand(0, 40), 1); }
+    }
+  }
+}
+// ---- the man mdI in tank ac is hit by something small of tank aw's (ak 1 a bullet, 2 a splinter), as strong as ae: what that means for the tank, who is told
+function shot(ac, aw, ae, ak) {
+  let c = ac * 1, w = aw * 1, k = TNK[c] * SPN - SPN, n = crewAll(c), g = crewOf(c, TKS[k + 40]), d = crewOf(c, 4), r = '';
+  htB = 0; htF = 0; htD = 0; hurt(c, mdI, ae, w); n = n - crewAll(c); if (SEE[c * 16 - 16 + w] < 1.3) SEE[c * 16 - 16 + w] = 1.3; WHT[c] = w;
+  if (n > 0) {
+    if (g > 0 && crewOf(c, TKS[k + 40]) == 0) USG[c] = 6; if (d > 0 && crewOf(c, 4) == 0) USD[c] = 6; after(c, w);
+    if (htD == 0) { r = '기관총'; if (ak == 2) r = '파편'; if (w == PL) big('승무원을 맞힘', str(TNM[TNK[c]], '   ', r), GOLD); if (c == PL) { viS = 1; big('승무원이 맞았습니다', r, REDD); } }
+  }
+}
+// ---- the machine gun of crew ac at the men in the open turret of tank ae, ad m off: bursts of a second and pauses, one crew at a time
+let rkC = 0, rkN = 0, rkT = 0, rkS = 0;
+function rake(ac, ae, ad, adt) {
+  let c = ac * 1, e = ae * 1, x = 0, y = 0, z = 0, l = 0;
+  if (btT > rkS) { rkC = c; rkN = 8; rkT = 0; rkS = btT + 2.6 + rand(0, 20) / 10; x = sFar(TPX[c], TPZ[c]); if (x < 900) later(x, Q_MGFA, TPX[c], TPZ[c], -1); }
+  if (rkC == c && rkN > 0) {
+    rkT -= adt;
+    if (rkT <= 0 && BUT.length < 24) {
+      rkT = 0.15; rkN -= 1; mgAt(c); if (Math.abs(wrap(ang(gnU, gnW) - ang(TPX[e] - gnX, TPZ[e] - gnZ))) > 3) rkN = 0;
+      else {
+        // (at their heads, more or less)
+        x = TPX[e] - gnX + rand(-70, 70) / 100; y = TPY[e] + TKI[TNK[e] * TKN2 - TKN2 + 13] + TKS[TNK[e] * SPN - SPN + 24] - gnY + rand(-110, 45) / 100 + ad * ad * 0.0000085; z = TPZ[e] - gnZ + rand(-70, 70) / 100; l = 800 / Math.sqrt(x * x + y * y + z * z);
+        BUX.push(gnX * 1); BUY.push(gnY * 1); BUZ.push(gnZ * 1); BUU.push(x * l); BUV.push(y * l); BUW.push(z * l); BUP.push(gnX * 1); BUQ.push(gnY * 1); BUR.push(gnZ * 1); BUT.push(0); BUO.push(c); puffs(c, 8, 1, gnX + gnU * 0.25, gnY + gnV * 0.25, gnZ + gnW * 0.25, 0, 0, 0, 0, 0, 0.16, 0.06);
+      }
+    }
+  }
+}
+// is there nothing but thin sheets from ox oy oz along dx dy dz for al m?
+function clear(al) {
+  let l = al * 1, r = 1, n = 0;
+  while (n < 7) { n++; noTr = 1; anyH = 0; trace(l); noTr = 0; if (hK == 0) n = 9; else { if (hK == 3) { plateAt(); if (skC > 0.01 && skA > 4) r = 0; } else r = 0; if (r == 0) n = 9; hT += 0.003; ox += dx * hT; oy += dy * hT; oz += dz * hT; l = l - hT; if (l < 0.05) n = 9; } }
+  if (n == 7) r = 0; return r;
+}
+// ---- a charge of af g has gone off at ax ay az outside tank ac, whose turret is open: whom its splinters find
+function rained(ac, aw, af, ax, ay, az) {
+  let c = ac * 1, w = aw * 1, k = TNK[c] * SPN - SPN, b = TKS[k + 28] * INN, i = 1, n = TKS[k + 29], j = (TFO[c] + 2) * 16 - 16, r = Math.sqrt(af) * 0.17, x = 0, y = 0, z = 0, l = 0, q = 0, px = ax * 1, py = ay * 1, pz = az * 1, sx = ox, sy = oy, sz = oz, ex = dx, ey = dy, ez = dz;
+  if (r > 6) r = 6;
+  while (i <= n) {
+    if (INS[b + 1] < 6 && INS[b + 2] == 1 && MDS[c * MMX - MMX + i] > 0) {
+      x = INS[b + 3]; y = INS[b + 4] + INS[b + 7] - 0.15; z = INS[b + 5]; dx = OBJ[j + 10] + obC(j + 1, x, y, z) - px; dy = OBJ[j + 11] + obC(j + 2, x, y, z) - py; dz = OBJ[j + 12] + obC(j + 3, x, y, z) - pz; l = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.01;
+      if (l < r && UAL[c] > 0) { dx = dx / l; dy = dy / l; dz = dz / l; ox = px; oy = py; oz = pz; q = clear(l - 0.1); if (q == 1) { mdI = i * 1; shot(c, w, 45 + 70 * (1 - l / r), 2); } }
+    }
+    b += INN; i++;
+  }
+  ox = sx; oy = sy; oz = sz; dx = ex; dy = ey; dz = ez;
 }
 // ---- what gives way: walls of a man's height, bales, poles and posts (the thin ones of BLK) under a tank that comes fast enough and before shells
 // what stands at ax az, am metres round it (ak 1: what gives way, 0: what does not, or walls) -> its first number in BLK + 1, 0: nothing
@@ -213,7 +274,7 @@ function strike(ai) {
         SHA[i] = 2; SHX[i] = ox + sx * 0.05; SHY[i] = oy + sy * 0.05; SHZ[i] = oz + sz * 0.05; q = SHL[s + 4] * 0.45; SHU[i] = sx * q; SHV[i] = sy * q; SHW[i] = sz * q; SHD[i] = SHD[i] + 1700;
       } else {
         htA += a; if (kd >= 5 && fz < 0 && skA > 1) fz = 0;
-        if (a > p || kd == 5 && (skA < 12 || ob > 3)) { run = 0; if (kd == 5) { if (htR == 3) htR = 4; } /* (only a skirt or something hung on it was pierced) */ if (got == 1 && htR == 1 && gw < 1.1 && hrN == 0) { got = 0; htR = 3; } fxNew(); puffs(fxG, 8, 4, ox, oy, oz, 0.1, skX * 9, skY * 9, skZ * 9, 5, 0.2 + cal * 0.002, 0.14); puffs(fxG, 3, 4, ox + skX * 0.2, oy + skY * 0.2, oz + skZ * 0.2, 0.15, skX * 3, skY * 3, skZ * 3, 1.5, 0.3, 1.1); if (kd >= 5) { fxEarth(ox + skX * 0.4, oy + skY * 0.4, oz + skZ * 0.4, cal / 100); blast(i, ox, oy, oz); } sndHit(ox, oy, oz, 3); }
+        if (a > p || kd == 5 && (skA < 12 || ob > 3)) { run = 0; if (kd == 5) { if (htR == 3) htR = 4; } /* (only a skirt or something hung on it was pierced) */ if (got == 1 && htR == 1 && gw < 1.1 && hrN == 0) { got = 0; htR = 3; } fxNew(); puffs(fxG, 8, 4, ox, oy, oz, 0.1, skX * 9, skY * 9, skZ * 9, 5, 0.2 + cal * 0.002, 0.14); puffs(fxG, 3, 4, ox + skX * 0.2, oy + skY * 0.2, oz + skZ * 0.2, 0.15, skX * 3, skY * 3, skZ * 3, 1.5, 0.3, 1.1); if (kd >= 5) { fxEarth(ox + skX * 0.4, oy + skY * 0.4, oz + skZ * 0.4, cal / 100); blast(i, ox + skX * 0.15, oy + skY * 0.15, oz + skZ * 0.15); } sndHit(ox, oy, oz, 3); }
         else {
           p -= a;
           // it is through a real plate: what breaks out of its back flies on, the shell's own fuse is lit
@@ -241,7 +302,7 @@ function strike(ai) {
   dx = sx; dy = sy; dz = sz;
   // (only something thin was in its way: it flies on, and nobody has noticed)
   if (gone == 1 && got == 0 && htR == 3) { htN = htN - 1; hcR = 0; SHA[i] = sa; SHX[i] = ox + dx * 0.02; SHY[i] = oy + dy * 0.02; SHZ[i] = oz + dz * 0.02; }
-  else { if (got == 1) { htM = htM - crewAll(c); /* (the gunner, the driver is hit: somebody has to climb over) */ if (g0 > 0 && crewOf(c, TKS[TNK[c] * SPN - SPN + 40]) == 0) USG[c] = 6; if (d0 > 0 && crewOf(c, 4) == 0) USD[c] = 6; after(c, w); } else htM = 0; if (hcR == 1) hitDone(c); told(c, w); }
+  else { if (got == 1) { htM = htM - crewAll(c); /* (the gunner, the driver is hit: somebody has to climb over) */ if (g0 > 0 && crewOf(c, TKS[TNK[c] * SPN - SPN + 40]) == 0) USG[c] = 6; if (d0 > 0 && crewOf(c, 4) == 0) USD[c] = 6; after(c, w); } else htM = htM - crewAll(c); /* (its splinters may have found men in an open turret) */ if (hcR == 1) hitDone(c); told(c, w); }
 }
 // a track of tank ac is torn: 1 the left one, 2 the right one
 function torn(ac, as) { if (as == 1) { if (UKL[ac] <= 0) sndLink(ac); UKL[ac] = 15; } else { if (UKR[ac] <= 0) sndLink(ac); UKR[ac] = 15; } }
@@ -322,7 +383,7 @@ function after(ac, aw) {
 function blast(ai, ax, ay, az) {
   let c = 1, s = SHI[ai] * SHN, r = Math.sqrt(SHL[s + 5]) / 26, k = 1, d = 0;
   while (c < 5 && k > 0) { k = standsAt(ax, az, r + 0.3, 1); if (k > 0) breaks(k - 1); c++; } c = 1;
-  while (c <= NT) { if (UAL[c] > 0) { local(c, ax, ay, az); k = TNK[c] * SPN - SPN; if (Math.abs(lcZ) < TKS[k + 30] + r * 0.6 && lcY < 1.3) { d = Math.abs(lcX) - TKS[k + 32]; if (d < r * 0.7 && Math.abs(lcX) > TKS[k + 32] * 0.4) { if (lcX > 0) torn(c, 1); else torn(c, 2); } } } c++; }
+  while (c <= NT) { if (UAL[c] > 0) { local(c, ax, ay, az); k = TNK[c] * SPN - SPN; if (Math.abs(lcZ) < TKS[k + 30] + r * 0.6 && lcY < 1.3) { d = Math.abs(lcX) - TKS[k + 32]; if (d < r * 0.7 && Math.abs(lcX) > TKS[k + 32] * 0.4) { if (lcX > 0) torn(c, 1); else torn(c, 2); } } if (TKS[k + 51] == 1 && Math.abs(lcX) < 7 && Math.abs(lcZ) < 9) rained(c, SHO[ai], SHL[s + 5], ax, ay, az); } c++; }
 }
 // ---- tank ac is lost: by tank aw, 1 its ammunition went off, 2 nobody is left, 3 burnt out
 function lost(ac, aw, ah) {

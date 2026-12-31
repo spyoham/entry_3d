@@ -21,7 +21,7 @@ export default function amx13(M) {
     // the nose: a round casting over the gears, bolted housings of the final drives at its ends
     h.turned('cast', [-889, 510, 2780], L, 30, [[0, 0], [0, 245], [1778, 245], [1778, 0]], { arm: 40 });
     h.turned('cast', [862, 512, 2780], L, 28, [[0, 245], [6, 262], [40, 262], [50, 246], [50, 0]], { mir: 1, arm: 30 }); bolt(h, 'steel', [911, 512 + 226, 2780], L, 12, 12, 1, [30, 512, 2780], mir);
-    h.turned('dark', [0, 1085, 0], UP, 36, [[0, 880], [100, 880]], { arm: 10 });
+    h.turned('dark', [0, 1085, 0], UP, 36, [[0, 880], [100, 880]], { arm: 20 });
     // ---- the nose's fittings: tow eyes with shackles, the gun's rest folded across, a step, the pintle
     h.prism('cast', [628, 470, 3010], L, 34, [[30, -80], [30, 74], [-52, 22], [-76, 0], [-70, -30], [-40, -48]], { mir: 1, foot: 1 }); h.tube('steel', 13, 6, [[622, 470, 3066], [606, 440, 3090], [612, 362, 3092], [645, 340, 3088], [678, 362, 3092], [684, 440, 3090], [668, 470, 3066]], mir);
     h.tube('paint', 25, 8, [[-770, 806, 2778], [-60, 806, 2778]]); h.tube('paint', 17, 6, [[60, 806, 2778], [742, 806, 2778]]); h.box('paint', [0, 750, 2780], UP, [120, 90, 96]); h.box('paint', [790, 720, 2770], UP, [40, 90, 118], mir); h.turned('steel', [-34, 812, 2824], A, 8, [[0, 26], [24, 26], [24, 0]], { n: 2, step: [68, 0, 0] });
@@ -152,6 +152,6 @@ export default function amx13(M) {
             ['ammo', 'gun', 400, 1706 + LIFT, -1250, 190, 170, 330, 6], ['ammo', 'gun', -400, 1706 + LIFT, -1250, 190, 170, 330, 6], ['ammo', 'hull', 560, 700 + LIFT, -1150, 250, 300, 330, 13], ['ammo', 'hull', -560, 700 + LIFT, -1150, 250, 300, 330, 12], ['breech', 'gun', 0, 1716 + LIFT, -120, 130, 140, 300], ['traverse', 'turret', 640, 1270 + LIFT, 420, 110, 80, 120],
             ['engine', 'hull', -330, 750 + LIFT, 1330, 330, 380, 560], ['gearbox', 'hull', 0, 560 + LIFT, 2420, 560, 200, 240], ['fuel', 'hull', 0, 660 + LIFT, -1150, 240, 260, 280]],
         about: ['포탑 윗부분이 포와 함께 오르내리고, 회전 탄창 둘이 장전합니다.', '열두 발을 쏘고 나면 밖에서 탄창을 다시 채워야 했습니다.'],
-        spec: { nation: 'fr', year: 1952, mass: 14.8, power: 250, speed: [60, 7], cross: 40, pivot: 0, turn: 34, traverse: 30, lay: 5, reload: 5, rounds: 37, crew: 3, smoke: 1, stab: 0, auto: 1, ready: [12, 16],
+        spec: { nation: 'fr', year: 1952, mass: 14.8, power: 250, speed: [60, 7], cross: 33, pivot: 0, turn: 34, traverse: 30, lay: 5, reload: 5, rounds: 37, crew: 3, smoke: 1, stab: 0, auto: 1, ready: [12, 16],
             shells: [['PCOT-51P', 'AP', 75, 6.4, 1000, 0, [198, 180, 159, 141, 125]], ['POT-51A', 'AP', 75, 6.4, 1000, 0, [178, 162, 143, 127, 113]], ['OE Mle 1951', 'HE', 75, 6.2, 750, 675, [15, 13, 12, 11, 10]]] } };
 }

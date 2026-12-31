@@ -51,6 +51,7 @@ function loadStep() {
   if (k == 10) ldTrees(JB[b + 2], JB[b + 8]);
   if (k == 11) ldTree2();
   if (k == 12) ldClear(JB[b + 2]);
+  if (k == 13) ldWay(JB[b + 2], JB[b + 8]);
   if (k == 0) ldDone = 1;
 }
 function ldNext() { ldJ++; ldS = 0; ldR = 0; }
@@ -71,17 +72,20 @@ function ldOne(aw, aW, aH, aq, aslope, ac) {
     if (ldR >= h) ldNext();
   }
 }
-// ---- a picture in colour, then its halves
+// ---- a picture in colour, then its halves (kind 0: its colours half as fine as its light, 1: for the other list, 2: three planes that have nothing to do with each other, all as fine as the picture)
 function ldImage(ab) {
-  let b = ab * 1, w = JB[b + 3], h = JB[b + 4], i = 0, j = 0, x = 0, l = 0, p = 0, q = 0, o = 0, e = 0, r2 = 0, b2 = 0, g2 = 0, v1 = 0, v2 = 0;
+  let b = ab * 1, w = JB[b + 3], h = JB[b + 4], i = 0, j = 0, x = 0, l = 0, p = 0, q = 0, o = 0, e = 0, r2 = 0, b2 = 0, g2 = 0, v1 = 0, v2 = 0, t = JB[b + 2], d = 2, m = 1.25, s = JB[b + 7] / (1 + t);
+  if (t == 2) { d = 1; m = 2; s = JB[b + 7]; }
   if (ldS == 0) { ldF = $GPU_C.length; if (JB[b + 2] == 1) IMB.push(0 - 1 - $GPU_M.length); else IMB.push(ldF); planeStart(JB[b + 8], w, h, JB[b + 5], JB[b + 7], 0); ldS = 1; }
-  else if (ldS == 1) { planeRow(); if (plY >= h / 8) { ldS = 2; planeStart(JB[b + 9], w / 2, h / 2, JB[b + 6], JB[b + 7] / (1 + JB[b + 2]), w * h); } }
-  else if (ldS == 2) { planeRow(); if (plY >= h / 16) { ldS = 3; planeStart(JB[b + 9], w / 2, h / 2, JB[b + 6], JB[b + 7] / (1 + JB[b + 2]), w * h * 1.25); } }
-  else if (ldS == 3) { planeRow(); if (plY >= h / 16) { ldS = 4; ldR = 0; } }
+  else if (ldS == 1) { planeRow(); if (plY >= h / 8) { ldS = 2; planeStart(JB[b + 9], w / d, h / d, JB[b + 6], s, w * h); } }
+  else if (ldS == 2) { planeRow(); if (plY >= h / 8 / d) { ldS = 3; planeStart(JB[b + 9], w / d, h / d, JB[b + 6], s, w * h * m); } }
+  else if (ldS == 3) { planeRow(); if (plY >= h / 8 / d) { ldS = 4; ldR = 0; } }
   else if (ldS == 4) {
     e = 0;
     while (e < 8) {
-      i = ldR * w + 1; j = w * h + Math.floor(ldR / 2) * w / 2 + 1; o = w * h / 4; x = 0;
+      i = ldR * w + 1; x = 0; o = w * h;
+      while (x < w && t == 2) { $GPU_C.push((clip8(PLN[i]) * 256 + clip8(PLN[i + o])) * 256 + clip8(PLN[i + 2 * o])); i++; x++; }
+      j = w * h + Math.floor(ldR / 2) * w / 2 + 1; o = w * h / 4;
       while (x < w) {
         // (two pixels share their Cb and Cr)
         b2 = PLN[j]; r2 = PLN[j + o]; g2 = 0 - 0.50937 * r2 - 0.194208 * b2;
@@ -100,7 +104,7 @@ function ldImage(ab) {
     e = 0; while (e < 40000 && $GPU_C.length > ldF) { $GPU_C.removeAt($GPU_C.length); e++; }
     if ($GPU_C.length <= ldF) ldNext();
   } else {
-    if (ldW < 2 || ldH < 2) { if (JB[b + 2] == 1) { ldS = 6; ldR = 0; } else ldNext(); }
+    if (ldW < 2 || ldH < 2) { if (t == 1) { ldS = 6; ldR = 0; } else ldNext(); }
     else {
       // (the next half: from the list itself)
       e = 0;

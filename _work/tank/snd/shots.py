@@ -175,6 +175,13 @@ def mgun(m, h, v):
         if h: lay(iron, t + 0.02, 0.10)
     echo = speed(stroke(10, 1.4), d['rate']); lay(echo * np.interp(T(echo), [0, 0.08, 0.10], [0, 0, 1]), (n - 1) * MGS / n, 1.0)
     y = eq(y, [(60, 2), (150, 5), (500, 1), (2500, 0), (8000, -3)]) if not h else eq(y, [(60, 2), (150, 5), (400, 0), (1200, -7), (5000, -18)]); return ends(top(y, 0.46 if not h else 0.34, 1.7), 0.0006, 0.35)
+def mgun_far(p, v):
+    """another tank's, 50 to 500 m off: a burst of a second, dull, its echo from the land"""
+    n = [9, 11, 7][v]; sec = 2.2; y = np.zeros(int(sec * SR)); r = np.random.default_rng(170 + v); order = r.permutation(11); gap = [0.108, 0.098, 0.112][v]
+    def lay(z, t, g): a = int(t * SR); e = min(len(z), len(y) - a); y[a:a + e] += z[:e] * g
+    for k in range(n): one = speed(stroke(order[k % 11], 0.2), 0.86); lay(one * np.interp(T(one), [0, 0.1, 0.2], [1, 0.6, 0]), k * gap + 0.004 * r.random(), 0.8 + 0.3 * r.random())
+    echo = speed(stroke(10, 1.4), 0.8); lay(echo * np.interp(T(echo), [0, 0.08, 0.10], [0, 0, 1]), (n - 1) * gap, 0.9); z = np.concatenate([np.zeros(int(0.21 * SR)), lowp(y, 700, 2)])[:len(y)]; y = y / np.abs(y).max() + 0.35 * z / np.abs(z).max()
+    return ends(top(eq(pan(y, p), [(50, -4), (120, 2), (400, 1), (1200, -4), (3000, -11), (8000, -24)]), 0.21, 1.5), 0.001, 0.8)
 # ---- engines that are started; the extinguisher; what the crew hears
 def starter(k):
     sec = 2.3; out = {0: lambda: mix(sec, (raw(256808, 0.25), 0), (sub(sec, 60, 34, 0.12), -14)), 1: lambda: mix(sec, (speed(raw(156358, 0.05), 1.15), 0)), 2: lambda: mix(sec, (rising(sec), 0))}[k](); return ends(level(out, -25), 0.02, 0.9)
@@ -197,5 +204,6 @@ CUES = {
     'othe': dict(places=6, next='OTP', over=0.25, kbit=64, rate=24000, make=lambda: [others(d, p, v) for d in range(2) for p in P3 for v in range(2)]), 'fire': dict(places=2, next='FIP', over=0.25, make=lambda: [flames(d, v) for d in range(2) for v in range(3)]),
     'airs': dict(places=3, next='QAL', over=1.6, kbit=80, make=lambda: [air(m, v) for m in range(3) for v in range(2)]), 'rain': dict(places=2, next='RAP', over=1.0, kbit=80, make=lambda: [rain(h, v) for h in range(2) for v in range(2)]), 'warr': dict(kbit=48, rate=24000, make=lambda: [front(v) for v in range(3)]),
     'mgun': dict(places=4, next='MGL', over=0.75, make=lambda: [mgun(m, h, v) for h in range(2) for m in range(2) for v in range(3)]),
+    'mgfa': dict(places=3, kbit=64, rate=24000, make=lambda: [mgun_far(p, v) for p in P3 for v in range(3)]),
     'star': dict(places=3, make=lambda: [starter(k) for k in range(3)]), 'exti': dict(make=lambda: [exting()]), 'bell': dict(places=2, make=lambda: [bell(0), bell(1)]), 'lase': dict(make=lambda: [laser()]),
 }

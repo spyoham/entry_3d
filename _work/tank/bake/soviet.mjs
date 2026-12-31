@@ -34,4 +34,4 @@ export function drums(h, y, z, z1, half = 470, r = 275) {
     h.prism('paint', [18 + half * 0.36 + 6, y, z], L, 34, [[z - z1, r * 0.42], [z - z1, -r - 60], [z - z1 + 90, -r - 60], [r * 0.55, -r * 0.95], [0, r * 0.15]], { mir: 1, n: 2, step: [half * 1.2, 0, 0], foot: 1, arm: 5 });
 }
 /** a lamp that faces ahead: its bowl, its glass (or a black cover: infrared). p: the middle of its glass */
-export function lamp(h, p, r, d, glass = 'glass', o = {}) { h.turned('paint', [p[0], p[1], p[2] - d], A, 18, [[0, r * 0.3], [d * 0.14, r * 0.66], [d * 0.5, r * 0.96], [d * 0.78, r], [d * 0.8, r * 1.08], [d, r * 1.08], [d - 6, r * 0.93]], { arm: 2, ...o }); h.turned(glass, [p[0], p[1], p[2] - 8], A, 18, [[0, r * 0.95], [4, 0]], { clean: 1, arm: 1, ...o }); }
+export function lamp(h, p, r, d, glass = 'glass', o = {}) { h.turned('paint', [p[0], p[1], p[2] - d], A, 18, [[0, 0], [d * 0.14, r * 0.66], [d * 0.5, r * 0.96], [d * 0.78, r], [d * 0.8, r * 1.08], [d, r * 1.08], [d - 6, r * 0.93]], { arm: 2, ...o }); h.turned(glass, [p[0], p[1], p[2] - 8], A, 18, [[0, r * 0.95], [4, 0]], { clean: 1, arm: 1, ...o }); }

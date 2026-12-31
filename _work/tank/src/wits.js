@@ -11,8 +11,13 @@ let SPX = [], SPZ = [];
 // how clever they are (0 .. 3), one number a side
 let WIT = [2, 2];
 function witsClear() { let i = 0; WLT = []; WMO = []; WTI = []; WGX = []; WGZ = []; WGA = []; WRO = []; WBD = []; WBK = []; WOK = []; WDG = []; WAU = []; WTR = []; WSP = []; WHT = []; SPX = []; SPZ = []; while (i < 16) { i++; WLT.push(0); WMO.push(0); WTI.push(0); WGX.push(0); WGZ.push(0); WGA.push(0); WRO.push(1); WBD.push(0); WBK.push(0); WOK.push(1); WDG.push(0); WAU.push(0); WTR.push(0); WSP.push(6); WHT.push(0); SPX.push(0); SPZ.push(0); } wpC = 0; wpT = 0; wpR = 0; }
-// a crew gets a (new) tank: ak its number within the side
-function witsNew(ac, ak) { let i = 0; while (i < 16) { i++; if (WLT[i] == ac) WLT[i] = 0; } WLT[ac] = 0; WMO[ac] = 0; WTI[ac] = 0; WRO[ac] = 1; if (ak < 2) WRO[ac] = 0; if (ak == 4) WRO[ac] = 2; WBK[ac] = 0; WTR[ac] = 0; WSP[ac] = 6; WHT[ac] = 0; }
+// who does what when a battle begins, of side at: the two fastest over the fields make for the point, the next one goes round, the slow ones cover (battles against the same crews with their parts by number: 17 points better, 84 battles; the toughest at the point: 17 worse)
+function roles(at) {
+  let n = 0, i = 0, e = 0, q = 0, d = 0;
+  while (n < 3) { n++; e = 0; q = 0; i = 0; while (i < NU) { i++; if (UTM[i] == at && WRO[i] == 1 && (i != PL || auP == 1)) { d = TKS[TNK[i] * SPN - SPN + 5]; if (d > q) { q = d; e = i; } } } if (e > 0) { WRO[e] = 0; if (n == 3) WRO[e] = 2; } }
+}
+// a crew gets a (new) tank
+function witsNew(ac) { let i = 0; while (i < 16) { i++; if (WLT[i] == ac) WLT[i] = 0; } WLT[ac] = 0; WMO[ac] = 0; WTI[ac] = 0; WRO[ac] = 1; WBK[ac] = 0; WTR[ac] = 0; WSP[ac] = 6; WHT[ac] = 0; }
 // ---- how tank ac has to aim at tank ae (af 0 from near by, 1 from afar, 2 only its turret shows) -> wkU aside of its middle (m, to the gunner's left), wkY how high (m), wkM how much is there (mm)
 let wkU = 0, wkY = 0, wkM = 0;
 function spot(ac, ae, af) {
@@ -138,6 +143,8 @@ function wits(ac, adt) {
         } else { if (WTR[c] == 0) { WTR[c] = 1; AIC[c] = 0; } else if (AIU[c] > 5) { AIW[c] = 5; AIU[c] = 0; WTR[c] = 0; } }
       }
     }
+    // (men under the open sky: the machine gun, while the gun is loaded)
+    if (d < 420 && URL[c] > 0.7 && USG[c] <= 0 && AIU[c] > 1.5 && TKS[TNK[t] * SPN - SPN + 51] == 1 && lvK > 0) rake(c, t, d, dt);
   } else if (m < 3) { a = UHD[c]; if (m == 2) a = WGA[c]; a += sind(btT * 22 + c * 77) * 32; UYW[c] = a; UPT[c] = asind(TRO[c * 9 - 1]) * cosd(a - UHD[c]); }
   // hit by somebody else than whom it aims at: out of his sight
   if (WHT[c] > 0) { i = WHT[c]; WHT[c] = 0; if (i != t && lv > 0 && m < 3 && UTM[i] != UTM[c]) { h = hideOf(c, i); if (h > 0) { m = 3; WBD[c] = h; WBK[c] = h; WTI[c] = 0; } } }

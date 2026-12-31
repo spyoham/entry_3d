@@ -23,7 +23,7 @@ function ldClear(aw) {
     if (aw == 1) {
       $GPU_H = []; $GPU_N = []; $GPU_I = []; LS = []; VX = []; VY = []; VG = []; if (kI == 0) { kM = $GPU_M.length; kI = IMB.length; } while (IMB.length > kI) IMB.removeAt(IMB.length);
       b = mapN * MPN - MPN; topH = MPS[b + 1]; ltR = MPS[b + 2]; ltG = MPS[b + 3]; ltB = MPS[b + 4]; hmX = MPS[b + 7]; hmZ = MPS[b + 8]; hmA = MPS[b + 9]; dsK = MPS[b + 12];
-    } else { WT = []; WA = []; WB = []; if (aw == 2) { $GPU_T = []; $GPU_A = []; $GPU_B = []; TKR = []; TKX = []; } else { BLK = []; WS = []; WSH = []; while (i < 70) { WS.push(0); i++; } } }
+    } else { WT = []; WA = []; WB = []; if (aw == 2) { $GPU_T = []; $GPU_A = []; $GPU_B = []; TKR = []; TKX = []; TWZ = []; TWY = []; } else { BLK = []; WS = []; WSH = []; while (i < 70) { WS.push(0); i++; } } }
     ldS = 1;
   } else {
     if (aw == 1) { while (n < 100000 && $GPU_M.length > kM) { $GPU_M.removeAt($GPU_M.length); n++; } }

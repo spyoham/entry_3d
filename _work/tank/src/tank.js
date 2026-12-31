@@ -11,13 +11,23 @@ let TP = [], tkK = 0, tkM = 0, tkF = 0;
 // the first box of every body
 let TKR = [];
 
+// (the ways of the tracks of the era's tanks, one after the other: two points for every link, m; in the text each is told from where the two before it lead to, mm)
+let TWZ = [], TWY = [];
+function ldWay(an, ac) {
+  let n = an * 1, c = ac * 1, i = 0, v = 0, d = 0;
+  while (i < n) { d += rdS(c); v += d; if (i == 0) d = 0; TWZ.push(v / 1000); i++; } i = 0; v = 0; d = 0;
+  while (i < n) { d += rdS(c + 48); v += d; if (i == 0) d = 0; TWY.push(v / 1000); i++; } ldNext();
+}
+// ---- a tank: its bodies, one after the other (ldK: which one), how many parts each has stands before it in the text; the last body is the plain track
+let ldK = 0, ldO = 0;
 function ldMesh(ab) {
-  let b = ab * 1, n = JB[b + 2], c = JB[b + 8], k = 0;
-  if (ldS == 0) { WT = []; WA = []; WB = []; TP = []; k = 0; while (k < 50) { TP.push(0); k++; } tkK = 0; tkM = 0; tkF = 0; ldS = 1; ldR = 0; if (n == 0) ldS = 4; }
-  else if (ldS == 1) { while (k < 8 && ldR < n) { tkPart(c); ldR++; k++; } if (ldR >= n) ldS = 2; }
+  let b = ab * 1, c = JB[b + 8], k = 0;
+  if (ldS == 0) { ldK = 0; ldS = 5; }
+  else if (ldS == 5) { WT = []; WA = []; WB = []; TP = []; k = 0; while (k < 50) { TP.push(0); k++; } tkK = 0; tkM = 0; tkF = 0; ldR = 0; ldK++; if (ldK > JB[b + 2]) ldS = 4; else { ldO = rdN(JB[b + 7]); ldS = 1; } }
+  else if (ldS == 1) { while (k < 8 && ldR < ldO) { tkPart(c); ldR++; k++; } if (ldR >= ldO) ldS = 2; }
   else if (ldS == 2) { trBegin($GPU_T.length / 10, $GPU_B.length / 14, 0); ldS = 3; }
-  else if (ldS == 3) { trStep(); if (trS == 3) { TKR.push(trR); bodyBox(); ldNext(); } }
-  else { tkPlain(JB[b + 4]); }
+  else if (ldS == 3) { trStep(); if (trS == 3) { TKR.push(trR); bodyBox(); if (ldK > JB[b + 2]) ldNext(); else ldS = 5; } }
+  else { tkPlain(JB[b + 3]); }
 }
 // ---- one part
 function tkPart(ac) {
@@ -36,7 +46,7 @@ function tkPart(ac) {
   } else if (k == 2) {
     TP[m] += rdS(g); n = rdN(g + 48); i = 0; while (i < n) { u += rdS(g + 96); a = 144; if (i > 0) a = 192; v += rdS(g + a); PU.push(u); PV.push(v); i++; } tkTurned(TP[m], f);
   } else if (k == 3) {
-    TP[m] += rdS(g); if (tkA == 0) tkA = TP[m] / 3; a = rdN(g + 48); n = rdN(g + 96); PU.push(0); PV.push(0); PX.push(0); i = 1;
+    TP[m] += rdS(g); if (tkA == 0 && TSO[tkM] > 0) tkA = TP[m] / 3; a = rdN(g + 48); n = rdN(g + 96); PU.push(0); PV.push(0); PX.push(0); i = 1;
     while (i < n) { u += rdS(g + 144); v += rdS(g + 192); w += rdS(g + 240); PU.push(u); PV.push(v); PX.push(w); i++; } tkTube(TP[m], a);
   } else if (k == 4) {
     n = rdN(g); m = rdN(g); a = rdN(g); b = rdN(g); CPT = []; i = 0; n = n * m * 3;
@@ -44,12 +54,12 @@ function tkPart(ac) {
   } else {
     i = 0; while (i < 6) { TP[m + i] = rdN(g + 48 * i); i++; } tkRing(TP[m], TP[m + 1], TP[m + 2], TP[m + 3], TP[m + 4], TP[m + 5], f);
   }
-  // (not said: as thick as it is; a turned thing: 1 cm. What it is of: src/tank.js TSO)
-  if (tkA == 0) { if (k == 0) tkA = TP[m + 2]; if (k == 1) tkA = TP[m]; if (k == 2) tkA = 10; if (k == 5) tkA = TP[m + 5]; }
-  tkA = tkA * TSO[tkM]; tkEmit(tkM, f, cop, how); tkA = 0;
+  // (not said: as thick as it is; a turned thing: 1 cm. What it is of: src/tank.js TSO. What is told of a dark, black or white part or of cloth counts as it is told: the ring under a turret, the band of a cupola)
+  if (tkA == 0 && TSO[tkM] > 0) { if (k == 0) tkA = TP[m + 2]; if (k == 1) tkA = TP[m]; if (k == 2) tkA = 10; if (k == 5) tkA = TP[m + 5]; }
+  if (TSO[tkM] > 0) tkA = tkA * TSO[tkM]; tkEmit(tkM, f, cop, how); tkA = 0;
 }
 // how thick the part is, mm of steel (a casting: ahead, to the sides, behind, above and below); what steel each of the tanks' materials is worth
-let tkA = 0, TAR = [0, 0, 0, 0], TSO = [1, 1, 1, 1, 1, 0.1, 0.05, 1, 0.2, 0.2, 0, 0, 0, 0, 0.2];
+let tkA = 0, TAR = [0, 0, 0, 0], TSO = [1, 1, 1, 1, 1, 0.1, 0.05, 1, 0.2, 0.2, 0, 0, 0, 0, 0.2, 0.2];
 // a ring of the grid: the outline, in by ad, at height aw
 function gRing(ad, aw, awear) { let i = 1, d = ad * 1, w = aw * 1; while (i <= PU.length) { GX.push(PU[i] + PX[i] * d); GY.push(PV[i] + PY[i] * d); GZ.push(w); i++; } GW.push(awear * 1); gN++; }
 // all its points in one: the middle (the ring before it stands in by ad)

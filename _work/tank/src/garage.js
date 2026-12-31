@@ -8,13 +8,13 @@ let INM = ['전차장', '포수', '장전수', '조종수', '무전수', '탄약
 let INE = ['절반을 잃으면 전차를 버립니다', '절반을 잃으면 전차를 버립니다', '잃으면 장전이 두 배 가까이 느립니다', '절반을 잃으면 전차를 버립니다', '절반을 잃으면 전차를 버립니다', '맞으면 터지거나 불이 납니다', '다치면 힘이 줄고, 부서지면 멈춥니다', '부서지면 움직이지 못합니다', '맞으면 불이 납니다', '부서지면 쏘지 못합니다', '부서지면 포탑이 느려집니다', '터져도 위로 빠져나가 승무원은 삽니다'];
 let KNM = ['철갑', '철갑·작약', '경심 철갑', '분리 철갑', '고폭', '성형 작약', '날개 안정', '점착'];
 let GAL = []; // (tests)
-function garageNew() { state = 4; gaX = 0; gaA = tiA * 1; gaP = -7; gaD = 11.5; gaO = -1; gaN = 0; txOff(1, NTX); histOk = 0; garageText(); }
+function garageNew() { state = 4; meR = plK - erF - 1; gaX = 0; gaA = tiA * 1; gaP = -7; gaD = 11.5; gaO = -1; gaN = 0; txOff(1, NTX); histOk = 0; garageText(); }
 function garageTurn(ad) { meR = mod(meR + ad + erM, erM); plK = erF + meR + 1; TNK[1] = plK; TSC[1] = plK; unitPut(1, hmX, hmZ, hmA); TTU[1] = 14; TGU[1] = 1.5; treads(); histOk = 0; garageText(); }
 function garageStep(adt) {
   let i = 0, k = plK * SPN - SPN, u = mouseX() / 240, v = mouseY() / 240, x = 0, y = 0, z = 0, q = 0, back = 0;
   puffsStep(adt);
   if (kyN == 38) garageTurn(-1); if (kyN == 40) garageTurn(1); if (kyN == 27 || kyN == 13) back = 1;
-  if (msN == 1 && u < -0.35) { i = 0; while (i < erM) { if (Math.abs(mouseY() - menuY(i)) < 7 && meR != i) garageTurn(i - meR); i++; } if (Math.abs(mouseY() + 100) < 8) back = 1; if (Math.abs(mouseY() + 62) < 7) kyN = 88; }
+  if (msN == 1 && u < -0.35) { i = 0; while (i < erM) { if (Math.abs(mouseY() - MNY[i + 1]) < 5.4 && meR != i) garageTurn(i - meR); i++; } if (Math.abs(mouseY() - TXY[41]) < 8) back = 1; if (Math.abs(mouseY() - TXY[40]) < 7) kyN = 88; }
   if (kyN == 88) { gaX = 1 - gaX; histOk = 0; garageText(); }
   // round it: the mouse held, or the arrows; nearer, farther with the wheel
   if (msO == 1 && gaH == 1 && u > -0.33) { gaA = wrap(gaA + (u - gaU) * 170); gaP += (v - gaV) * 120; } gaH = msO * 1; gaU = u * 1; gaV = v * 1;
@@ -59,29 +59,32 @@ function plumb() {
 }
 // what there is to go through for the first shell of kind ak of tank (mm)
 function needOf(ak) { let i = SHL[TKS[ak * SPN - SPN + 26] * SHN + 1], r = gaM * 1; if (i == 7) r = gaR * 1; if (i == 6) r = gaC * 1; return r; }
-// ---- the words beside the mouse
+// ---- the words beside the mouse (GAN: of every tank of the era 1: it goes through)
+let GAN = [];
 function garageTell() {
-  let x = mouseX() + 12, y = mouseY() - 6, i = 0, s = '', n = 0, b = 0, p = 0, o = '';
-  if (x > 100) x = 100; if (y < -44) y = -44;
+  let x = mouseX() + 12, y = mouseY() - 6, i = 0, s = '', n = 0, b = 0, p = 0, o = '', m = 0;
+  if (x > 100) x = 100; if (y < -37) y = -37;
   if (gaX == 1 && gaN > 0) {
     b = (TKS[plK * SPN - SPN + 28] + gaN - 1) * INN; i = INS[b + 1]; s = INM[i]; if (i == 6 || i == 12) s = str(s, '  ', INS[b + 9], '발');
-    tx(16, s, x + 5, y - 7, 9, -1, PALE); tx(17, INE[i], x + 5, y - 19, 6.5, -1, GOLD); txOff(18, 18);
+    tx(16, s, x + 5, y - 7, 9, -1, PALE); tx(17, INE[i], x + 5, y - 19, 6.5, -1, GOLD); txOff(18, 18); txOff(20, 20);
   } else if (gaX == 0 && gaO >= 0) {
     if (gaF > 0) {
       s = str('장갑 ', Math.floor(gaF + 0.5), ' mm   기울기 ', Math.floor(gaI + 0.5), '°'); if (gaE > gaF) s = str('복합 장갑 ', Math.floor(gaF + 0.5), ' mm   기울기 ', Math.floor(gaI + 0.5), '°'); if (gaB == 1) s = str('반응 장갑 + ', Math.floor(gaF + 0.5), ' mm   기울기 ', Math.floor(gaI + 0.5), '°'); tx(16, s, x + 5, y - 7, 9, -1, PALE);
-      i = SHL[TKS[plK * SPN - SPN + 26] * SHN + 1]; s = str('철갑탄이 뚫어야 할 두께 ', Math.floor(gaM + 0.5), ' mm'); if (gaI > 71) s = '너무 비스듬해서 철갑탄이 튕겨 나갑니다'; if (i > 5 || gaC > gaR * 1.1) s = str('뚫어야 할 두께  날탄 ', Math.floor(gaR + 0.5), ' · 성형 작약 ', Math.floor(gaC + 0.5), ' mm'); i = 0; tx(17, s, x + 5, y - 19, 6.5, -1, GOLD); s = '';
-      // (more than half of them: only those that cannot are named)
-      while (i < erM) { i++; p = pierce(TKS[(erF + i) * SPN - SPN + 26], 500); if (p > needOf(erF + i)) { if (n > 0) s = str(s, ', ', TNM[erF + i]); else s = TNM[erF + i]; n++; } else { if (b > 0) o = str(o, ', ', TNM[erF + i]); else o = TNM[erF + i]; b++; } }
-      if (n == erM) s = '모두'; if (n == 0) s = '없음'; if (n * 2 > erM && n < erM) s = str('모두 (', o, ' 빼고)'); if (x + TXW[18] > 226) x = 226 - TXW[18]; tx(18, str('500 m에서 뚫는 전차: ', s), x + 5, y - 29, 6, -1, '#c4cac2'); if (TXX[16] != x + 5) { TXX[16] = x + 5; TV[16] += 1; TXX[17] = x + 5; TV[17] += 1; }
-    } else { s = '얇은 부품'; if (gaO > 3) s = '궤도와 바퀴'; tx(16, s, x + 5, y - 7, 9, -1, PALE); tx(17, '포탄을 거의 막지 못합니다', x + 5, y - 19, 6.5, -1, GOLD); txOff(18, 18); }
-  } else txOff(16, 18);
+      i = SHL[TKS[plK * SPN - SPN + 26] * SHN + 1]; s = str('철갑탄이 뚫어야 할 두께 ', Math.floor(gaM + 0.5), ' mm'); if (gaI > 71) s = '너무 비스듬해서 철갑탄이 튕겨 나갑니다'; if (i > 5) s = str('뚫어야 할 두께  날탄 ', Math.floor(gaR + 0.5), ' · 성형 작약 ', Math.floor(gaC + 0.5), ' mm'); else if (gaI <= 71 && gaC > gaM * 1.1) s = str('뚫어야 할 두께  철갑탄 ', Math.floor(gaM + 0.5), ' · 성형 작약 ', Math.floor(gaC + 0.5), ' mm'); i = 0; tx(17, s, x + 5, y - 19, 6.5, -1, GOLD); s = '';
+      // (more than half of them: only those that cannot are named; three names in the first line, the others in one below it)
+      GAN = []; while (i < erM) { i++; p = 0; if (pierce(TKS[(erF + i) * SPN - SPN + 26], 500) > needOf(erF + i)) { p = 1; n++; } GAN.push(p); }
+      m = 1; if (n * 2 > erM) { m = 0; s = '모두 ('; } i = 0;
+      while (i < erM) { i++; if (GAN[i] == m) { b++; if (b < 4) { if (b > 1) s = str(s, ', '); s = str(s, TNM[erF + i]); } else { if (b == 4) s = str(s, ','); else o = str(o, ', '); o = str(o, TNM[erF + i]); } } }
+      if (m == 0) { if (b > 3) o = str(o, ' 빼고)'); else s = str(s, ' 빼고)'); } if (n == erM) s = '모두'; if (n == 0) s = '없음'; if (x + TXW[18] > 226) x = 226 - TXW[18]; tx(18, str('500 m에서 뚫는 전차: ', s), x + 5, y - 29, 6, -1, '#c4cac2'); if (b > 3) { tx(20, o, x + 5, y - 38, 6, -1, '#c4cac2'); } else txOff(20, 20); if (TXX[16] != x + 5) { TXX[16] = x + 5; TV[16] += 1; TXX[17] = x + 5; TV[17] += 1; }
+    } else { s = '얇은 부품'; if (gaO > 3) s = '궤도와 바퀴'; tx(16, s, x + 5, y - 7, 9, -1, PALE); tx(17, '포탄을 거의 막지 못합니다', x + 5, y - 19, 6.5, -1, GOLD); txOff(18, 18); txOff(20, 20); }
+  } else { txOff(16, 18); txOff(20, 20); }
 }
 // ---- the words that stay: the tanks, the keys, what this one is, its shells
 function garageText() {
   let i = 0, k = plK * SPN - SPN, b = 0, s = PALE, y = 0;
   tx(1, '살펴보기', -228, 108, 20, -1, PALE); tx(2, str('시대   ', ERT[erN]), -227, 88, 8, -1, GOLD);
-  while (i < erM) { s = '#c4cac2'; if (i == meR) s = INK; tx(27 + i, TNM[erF + i + 1], -222, menuY(i), 9.5, -1, s); i++; }
-  s = '속 보기   X'; if (gaX == 1) s = '겉 보기   X'; tx(33, s, -222, -62, 10, -1, GOLD); tx(34, '돌려 보기   마우스 끌기, ← →', -222, -22, 6.5, -1, PALE); tx(35, '당겨 보기   휠', -222, -33, 6.5, -1, PALE); tx(36, '포탑   Q E        포신   R F', -222, -44, 6.5, -1, PALE); tx(37, '돌아가기   Esc', -222, -100, 10, -1, PALE);
+  tankList(); y = MNY[erM] - 17; if (y > -22) y = -22;
+  tx(37, '돌려 보기   마우스 끌기, ← →', -222, y, 6.5, -1, PALE); tx(38, '당겨 보기   휠', -222, y - 10, 6.5, -1, PALE); tx(39, '포탑   Q E        포신   R F', -222, y - 20, 6.5, -1, PALE); s = '속 보기   X'; if (gaX == 1) s = '겉 보기   X'; tx(40, s, -222, y - 38, 10, -1, GOLD); tx(41, '돌아가기   Esc', -222, y - 57, 10, -1, PALE); y = 0; i = 0;
   tx(5, TNM[plK], -58, -86, 12, -1, PALE); tx(6, str(NAT[TKS[k + 36]], '  ', TKS[k + 37], '년  ·  ', Math.floor(TKS[k + 1] * 10 + 0.5) / 10, ' t  ·  ', TKS[k + 14], '명'), -58, -99, 6.5, -1, GOLD);
   tx(3, ABT[plK * 3 - 2], -58, -110, 5.8, -1, '#d4dad2'); tx(4, ABT[plK * 3 - 1], -58, -118, 5.8, -1, '#d4dad2'); tx(19, ABT[plK * 3], -58, -126, 5.8, -1, '#d4dad2');
   tx(7, '뚫는 두께 (mm)     100 · 500 · 1000 · 2000 m', 230, -86, 5.6, 1, '#c4cac2'); i = 0;
@@ -93,6 +96,6 @@ function garageText() {
 // ---- what the brush draws for it
 function garageDraw() {
   let x = 0, y = 0, n = 0, i = 16;
-  box(-240, -135, -76, 135, 0, INK, 34); menuBox(TXY[27 + meR]); box(-66, -131, 236, -77, 3, INK, 40);
-  if (TX[16] != '~') { while (i < 19) { if (TX[i] != '~') { x = TXW[i] * 1; if (x > n) n = x * 1; y = TXY[i] - 6; } i++; } box(TXX[16] - 5, y, TXX[16] + n + 5, TXY[16] + 7, 2, INK, 30); }
+  box(-240, -135, -76, 135, 0, INK, 34); menuBox(27 + meR); box(-66, -131, 236, -77, 3, INK, 40);
+  if (TX[16] != '~') { while (i < 21) { if (TX[i] != '~' && i != 19) { x = TXW[i] * 1; if (x > n) n = x * 1; y = TXY[i] - 6; } i++; } box(TXX[16] - 5, y, TXX[16] + n + 5, TXY[16] + 7, 2, INK, 30); }
 }

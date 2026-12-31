@@ -4,10 +4,10 @@
 import { stopOf } from './stop.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import url from 'node:url';
 import { Writer, plane, PLANE, CTX } from '../../circuit/tools/codec.mjs'; import { write, expand, PARTODDS } from '../../circuit/bake/ops.mjs';
-import { write as writeTank, TANKODDS, triangles, MATS } from './parts.mjs'; import { weak, reach, barrelAt } from './weak.mjs';
+import { triangles, MATS } from './parts.mjs'; import { weak, reach, barrelAt } from './weak.mjs'; import { tankText, TEXTODDS } from './way.mjs';
 // (it writes data/pack.json: to be run, not to be loaded by another script)
-if (path.basename(process.argv[1] ?? '') !== 'data.mjs') throw new Error('bake/data.mjs writes data/pack.json: run it, do not import it');
-const HERE = path.join(path.dirname(url.fileURLToPath(import.meta.url)), '..'), CIRCUIT = path.join(HERE, '../circuit'), MAPS = (process.env.MAP ?? 'rauray,fulda,mojave').split(','), ERAT = [], ERAM = [], ERAS = (process.env.TANK ?? '1940~42@mojave:pz3j,t3476,matilda2,b1bis,m4a1/1942~45@rauray:tiger1,t3485,firefly,arl44,m4a3/1944~52@fulda:pantherg,is2,centurion3,amx13,m26/1960~75@fulda:leopard1,t62,chieftain,amx30,m60a1/1980~95@mojave:leopard2,t72b,challenger1,leclerc,m1a1').split('/').map((e) => { const [a, b] = e.split(':'); ERAT.push(b ? a.split('@')[0] : ''); ERAM.push(Math.max(0, MAPS.indexOf((b ? a : '').split('@')[1])) + 1); return (b ?? a).split(','); });
+if (path.basename(process.argv[1] ?? '') !== 'data.mjs') throw new Error('bake/data.mjs writes data/pack.json: run it, do not import it'); if (process.argv.length > 2) throw new Error('bake/data.mjs takes no arguments, only TANK= MAP= PACK= before it: it would write data/pack.json');
+const HERE = path.join(path.dirname(url.fileURLToPath(import.meta.url)), '..'), CIRCUIT = path.join(HERE, '../circuit'), MAPS = (process.env.MAP ?? 'rauray,fulda,mojave').split(','), ERAT = [], ERAM = [], ERAS = (process.env.TANK ?? '1940~42@mojave:pz3j,pz4f2,t3476,kv1,matilda2,crusader3,b1bis,s35,m4a1,m3a1/1942~45@rauray:tiger1,pz4h,t3485,kv85,firefly,churchill7,arl44,m10,m4a3,m18/1944~54@fulda:pantherg,tiger2,is2,t54,centurion3,comet,amx13,bc25t,m26,m47/1955~75@fulda:leopard1,kpz70,t62,t64a,chieftain,conqueror,amx30,amx50,m60a1,m48a3/1980~95@mojave:leopard2,leopard2a5,t72b,t80u,challenger1,challenger2,leclerc,amx40,m1a1,m1a2').split('/').map((e) => { const [a, b] = e.split(':'); ERAT.push(b ? a.split('@')[0] : ''); ERAM.push(Math.max(0, MAPS.indexOf((b ? a : '').split('@')[1])) + 1); return (b ?? a).split(','); });
 const readIx = (d) => ({ dir: d, ix: JSON.parse(fs.readFileSync(path.join(d, 'index.json'), 'utf8')) }), SKYPICS = readIx(path.join(CIRCUIT, 'out/p')), MINE = readIx(path.join(HERE, 'out/p')); let set = MINE;
 const raw = (n) => { const b = fs.readFileSync(path.join(set.dir, n + '.bin')); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 let W, ctx, jobs, size, was, most = 0; const begin = () => { W = new Writer(); ctx = 1; jobs = []; size = {}; was = 0; };
@@ -19,21 +19,26 @@ function colour(n, qy, qc, kind = 0, slope = 0.3, list = 0) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, r = a[i * 3], g = a[i * 3 + 1], b = a[i * 3 + 2], l = 0.299 * r + 0.587 * g + 0.114 * b, j = (y >> 1) * (w >> 1) + (x >> 1); Y[i] = l; B[j] += (b - l) / 4; R[j] += (r - l) / 4; }
     plane(W, cY[kind], Y, w, h, qy, slope); const sc = slope / (1 + list); plane(W, cC[kind], B, w / 2, h / 2, qc, sc); plane(W, cC[kind], R, w / 2, h / 2, qc, sc); images.push([n, w, h]); for (let a = w, b = h; a >= 2 && b >= 2 || a === w; a /= 2, b /= 2) long[list] += a * b; if (long[list] > 2 ** 24) throw new Error('pictures: ' + long); job(3, list, w, h, qy, qc, slope, cY[kind], cC[kind]); return images.length;
 }
+// (three noises in one picture: each a plane of its own. As light and colours, the colours half as fine, the borders of the tanks' camouflage had steps like stairs)
+function three(n, q, kind = 0, slope = 0.3) {
+    const { w, h } = set.ix[n], a = raw(n); for (let k = 0; k < 3; k++) plane(W, (k ? cC : cY)[kind], Float64Array.from({ length: w * h }, (_, i) => a[i * 3 + k]), w, h, q, slope);
+    images.push([n, w, h]); for (let a = w, b = h; a >= 2 && b >= 2 || a === w; a /= 2, b /= 2) long[0] += a * b; if (long[0] > 2 ** 24) throw new Error('pictures: ' + long); job(3, 2, w, h, q, q, slope, cY[kind], cC[kind]); return images.length;
+}
 // ================ what all maps share
 begin(); cY = [odds(PLANE), odds(PLANE)]; cC = [odds(PLANE), odds(PLANE)]; const cN = odds(PLANE), GROUND = ['g_road', 'g_soil', 'g_grass', 'g_straw'];
 for (const n of GROUND) { colour(n, 17.6, 37); mark('ground'); }
 const bumps = (n, q) => { job(4, 0, 512, 512, q, 0, 0.35, cN); for (const k of ['_nx', '_nz']) plane(W, cN, raw(n + k), 512, 512, q, 0.35); };
 for (const n of GROUND) { bumps(n, 34); mark('groundbumps'); }
-const tkcam = colour('tkcam', 14, 14), tkgrime = colour('tkgrime', 22, 24); bumps('tkbump', 26); mark('tanks\' pictures'); const tkpuff = colour('tkpuff', 15, 15); mark('smoke');
+const tkcam = three('tkcam', 14), tkgrime = three('tkgrime', 30); bumps('tkbump', 26); mark('tanks\' pictures'); const tkpuff = colour('tkpuff', 15, 15); mark('smoke');
 set = SKYPICS; // (how much wider than its crown's own box a kind's picture is: what bake/trees.mjs says)
 const WIDER = [1.1047, 1, 1, 1, 1.2312, 1];
 const SKIES = [0, 1, 3], skyAt = SKIES.map((k) => { const r = colour('sky' + k, 0.72, 1.4, 1, 0.6); mark('skies'); return r; }); set = MINE;
 const cA = odds(PLANE); for (const k of [0, 1, 2, 3, 4, 5]) { colour(`tree${k}_rgb`, 22.5, 43); job(5, k, 2048, 256, 50, 84, 0.4, cA); for (const [s, q] of [['_a', 50], ['_nx', 84], ['_ny', 84], ['_ao', 50]]) plane(W, cA, raw(`tree${k}${s}`), 2048, 256, q, 0.4); mark('trees'); }
 // ---- materials: the tanks' (kind 5; the second number says which: src/shade.js), then the maps'
 //            what, which, rough, metal, coat, colour
-const TM = { paint: [5, 1, 0.62, 0, 0, [1, 1, 1]], cast: [5, 2, 0.66, 0, 0, [1, 1, 1]], weld: [5, 2, 0.6, 0, 0, [0.8, 0.8, 0.8]], steel: [5, 3, 0.42, 0.55, 0, [0.13, 0.125, 0.12]], track: [5, 4, 0.5, 0.45, 0, [0.12, 0.1, 0.085]], rubber: [5, 5, 0.85, 0, 0, [0.022, 0.021, 0.02]], wood: [5, 6, 0.7, 0, 0, [0.24, 0.135, 0.06]],
+const TM = { paint: [5, 1, 0.62, 0, 0, [1, 1, 1]], cast: [5, 2, 0.66, 0, 0, [1, 1, 1]], weld: [5, 2, 0.6, 0, 0, [0.8, 0.8, 0.8]], steel: [5, 3, 0.42, 0.55, 0, [0.13, 0.125, 0.12]], track: [5, 4, 0.5, 0.45, 0, [0.12, 0.1, 0.085]], rubber: [5, 5, 0.85, 0, 0, [0.022, 0.021, 0.02]], wood: [5, 6, 0.8, 0, 0, [0.155, 0.118, 0.072]],
     rust: [5, 7, 0.9, 0.1, 0, [0.16, 0.07, 0.035]], cable: [5, 3, 0.5, 0.5, 0, [0.075, 0.07, 0.066]], glass: [5, 8, 0.08, 0, 0, [0.02, 0.03, 0.035]], black: [5, 9, 0.95, 0, 0, [0.004, 0.004, 0.004]], white: [5, 10, 0.7, 0, 0, [0.62, 0.61, 0.57]], dark: [5, 10, 0.7, 0, 0, [0.02, 0.02, 0.021]],
-    cloth: [5, 10, 0.95, 0, 0, [0.15, 0.135, 0.085]], red: [5, 8, 0.12, 0, 0, [0.22, 0.012, 0.01]] };
+    cloth: [5, 10, 0.95, 0, 0, [0.15, 0.135, 0.085]], red: [5, 8, 0.12, 0, 0, [0.22, 0.012, 0.01]], amber: [5, 8, 0.12, 0, 0, [0.4, 0.12, 0.006]] };
 if (Object.keys(TM).join() !== MATS.join()) throw new Error('the materials here and in parts.mjs differ');
 const mats = Object.entries(TM).map(([name, [k, g, rough, metal, coat, col]]) => ({ k, g, rough, metal, coat, col, img: 0, name })), MN = Object.keys(TM);
 const matNo = new Map(), wpic = {}, worlds = Object.fromEntries(MAPS.map((m) => [m, JSON.parse(fs.readFileSync(path.join(HERE, 'out', m, 'world.json'), 'utf8'))])), matOf = (m) => { const k = JSON.stringify([m.k, m.g, m.rough, m.metal, m.coat, m.col, m.tex]); if (!matNo.has(k)) { matNo.set(k, mats.length); if (m.tex && !wpic[m.tex]) wpic[m.tex] = colour('w_' + m.tex, 16, 28, 0, 0.3, 1); mats.push({ ...m, img: m.tex ? wpic[m.tex] : 0 }); } return matNo.get(k); };
@@ -42,10 +47,9 @@ const sharedLong = long[1], texts = [W.text()], allJobs = [[...jobs]], nShared =
 // ---- the tanks: their parts, body by body; then the work lays a plain track round the wheels of each (for the far ones)
 const tanks = [], info = [];
 for (const [e, l] of ERAS.entries()) {
-  begin(); job(12, 2); const cT = odds(TANKODDS); let body = 0;
+  begin(); job(12, 2); const cT = odds(TEXTODDS); let body = 0;
   for (const n of l) {
-    const t = { id: n, ...(await import(`./${n}.mjs`)).default(MN) }; tanks.push(t); t.first = body + 1; for (const b of t.bodies) { job(6, b.ops.length, body + 1, 0, 0, 0, 0, cT); writeTank(W, cT, b, (m) => m + 1); body++; } mark('tank ' + t.name);
-    job(6, 0, body + 1, tanks.length); body++; info.push([t.name, t.bodies.reduce((a, b) => a + b.ops.length, 0), t.bodies.map((b) => b.ops.reduce((a, o) => a + triangles(o), 0))]);
+    const t = { id: n, ...(await import(`./${n}.mjs`)).default(MN) }; tanks.push(t); t.first = body + 1; tankText(W, cT, t, tanks.length, job); mark('tank ' + t.name); body += t.bodies.length + 1; info.push([t.name, t.bodies.reduce((a, b) => a + b.ops.length, 0), t.bodies.map((b) => b.ops.reduce((a, o) => a + triangles(o), 0))]);
   }
   done('era ' + (e + 1));
 }

@@ -1,31 +1,52 @@
-// Reference photos of Wikimedia Commons, only to look at (nothing of them goes into the work):
-//   node commons.mjs search "words" ["more words" …] | node commons.mjs get dir width "File name" ["File name" …]
-import fs from 'node:fs';
-const [, , what, ...rest] = process.argv;
-const headers = { 'User-Agent': 'Mozilla/5.0 (reference lookup)' };
+// Reference photos of Wikimedia Commons, only to look at (nothing of them goes into the work). Several designers use it at once: the questions go out one after another, answers are kept for a day.
+//   node bake/commons.mjs cat "Category" ["Category" …]            what is in a category: files, [subcategories]. Better than the search: the search engine is often too busy
+//   node bake/commons.mjs pre "Beginning" …                       which categories begin so (upper and lower case count: "M10 tank", "Churchill")
+//   node bake/commons.mjs file "Beginning" …                      which files begin so
+//   node bake/commons.mjs search "words" …
+//   node bake/commons.mjs sheet out.jpg [--from 0] [--deep] "Category" …   small pictures of all files of a category on one sheet, numbered (60 at a time; --deep: its subcategories too), to choose from by eye
+//   node bake/commons.mjs get dir width "File name" …             the files themselves (width: 960, 1280, 1920 or 3840)
+import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import url from 'node:url'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process';
+const HERE = path.join(path.dirname(url.fileURLToPath(import.meta.url)), '..'), KEEP = path.join(HERE, 'raw/ref/.kept'), [, , what, ...rest] = process.argv, headers = { 'User-Agent': 'Mozilla/5.0 (reference lookup)' }, wait = (ms) => new Promise((f) => setTimeout(f, ms));
+fs.mkdirSync(KEEP, { recursive: true }); const key = (s) => path.join(KEEP, crypto.createHash('sha1').update(s).digest('hex').slice(0, 20)), alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+/** one after another, whoever asks: a file says whose turn it is and when the last one was */
+async function turn(name, gap, slots, fn) {
+    for (let i = 0; ; i++) for (let k = 0; k < slots; k++) {
+        const f = path.join(os.tmpdir(), `commons_${name}_${k}`); try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); } catch { try { const p = +fs.readFileSync(f, 'utf8'); if (p && !alive(p) || Date.now() - fs.statSync(f).mtimeMs > 90000) fs.unlinkSync(f); } catch { /* just gone */ } if (k === slots - 1) await wait(120 + Math.random() * 150); continue; }
+        const last = f + '.last'; try { const l = fs.existsSync(last) ? +fs.readFileSync(last, 'utf8') : 0; if (Date.now() - l < gap) await wait(gap - (Date.now() - l)); return await fn(); } finally { try { fs.writeFileSync(last, String(Date.now())); fs.unlinkSync(f); } catch { /* gone */ } }
+    }
+}
 const api = async (o) => {
-    const u = new URL('https://commons.wikimedia.org/w/api.php');
-    for (const [k, v] of Object.entries({ format: 'json', action: 'query', ...o })) u.searchParams.set(k, v);
-    for (let i = 0; i < 6; i++) {
-        const j = await fetch(u, { headers, signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
-        if (j && !j.error && j.query) return j;
-        await new Promise((f) => setTimeout(f, 1200 + 900 * i));
+    const u = new URL('https://commons.wikimedia.org/w/api.php'); for (const [k, v] of Object.entries({ format: 'json', action: 'query', ...o })) u.searchParams.set(k, v);
+    const f = key(u.href) + '.json'; if (fs.existsSync(f) && Date.now() - fs.statSync(f).mtimeMs < 864e5) return JSON.parse(fs.readFileSync(f, 'utf8'));
+    for (let i = 0; i < 5; i++) {
+        let why = ''; const j = await turn('ask', 700, 1, async () => { const r = await fetch(u, { headers, signal: AbortSignal.timeout(20000) }); if (r.status === 429) { why = 'asked to slow down'; await wait(Math.min(60, +(r.headers.get('retry-after') ?? 10)) * 1000); return null; } return r.json(); }).catch((e) => { why = String(e).slice(0, 80); return null; });
+        if (j && !j.error) { fs.writeFileSync(f, JSON.stringify(j)); return j; } if (j?.error) { why = j.error.code; if (/too-busy/.test(why) && i > 1) break; }
+        console.log('   ..', why); await wait(2500 + 2500 * i);
     }
     return {};
 };
-if (what === 'search') for (const q of rest) {
-    const j = await api({ generator: 'search', gsrnamespace: 6, gsrlimit: 24, gsrsearch: q, prop: 'imageinfo', iiprop: 'size|extmetadata', iiextmetadatafilter: 'LicenseShortName' });
-    console.log(`== ${q}`);
-    for (const p of Object.values(j.query?.pages ?? {})) { const i = p.imageinfo?.[0]; if (/\.(jpe?g|png)$/i.test(p.title)) console.log(`${i?.width}x${i?.height} ${i?.extmetadata?.LicenseShortName?.value} | ${p.title.slice(5)}`); }
-} else {
-    const [dir, width, ...names] = rest;
-    const j = await api({ titles: names.map((n) => 'File:' + n).join('|'), prop: 'imageinfo', iiprop: 'url', iiurlwidth: width });
-    await Promise.all(Object.values(j.query?.pages ?? {}).map(async (p, k) => {
-        const i = p.imageinfo?.[0];
-        if (!i) return console.log('none:', p.title);
-        const r = await fetch(i.thumburl ?? i.url, { headers, signal: AbortSignal.timeout(40000) });
-        const to = `${dir}/${p.title.slice(5).replace(/[^\w.-]+/g, '_').slice(-60)}`;
-        fs.writeFileSync(to, Buffer.from(await r.arrayBuffer()));
-        console.log(r.status, to);
-    }));
-}
+const pages = (j) => Object.values(j.query?.pages ?? {}), pic = (t) => /\.(jpe?g|png)$/i.test(t);
+const members = async (c) => { const files = [], subs = []; let cont = {}; for (let i = 0; i < 8; i++) { const j = await api({ list: 'categorymembers', cmtitle: 'Category:' + c, cmlimit: 500, cmtype: 'file|subcat', ...cont }); for (const p of j.query?.categorymembers ?? []) (p.ns === 14 ? subs.push(p.title.slice(9)) : files.push(p.title.slice(5))); if (!j.continue) break; cont = j.continue; } return { files, subs }; };
+/** the lens of a photograph: how many times its own width the focal length is, if its data tell it (and whether it seems to be cut out of a larger one) */
+const lens = (i) => {
+    const m = Object.fromEntries((i.metadata ?? []).map((q) => [q.name, q.value])), num = (v) => { if (v === undefined) return 0; const [a, b = 1] = String(v).split('/').map(Number); return a / b || 0; }, model = String(m.Model ?? '').trim(), W = Math.max(i.width, i.height), H = Math.min(i.width, i.height), mm = num(m.FocalLength), eq = num(m.FocalLengthIn35mmFilm), as = W / H, three = Math.abs(as - 1.5) < 0.015, four = Math.abs(as - 4 / 3) < 0.015, wide = Math.abs(as - 16 / 9) < 0.015;
+    // the sensor's width by the camera's name, where the equivalent is not told
+    const S = /EOS[- ]?(5D|6D|1D|1Ds|R5|R6|RP|R)\b|\bD(3|3S|4|5|6[0-9][0-9]|7[0-9][0-9]|8[0-9][0-9])[A-Z]?\b|ILCE-[79]|DSC-RX1/i.test(model) ? 36 : /EOS/i.test(model) ? 22.3 : /NIKON D|PENTAX K|ILCE-[56]|NEX|X-[TEH]|DSLR-A/i.test(model) ? 23.6 : /E-M|E-P|PEN|DMC-G|DC-G/i.test(model) ? 17.3 : 0, four3 = S === 17.3;
+    const cut = !(three || four || wide), full = four || four3 ? 4 / 3 : 1.5, k = eq ? eq / 43.27 * Math.hypot(1, 1 / full) : mm && S ? mm / S : 0; return k ? { f: +k.toFixed(4), cut, why: `${model} ${mm} mm${eq ? ` (as ${eq})` : ''}` } : null; // (f: in widths of the longer side)
+};
+const info = async (names, width, more = '') => { const out = new Map(); for (let i = 0; i < names.length; i += 40) { const part = names.slice(i, i + 40), j = await api({ titles: part.map((n) => 'File:' + n).join('|'), prop: 'imageinfo', iiprop: 'url|size|extmetadata' + more, iiextmetadatafilter: 'LicenseShortName', iiurlwidth: width }), from = Object.fromEntries((j.query?.normalized ?? []).map((n) => [n.to, n.from])); for (const p of pages(j)) if (p.imageinfo?.[0]) out.set((from[p.title] ?? p.title).slice(5), p.imageinfo[0]); } return out; };
+const load = async (u) => { for (let t = 0; t < 4; t++) { const r = await turn('get', 350, 3, async () => { const r = await fetch(u, { headers, signal: AbortSignal.timeout(60000) }); return r.ok ? { b: Buffer.from(await r.arrayBuffer()) } : { s: r.status, a: +(r.headers.get('retry-after') ?? 0) }; }).catch((e) => ({ s: String(e).slice(0, 60) })); if (r.b) return r.b; if (r.s === 404) return null; await wait(Math.min(60, Math.max(r.a ?? 0, 4 + 6 * t)) * 1000); } return null; };
+if (what === 'cat') for (const c of rest) { const { files, subs } = await members(c); console.log(`== ${c}: ${files.length} files, ${subs.length} subcategories`); for (const s of subs) console.log(`   [${s}]`); for (const f of files) console.log(f); }
+else if (what === 'pre') for (const p of rest) { const j = await api({ list: 'allcategories', acprefix: p[0].toUpperCase() + p.slice(1), aclimit: 100, acprop: 'size' }); console.log('== ' + p); for (const c of j.query?.allcategories ?? []) console.log(`${c.files} files, ${c.subcats} sub | ${c['*']}`); }
+else if (what === 'file') for (const p of rest) { const j = await api({ list: 'allimages', aiprefix: p.replace(/ /g, '_'), ailimit: 200, aiprop: 'size' }); console.log('== ' + p); for (const c of j.query?.allimages ?? []) console.log(`${c.width}x${c.height} | ${c.name.replace(/_/g, ' ')}`); }
+else if (what === 'search') for (const q of rest) { const j = await api({ generator: 'search', gsrnamespace: 6, gsrlimit: 30, gsrsearch: q, prop: 'imageinfo', iiprop: 'size|extmetadata', iiextmetadatafilter: 'LicenseShortName' }); console.log(`== ${q}`); for (const p of pages(j)) { const i = p.imageinfo?.[0]; if (pic(p.title)) console.log(`${i?.width}x${i?.height} ${i?.extmetadata?.LicenseShortName?.value} | ${p.title.slice(5)}`); } if (!pages(j).length) console.log('   (nothing: the search engine may be busy; look with pre and cat)'); }
+else if (what === 'sheet') {
+    const opt = (n) => { const i = rest.indexOf('--' + n); return i < 0 ? 0 : (rest.splice(i, 1), n === 'deep' ? 1 : +rest.splice(i, 1)[0]); }, deep = opt('deep'), from = opt('from'), [out, ...cats] = rest, all = [], seen = new Set(), done = new Set(), go = async (c, d) => { if (done.has(c) || done.size > 40) return; done.add(c); const m = await members(c); for (const f of m.files) if (pic(f) && !seen.has(f)) { seen.add(f); all.push(f); } if (d) for (const s of m.subs) await go(s, d - 1); };
+    for (const c of cats) await go(c, deep ? 2 : 0); const now = all.slice(from, from + 60), I = await info(now, 330), got = await Promise.all(now.map(async (n) => { const i = I.get(n); if (!i) return null; const f = key(i.thumburl ?? i.url) + '.jpg'; if (!fs.existsSync(f)) { const b = await load(i.thumburl ?? i.url); if (!b) return null; fs.writeFileSync(f, b); } return f; }));
+    now.forEach((n, k) => { const i = I.get(n); console.log(`${String(from + k + 1).padStart(3)} ${i ? i.width + 'x' + i.height : '?'} | ${n}`); }); if (all.length > from + 60) console.log(`(${all.length} in all: --from ${from + 60} shows the next)`);
+    fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true }); execFileSync('py', ['-3', '-I', '-X', 'utf8', '-c', 'import sys,json\nfrom PIL import Image, ImageDraw\nL=json.loads(sys.stdin.read()); F=int(sys.argv[2]); W,H,C=318,212,6; R=(len(L)+C-1)//C; S=Image.new("RGB",(W*C,H*max(R,1)),(24,24,24)); d=ImageDraw.Draw(S)\nfor k,f in enumerate(L):\n    x,y=k%C*W,k//C*H\n    if f:\n        try:\n            i=Image.open(f).convert("RGB"); i.thumbnail((W-4,H-4)); S.paste(i,(x+2,y+2))\n        except Exception: pass\n    d.rectangle((x+2,y+2,x+34,y+18),fill=(0,0,0)); d.text((x+6,y+4),str(F+k+1),fill=(255,230,80))\nS.save(sys.argv[1],quality=86)', path.resolve(out), String(from)], { input: JSON.stringify(got) }); console.log('->', out);
+} else if (what === 'get') {
+    const [dir, width, ...names] = rest, I = await info(names, width, '|metadata'), LF = path.join(dir, 'lens.json'); fs.mkdirSync(dir, { recursive: true }); const L = {};
+    await Promise.all(names.map(async (n) => { const i = I.get(n); if (!i) return console.log('none:', n); const s = n.replace(/[^\w.-]+/g, '_'), x = path.extname(s), to = `${dir}/${/[^\x00-\x7f]/.test(n) || s.length > 60 ? `${s.slice(0, -x.length || undefined).slice(-52)}_${crypto.createHash('md5').update(n).digest('hex').slice(0, 5)}${x}` : s}`; /* (letters that are not Latin all become _: two such names must not become one file) */ const l = lens(i), told = l ? `  lens ${l.why}: ${(2 * Math.atan(0.5 / l.f) * 57.3).toFixed(0)} degrees across${l.cut ? ', cut out of a larger one' : ''}` : ''; if (l) L[path.basename(to)] = l; if (fs.existsSync(to)) return console.log('there', to + told); const b = await load(i.thumburl ?? i.url); if (!b) return console.log('did not come:', n); fs.writeFileSync(to, b); console.log(`${i.width}x${i.height}`, to + told); }));
+    if (Object.keys(L).length) fs.writeFileSync(LF, JSON.stringify({ ...(fs.existsSync(LF) ? JSON.parse(fs.readFileSync(LF, 'utf8')) : {}), ...L }, null, 1)); // (tools/photo.mjs takes them from there)
+} else console.log(fs.readFileSync(url.fileURLToPath(import.meta.url), 'utf8').split('\n').slice(0, 8).join('\n'));

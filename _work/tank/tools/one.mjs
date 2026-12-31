@@ -1,0 +1,11 @@
+// One tank as the work gets it, for the picture server (tools/serve.mjs), which puts it into a game that is already running: node tools/one.mjs <name> <folder of the studio> <out.json>
+import fs from 'node:fs'; import path from 'node:path'; import url from 'node:url'; import { Writer } from '../../circuit/tools/codec.mjs';
+import { triangles, MATS } from '../bake/parts.mjs'; import { reach, barrelAt } from '../bake/weak.mjs'; import { tankText } from '../bake/way.mjs';
+const [name, studio, out] = process.argv.slice(2), HERE = path.dirname(url.fileURLToPath(import.meta.url)), t = { id: name, ...(await import(url.pathToFileURL(path.join(HERE, '../bake', name + '.mjs')).href)).default(MATS) };
+const { rows } = await import(url.pathToFileURL(path.join(studio, 'build.mjs')).href), LETTERS = 8000;
+// (as bake/data.mjs writes the text of an era: its jobs, then the bodies one after the other)
+const W = new Writer(), jobs = [], job = (...a) => jobs.push([...a, 0, 0, 0, 0, 0, 0, 0, 0, 0].slice(0, 9)); job(12, 2); t.first = 1; tankText(W, 1, t, 1, job);
+const s = W.text(), pieces = []; for (let i = 0; i < s.length; i += LETTERS) pieces.push('P' + s.slice(i, i + LETTERS));
+const plain = { id: t.id, name: t.name, first: 1, way: { z: t.way.z, y: t.way.y }, links: t.links, pitch: t.pitch, x: t.x, wheels: t.wheels, wheelR: t.wheelR, turret: t.turret, gun: t.gun, sprocket: t.sprocket, idler: t.idler, wide: t.wide, link2: t.bodies.length - 1, origins: t.bodies.map((b) => b.o), paint: t.paint, inside: t.inside, reach: reach(t), spec: t.spec, elev: t.elev, muzzle: t.muzzle, barrel: barrelAt(t), sight: t.sight, eye: t.eye, mg: t.mg ?? [], exhaust: t.exhaust, about: t.about };
+const T = t.bodies.map((b) => b.ops.reduce((a, o) => a + triangles(o), 0)), P = t.bodies.reduce((a, b) => a + b.ops.length, 0), n = T.reduce((a, b) => a + b, 0), say = [`${t.name}: ${P} parts, ${n} triangles (${T.join(' ')}), ${s.length} letters`]; if (P > 330) say.push(`!! more than 330 parts`); if (n > 33000) say.push('!! more than 33000 triangles'); if (s.length > 6000) say.push('!! more than 6000 letters');
+fs.writeFileSync(out, JSON.stringify({ pieces, jobs, say: say.join('\n'), ...rows([plain], MATS.indexOf('track') + 1) }));

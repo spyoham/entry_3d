@@ -39,13 +39,14 @@ function M_CORNER(I, w) {
   if (c < 0) { b = r; if (b >= 0) r = 1 - Math.abs(q); else r = Math.abs(q) - 1; if (q >= 0) q = 1 - Math.abs(b); else q = Math.abs(b) - 1; }
   b = 1 / Math.sqrt(r * r + q * q + c * c) * w; nX += r * b; nY += q * b; nZ += c * b; sAO += g * w;
 }
-let sDn = 0;
-// (sDn: how worn it is there, 0 .. 15: a tank's edges)
+let sDn = 0, fcX = 0, fcY = 0, fcZ = 0;
+// (sDn: how worn it is there, 0 .. 15: a tank's edges; fcX fcY fcZ: the direction in the thing's own space)
 // the direction of triangle ap at (au, av) of the object ao -> nX nY nZ (towards the ray), sAO
 function facing(ap, au, av, ao) {
   let a = ap * 9, u = au * 1, v = av * 1, o = ao * 16 - 16, q = 0, g = 0, r = 0, b = 0, c = 0, x = 0, y = 0, z = 0;
   nX = 0; nY = 0; nZ = 0; sAO = 0; sDn = 0;
   M_CORNER($GPU_A[a + 1], (1 - u - v)); M_CORNER($GPU_A[a + 2], u); M_CORNER($GPU_A[a + 3], v);
+  fcX = nX; fcY = nY; fcZ = nZ;
   if (o >= 0) {
     x = nX * OBJ[o + 14]; y = nY; z = nZ;
     nX = obC(o + 1, x, y, z); nY = obC(o + 2, x, y, z); nZ = obC(o + 3, x, y, z);
@@ -164,11 +165,12 @@ function surface() {
     aR = MT[p + 6]; aG = MT[p + 7]; aB = MT[p + 8]; sRo = MT[p + 3]; sMe = MT[p + 4]; u = Math.abs(ay * ez - az * ey); v = Math.abs(az * ex - ax * ez); w = Math.abs(ax * ey - ay * ex); fac = Math.abs(nX * dx + nY * dy + nZ * dz); if (fac < 0.1) fac = 0.1;
     if (kd == 5) {
       // ---- a tank: its pictures lie on it from the side it faces most (where it faces between two of them: by chance)
-      x = $GPU_T[a + 1] + ax * hU + ex * hV; y = $GPU_T[a + 2] + ay * hU + ey * hV; z = $GPU_T[a + 3] + az * hU + ez * hV; f = 1 / (u + v + w); u = u * f; v = v * f; w = w * f; up = v / Math.sqrt(u * u + v * v + w * w);
+      // (which way it faces: as round as it looks. By its triangles the camouflage of a casting broke off along their edges)
+      x = $GPU_T[a + 1] + ax * hU + ex * hV; y = $GPU_T[a + 2] + ay * hU + ey * hV; z = $GPU_T[a + 3] + az * hU + ez * hV; u = Math.abs(fcX); v = Math.abs(fcY); w = Math.abs(fcZ); f = 1 / (u + v + w + 0.0001); u = u * f; v = v * f; w = w * f; up = v / Math.sqrt(u * u + v * v + w * w);
       // (the colours of its paint: where it faces between two sides one of them alone, now this, now that one, in waves. By chance, as for the rest, their borders were hatched)
       r = 0.07 * sind(x * 290 + 120 * sind(y * 230 + z * 170)); g = 0.07 * sind(z * 270 + 120 * sind(y * 250 - x * 190)); tu = x; tv = y; if (v - r > w + g && v - r > u + r) tv = z; if (u + r >= v - r && u + r > w + g) tu = z;
       u = u * u; u = u * u; u = u * u; v = v * v; v = v * v; v = v * v; w = w * w; w = w * w; w = w * w; f = nz0 * 3.7 + nz1 * 1.9; f = (f - Math.floor(f)) * (u + v + w); sd = 2; ax = x; az = y; if (f < u + v) { sd = 1; az = z; } if (f < u) { sd = 0; ax = z; az = y; }
-      wh = OBY[hO] + y; f = fp / Math.sqrt(fac); M_LOD(tl, f * 51.2); ask = 1; tb = TKC; mw = 256; mh = 256; tu = tu * 51.2; tv = tv * 51.2;
+      wh = OBY[hO] + y; f = fp / Math.sqrt(fac); e = 51.2 - PNT[OBS[hO] * PNN]; M_LOD(tl, f * e); ask = 1; tb = TKC; mw = 256; mh = 256; tu = tu * e; tv = tv * e;
       M_LOD(gl, f * 204.8); as2 = 1; gb = TKG; gm = 512; gu = ax * 204.8; gv = 0 - az * 204.8; bs = 1; br = TKB; bu = ax * 512; bv = az * 512; M_LOD(bl, f * 512);
     } else if (MT[p + 9] > 0) {
       c = hP * 9; f = 1 - hU - hV; mw = MT[p + 11]; mh = MT[p + 12]; tu = $GPU_A[c + 4]; tv = $GPU_A[c + 5]; ax = $GPU_A[c + 6] - tu; az = $GPU_A[c + 7] - tv; ex = $GPU_A[c + 8] - tu; ez = $GPU_A[c + 9] - tv;

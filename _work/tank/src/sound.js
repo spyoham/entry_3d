@@ -38,7 +38,7 @@ function sndLink(ac) { if (ac == PL) cue(Q_LINK, 0, -1); }
 function sndBell(ak) { cue(Q_BELL, ak - 1, 0); }
 // (the machine gun beside the gun: as long as this until its next piece)
 function sndRattle() { let n = 0; if (TKS[TNK[PL] * SPN - SPN + 37] > 1958) n = 1; if (viM == 1) n += 2; cue(Q_MGUN, n, -1); return MGL; }
-function sndStart() { let n = 0; if (EGA[ENG[TNK[PL]]] < 720) n = 1; if (ENG[TNK[PL]] == 15) n = 2; cue(Q_STAR, n, 0); enP = 9; enL = 1; rvN = 0; }
+function sndStart() { let n = 0; if (EGA[ENG[TNK[PL]]] < 720) n = 1; if (ENG[TNK[PL]] == 15 || ENG[TNK[PL]] == 19) n = 2; cue(Q_STAR, n, 0); enP = 9; enL = 1; rvN = 0; }
 
 // ---- the engine. Its revs (rvN: 0 idling .. 1 full speed) follow from the speed and the gear; a piece of the recording at the nearest of seven speeds is played, the speed of all sounds does the rest, and the next piece begins where this one fades.
 // enS its step, enI 0 pulling 1 running along 2 from inside, enP how far it has come (s of the recording), enL where the next one begins, enV which version, enR how fast it is played
@@ -50,7 +50,7 @@ function engStep(adt) {
   r = geN / n; r = t * r * Math.sqrt(r); lo = (geN - 1) / n; lo = t * lo * Math.sqrt(lo);
   if (geT > 0) geT -= adt; else { if (v > r * 0.93 && geN < n && th > 0) { geN += 1; geT = 0.42; if (n == 4) geT = 0.24; } else if (geN > 1 && v < lo * 0.74) { geN -= 1; geT = 0.25; } }
   w = v / r * 0.97; if (th > 0) { i = 0; if (w < 0.36) w = 0.36; } if (tn > 5) { i = 0; if (w < 0.3 + tn * 0.012) w = 0.3 + tn * 0.012; if (v < 0.8 && w < 0.6) w = 0.6; } if (geT > 0) { i = 1; w = v / r * 0.9 - 0.05; } if (w < 0) w = 0; if (w > 1) w = 1;
-  a = 5; if (w < rvN) a = 4; if (e == 15) a = 1.6; rvN += (w - rvN) * (1 - 1 / (1 + adt * a));
+  a = 5; if (w < rvN) a = 4; if (e == 15 || e == 19) a = 1.6; rvN += (w - rvN) * (1 - 1 / (1 + adt * a));
   a = 1 + rvN * (EGB[e] / EGA[e] - 1); b = Math.log(a) / Math.log(EGQ[e]); s = enS * 1; if (Math.abs(b - s) > 0.62) { s = Math.floor(b + 0.5); if (s > 6) s = 6; }
   if (viM == 1) i = 2; j = 0; if (enP >= enL) j = 1; if (i == 0 && enI == 1 && enP > 0.22) j = 1; if (s != enS && enP > 0.3) j = 1; if (i == 2 && enI < 2 && enP > 0.08) j = 1; if (i < 2 && enI == 2 && enP > 0.08) j = 1;
   if (j == 1) {
