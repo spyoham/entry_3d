@@ -107,3 +107,6 @@ _work/jpeg/.pack/
 _work/jpeg/*.ent
 _work/jpeg/.bench.ent
 _work/jpeg/test/shots/
+
+# 엔트리 정각 글쓰기: 시험용 인증서와 스크린샷
+_work/ontime/.tmp/

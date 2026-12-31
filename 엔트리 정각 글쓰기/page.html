@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>엔트리 정각 글쓰기</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --ink: #1c2330; --dim: #667085; --line: #dde1e8; --main: #2f6bff; --bad: #c62828; --good: #13795b; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14171d; --card: #1d222b; --ink: #e8ebf1; --dim: #98a2b3; --line: #343b48; --main: #6d97ff; --bad: #ff8a80; --good: #5fd3ab; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 16px 60px; font: 15px/1.6 system-ui, "Malgun Gothic", sans-serif; color: var(--ink); background: var(--bg); word-break: keep-all; }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 22px; }
+  h2 { margin: 0 0 10px; font-size: 16px; }
+  section { padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  p { margin: 0 0 10px; }
+  .dim { color: var(--dim); font-size: 13.5px; }
+  .bad { color: var(--bad); } .good { color: var(--good); }
+  label { display: block; margin: 0 0 10px; font-weight: 600; }
+  textarea, input:not([type=checkbox]) { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-weight: 400; color: inherit; background: var(--bg); }
+  textarea { min-height: 96px; resize: vertical; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; } .row > label { flex: 1 1 200px; }
+  .row > .small { flex: 0 1 130px; }
+  .check { font-weight: 400; } .check input { margin: 0 6px 0 0; }
+  button { padding: 9px 16px; border: 0; border-radius: 7px; font: inherit; font-weight: 600; color: #fff; background: #2f6bff; cursor: pointer; }
+  button.plain { color: var(--ink); background: transparent; border: 1px solid var(--line); padding: 5px 11px; font-size: 13.5px; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+  .job { padding: 12px 0; border-top: 1px solid var(--line); } .job:first-child { border-top: 0; padding-top: 0; }
+  .job .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .job .left { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .job .text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: var(--main); }
+  .msg { min-height: 1.6em; margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>엔트리 정각 글쓰기</h1>
+  <p id="who" class="dim" style="margin:0">로그인을 확인하는 중</p>
+
+  <section>
+    <h2>글 예약</h2>
+    <label>글 내용<textarea id="content"></textarea></label>
+    <div class="row">
+      <label>올릴 시각<input id="at" type="datetime-local" step="1"></label>
+      <label class="small">여유 (ms)<input id="margin" type="number" min="0" max="2000" step="5" value="30"></label>
+    </div>
+    <p class="dim">정각보다 일러지지 않게 여유만큼 뒤를 겨눕니다.</p>
+    <button id="go">예약</button>
+    <p id="msg" class="msg"></p>
+  </section>
+
+  <section>
+    <h2>시험</h2>
+    <p class="dim">다음 정각 분에 시험 글을 하나 올립니다. 올라간 시각으로 전송 지연을 배우므로 진짜 글 전에 2~3번 해 두면 더 정확해집니다. 사이트가 같은 글을 두 번 받지 않으니 진짜 글과 다른 내용으로 하세요.</p>
+    <label>시험 글 내용<input id="testText" type="text"></label>
+    <label class="check"><input id="dry" type="checkbox">글은 올리지 않고 연습만 하기 (지연은 배우지 않음)</label>
+    <button id="test">다음 정각 분에 시험</button>
+    <p id="testMsg" class="msg"></p>
+    <p class="dim" style="margin:0"><span id="lags"></span> <button id="forget" class="plain" hidden>배운 값 지우기</button></p>
+  </section>
+
+  <section id="pendingBox" hidden><h2>기다리는 예약</h2><div id="pending"></div></section>
+  <section id="doneBox" hidden><h2>결과</h2><div id="done"></div></section>
+
+  <p class="dim">예약한 시각까지 컴퓨터와 크롬을 켜 두고 엔트리에 로그인해 두세요. 이 화면은 닫아도 됩니다. 약 1분 전에 엔트리 탭이 하나 저절로 열렸다가 끝나면 닫힙니다.</p>
+</main>
+<script src="page.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "엔트리 정각 글쓰기",
+  "version": "1.0.0",
+  "description": "정해 둔 글을 정해 둔 시각에 맞춰 내 계정으로 엔트리 이야기에 올립니다. 서버 시계와 전송 지연을 재서 맞춥니다.",
+  "minimum_chrome_version": "116",
+  "permissions": ["alarms", "storage", "scripting", "notifications", "power"],
+  "host_permissions": ["https://playentry.org/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "엔트리 정각 글쓰기", "default_icon": "icon.png" },
+  "icons": { "128": "icon.png" }
+}
