@@ -70,6 +70,20 @@ const P = {
         if (vm.opts.now) { yield; return promise ?? fallback; }
 `],
         ["    O.nextPicture = (e, which) => {\n        if (e.type !== 'sprite') return;", "    // (kit) Entry's own words for it say nothing: a text box has no effects and no pictures, the work stops there\n    const none = (e, what) => { if (e.type === 'textBox') throw new Error(`글상자에는 ${what} 없습니다 (엔트리에서는 여기서 작품이 멈춤)`); };\n    O.nextPicture = (e, which) => {\n        none(e, '다음 모양이');"],
+        ["    const applyEffect = (e) => { e.alpha = clamp(e.alpha, 0, 1); };\n", `    const applyEffect = (e) => { e.alpha = clamp(e.alpha, 0, 1); };
+    // (for the check) with a colour or a brightness on it a picture is painted anew, dot by dot, whenever an effect or the picture changes:
+    // vm.painted, how many dots for which object. effect: the one that was set (Entry puts its filter on even when it is 0)
+    const paint = (e, effect) => {
+        if (effect) e.filters = (e.hsv !== 0 || effect === 'color') + (e.hue !== 0) + (e.brightness !== 0 || effect === 'brightness');
+        if (e.filters > 0) (vm.painted ??= new Map()).set(e.target.id, (vm.painted.get(e.target.id) ?? 0) + e.filters * e.width * e.height);
+    };
+`],
+        ["        else if (effect === 'transparency') e.alpha -= v / 100;\n        applyEffect(e);\n", "        else if (effect === 'transparency') e.alpha -= v / 100;\n        applyEffect(e);\n        paint(e, effect);\n"],
+        ["        else if (effect === 'transparency') e.alpha = 1 - v / 100;\n        applyEffect(e);\n", "        else if (effect === 'transparency') e.alpha = 1 - v / 100;\n        applyEffect(e);\n        paint(e, effect);\n"],
+        ["        e.hsv = 0;\n        e.hue = 0;\n        e.brightness = 0;\n        e.alpha = 1;\n    };", "        e.hsv = 0;\n        e.hue = 0;\n        e.brightness = 0;\n        e.alpha = 1;\n        e.filters = 0;\n    };"],
+        ["        e.setImage(e.target.getPicture(value));\n", "        e.setImage(e.target.getPicture(value));\n        paint(e);\n"],
+        ["        else e.setImage(pictures[index === 0 ? n - 1 : index - 1] ?? pictures[n - 1]);\n", "        else e.setImage(pictures[index === 0 ? n - 1 : index - 1] ?? pictures[n - 1]);\n        paint(e);\n"],
+        ["c.brightness = src.brightness; c.alpha = src.alpha;\n", "c.brightness = src.brightness; c.alpha = src.alpha; c.filters = src.filters; paint(c);\n"],
         ["    O.addEffect = (e, effect, v) => {\n", "    O.addEffect = (e, effect, v) => {\n        none(e, '효과가');\n"],
         ["    O.setEffect = (e, effect, v) => {\n", "    O.setEffect = (e, effect, v) => {\n        none(e, '효과가');\n"],
         ['    const expansion = makeExpansion(vm);', '    const expansion = vm.opts.now ? makeExpansionNow(vm) : makeExpansion(vm);'],
