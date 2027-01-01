@@ -20,7 +20,7 @@ function halton(ai, ab) { let i = ai * 1, f = 1, r = 0; while (i > 0) { f = f / 
 function picture() {
   let b = 1, q = 0;
   skS = 0; if (sgK > 0) { b = (TFO[PL] + 3) * 16 - 3; q = OBJ[b]; OBJ[b] = 0; } if (pixA < 0.0004) skS = 7; if (pixA < 0.00015) skS = 10;
-  fogEye(); rnT = mod(timer(), 500); picN++; if (state == 4 && gaX == 1) glass(); else {
+  fogEye(); windStep(); rnT = mod(timer(), 500); picN++; if (state == 4 && gaX == 1) glass(); else {
   frN = mod(picN, 64); jX = halton(mod(picN, 16) + 1, 2); jY = halton(mod(picN, 16) + 1, 3); pixA = 2 * tanH / tW;
   roomFor(sW * sH);
   $GPU_ray(tW, tH);
@@ -69,7 +69,7 @@ function loadSome() {
   ldPc = ((ldJ - JBS[ldP]) / (JBS[ldP + 1] - JBS[ldP]) + ldQ - 1) / LDQ.length * 84;
   if (ldDone == 1) {
    if (ldP == 1) {
-    IB3 = IMB[IASP]; IBT = IMB[TREEIMG]; TKC = IMB[ITKC]; TKG = IMB[ITKG]; smI = IMB[ITKP]; puffsClear();
+    IB3 = IMB[IASP]; IBT = IMB[TREEIMG]; TKC = IMB[ITKC]; TKG = IMB[ITKG]; smI = IMB[ITKP]; puffsClear(); pitsClear();
     i = 0; while (i < NMAT) { t = MT[i * 12 + 9]; if (t > 0) { MT[i * 12 + 10] = IMB[t]; MT[i * 12 + 11] = IMS[t * 2 - 1]; MT[i * 12 + 12] = IMS[t * 2]; } i++; }
    }
    if (ldP == 1 + erN) { kT = $GPU_T.length; kA = $GPU_A.length; kB = $GPU_B.length; }
@@ -110,7 +110,7 @@ on('start', 'main', function () {
       if (tsC > 0) { TNK[tsC] = tsK; TSC[tsC] = tsK; unitPut(tsC, tsX, tsZ, tsA); AIW[tsC] = tsW; URL[tsC] = tsW; AIC[tsC] = tsW; WMO[tsC] = 2; WTI[tsC] = 0 - tsW * 9; WGA[tsC] = tsA * 1; WGX[tsC] = tsX * 1; WGZ[tsC] = tsZ * 1; tsC = 0; } // (tests)
       if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); if (kyN == 13 || kyN == 32) titleNew(); } else if (state == 4) garageStep(dt);
       if (state == 2 && paU == 0) sndStep(dt); if (state > 0 && paU == 0) sndAir(dt);
-      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } if (state == 2 && viM == 2 && plD == 0) sgK = 1.3; tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows(); picture();
+      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } if (state == 2 && viM == 2 && plD == 0) sgK = 1.3; tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows(); picture(); if (NTB > NT) NTB = NT * 1;
     }
   }
 });

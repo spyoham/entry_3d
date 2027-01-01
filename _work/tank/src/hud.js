@@ -43,7 +43,7 @@ function box(ax, ay, bx, by, ac, acol, aalpha) {
 const BLUE = '#7cc0ff', REDD = '#ff6f5e', PALE = '#eef0ea', GOLD = '#ffc864', INK = '#0c0f0d';
 function teamCol(ac) { let s = REDD; if (UTM[ac] == UTM[PL]) s = BLUE; if (ac == PL) s = PALE; return s; }
 // (the large map: every house. Stays as blocks, build.mjs)
-function houses(ax, ay, ak) { let i = 0, x = 0, y = 0; while (i < BLK.length) { if (BLK[i + 4] > 1.5) { x = ax + (BLK[i + 1] - 1024) * ak; y = ay + (1024 - BLK[i + 2]) * ak; ln(x, y, x + 0.4, y); } i += 6; } }
+function houses(ax, ay, ak) { let i = 0, x = 0, y = 0; while (i < BLK.length) { if (BLK[i + 4] > 1.5 && BLK[i + 3] > 0) { x = ax + (BLK[i + 1] - 1024) * ak; y = ay + (1024 - BLK[i + 2]) * ak; ln(x, y, x + 0.4, y); } i += 6; } }
 // ---- the land from above: its roads, houses, the point, the tanks; as: half as wide
 function mapDraw(ax, ay, as) {
   let i = 1, n = 1, j = 0, k = as / 1024, x = 0, y = 0, s = PALE, a = 0, d = 0;
@@ -54,6 +54,8 @@ function mapDraw(ax, ay, as) {
   pen('#d8d2bd', 0.9 + as / 110, 20); i = 0; if (as < 60) { while (i < HSE.length) { x = ax + (HSE[i + 1] - 1024) * k; y = ay + (1024 - HSE[i + 2]) * k; ln(x, y, x + 0.4, y); i += 2; } } else houses(ax, ay, k);
   // the point
   i = mapN * FGN - FGN; x = ax + (FGT[i + 1] - 1024) * k; y = ay + (1024 - FGT[i + 2]) * k; if (cpO == 1) s = BLUE; if (cpO == 2) s = REDD; pen(s, 1.2, 0); arc(x, y, FGT[i + 3] * k + 1.2, 0, 360);
+  // where the player's guns fire
+  if (myS > 0) { x = ax + (myX - 1024) * k; y = ay + (1024 - myZ) * k; pen(GOLD, 1.4, 50 - 50 * sind(myS * 360)); arc(x, y, 34 * k + 1, 0, 360); ln(x - 2, y, x + 2, y); ln(x, y - 2, x, y + 2); }
   i = 1;
   while (i <= NU) {
     if (UAL[i] > 0 && (UTM[i] == UTM[PL] || SPT[i] < 4)) { x = ax + (TPX[i] - 1024) * k; y = ay + (1024 - TPZ[i]) * k; a = UHD[i]; s = sind(a); d = 0 - cosd(a); j = 1.6 + as / 60; pen(teamCol(i), 1.1 + as / 120, 0); goto(x + s * j * 1.5, y + d * j * 1.5); penDown(); goto(x - s * j - d * j * 0.8, y - d * j + s * j * 0.8); goto(x - s * j + d * j * 0.8, y - d * j - s * j * 0.8); goto(x + s * j * 1.5, y + d * j * 1.5); penUp(); if (i == PL) { a = viA; pen(PALE, 0.7, 45); ln(x, y, x + sind(a + 14) * 13, y - cosd(a + 14) * 13); ln(x, y, x + sind(a - 14) * 13, y - cosd(a - 14) * 13); } }
@@ -149,7 +151,7 @@ function hudDraw() {
     if (TX[11] != '~') { x = TXW[11]; y = 57; if (TX[12] != '~' && TX[12] != '') { y = 46; if (TXW[12] > x) x = TXW[12]; } x = x / 2 + 9; box(0 - x, y, x, 80, 3, INK, 62); }
     if (TX[26] != '~') { x = TXW[26] / 2 + 6; y = TXY[26]; box(0 - x, y - 6.5, x, y + 6.5, 2, INK, 62); } if (viM == 0 && TX[19] != '~') box(13.5, -17, 18.5 + TXW[19], -7, 2, INK, 66); if (viM > 0 && TX[20] != '~') { box(TXW[19] * -0.5 - 6, -110, TXW[19] / 2 + 6, -96, 2, INK, 62); box(48, -117.5, 56 + TXW[20], -106.5, 2, INK, 62); }
     if (plD == 0 && mpO == 0 && paU == 0 && tbH == 0) { if (viM == 1) sightDraw(); if (viM == 2) glassDraw(); markDraw(); whoDraw(); } else if (TX[21] != '~') txOff(21, 21);
-    if (mpO == 1) { mapDraw(0, -15, 118); if (plD == 0 && paU == 0) { box(-238, -72, -122, 3, 3, INK, 45); box(122, -72, 238, 3, 3, INK, 45); } } else { mapDraw(200, -95, 36); if (plD == 0) { box(-238, -134, lbR, -64, 3, INK, 46); tankDraw(-206, -88); } }
+    if (mpO == 1) { mapDraw(0, -15, 118); if (plD == 0 && paU == 0) { box(-238, -72, -122, 3, 3, INK, 45); box(122, -72, 238, 3, 3, INK, 45); } } else { mapDraw(200, -95, 36); if (TX[22] != '~') box(164, -57.5, 236, -46.5, 2, INK, 45); if (plD == 0) { box(-238, -134, lbR, -64, 3, INK, 46); tankDraw(-206, -88); } }
     barDraw(); if (hxS == 1) { hitDraw(); if (TX[17] != '~') { x = 240 * hxW / sW; y = TXY[17] + 8; box(TXX[17] - x, y - 31, TXX[17] + x, y, 0, INK, 46); } } i = 0; while (i < 4 && paU == 0) { i++; if (TX[12 + i] != '~') box(-240, TXY[12 + i] - 5.4, TXW[12 + i] - 226, TXY[12 + i] + 5.4, 0, INK, 55); }
     if (plD > 0 && TX[27] != '~') { box(-240, -135, -76, 135, 0, INK, 34); menuBox(27 + meR); }
     if (TX[25] != '~') { x = TXW[25] / 2 + 6; box(0 - x, TXY[25] - 6.5, x, TXY[25] + 6.5, 2, INK, 50); } if (tbH == 1) box(-160, -22, 160, 66, 3, INK, 34);

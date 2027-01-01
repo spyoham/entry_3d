@@ -10,6 +10,8 @@ let dsK = 0;
 // how long the lists that all maps share are without a map's own; the tanks' lists without what stands on the map
 let kM = 0, kT = 0, kA = 0, kB = 0, kI = 0;
 // the parts' last numbers (what the next ones are told from), the shapes of boxes so far
+// (ruG: what comes now is what will be left of this house: src/field.js)
+let ruG = 0;
 let WS = [], WSH = [], QC = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // triangles and trees as they come (10 numbers, 9 numbers, the box round them 6), their order in the tree, the parts of it still to do, the bins
 let WT = [], WA = [], WB = [], WOR = [], NS = [], BNC = [], BNX = [], BNA = [];
@@ -23,7 +25,7 @@ function ldClear(aw) {
     if (aw == 1) {
       $GPU_H = []; $GPU_N = []; $GPU_I = []; LS = []; VX = []; VY = []; VG = []; if (kI == 0) { kM = $GPU_M.length; kI = IMB.length; } while (IMB.length > kI) IMB.removeAt(IMB.length);
       b = mapN * MPN - MPN; topH = MPS[b + 1]; ltR = MPS[b + 2]; ltG = MPS[b + 3]; ltB = MPS[b + 4]; hmX = MPS[b + 7]; hmZ = MPS[b + 8]; hmA = MPS[b + 9]; dsK = MPS[b + 12];
-    } else { WT = []; WA = []; WB = []; if (aw == 2) { $GPU_T = []; $GPU_A = []; $GPU_B = []; TKR = []; TKX = []; TWZ = []; TWY = []; } else { BLK = []; WS = []; WSH = []; while (i < 70) { WS.push(0); i++; } } }
+    } else { WT = []; WA = []; WB = []; if (aw == 2) { $GPU_T = []; $GPU_A = []; $GPU_B = []; TKR = []; TKX = []; TWZ = []; TWY = []; } else { BLK = []; BLG = []; ruG = 0; WS = []; WSH = []; while (i < 70) { WS.push(0); i++; } } }
     ldS = 1;
   } else {
     if (aw == 1) { while (n < 100000 && $GPU_M.length > kM) { $GPU_M.removeAt($GPU_M.length); n++; } }
@@ -45,7 +47,7 @@ function wPut(am, aa, ab, ac, u1, v1, u2, v2, u3, v3, l1, l2, l3) {
     if (nz < 0) { t = 1 - Math.abs(w); if (u < 0) t = 0 - t; s = 1 - Math.abs(u); if (w < 0) s = 0 - s; u = t; w = s; }
     t = Math.floor((u + 1) * 127 + 0.5) * 256 + Math.floor((w + 1) * 127 + 0.5);
     WT.push(x); WT.push(y); WT.push(z); WT.push(ex); WT.push(ey); WT.push(ez); WT.push(fx); WT.push(fy); WT.push(fz);
-    i = MT[12 * m - 11]; if (i != 2 && i != 4) i = 0; WT.push(m + 1000 * i);
+    i = MT[12 * m - 11]; if (i != 2 && i != 4) i = 0; if (ruG > 0) i = 10 + ruG; WT.push(m + 1000 * i);
     WA.push(l1 * 65536 + t); WA.push(l2 * 65536 + t); WA.push(l3 * 65536 + t); WA.push(u1); WA.push(1 - v1); WA.push(u2); WA.push(1 - v2); WA.push(u3); WA.push(1 - v3);
     // (the box round it)
     i = 1; while (i <= 3) { p = QC[a + i]; q = QC[b + i]; r = QC[c + i]; if (q < p) p = q; if (r < p) p = r; WB.push(p); i++; }
@@ -85,10 +87,10 @@ function ldParts(an, ac) {
       i = 1; while (i <= 6) { j = i; if (i > 3) j = i - 3; QC[3 + i] = (WS[j] + rdS(c + 2064 + 48 * i)) / 100; i++; }
       i = 1; while (i <= 7) { WS[51 + i] += rdS(c + 2352 + 48 * i); i++; }
       wPut(WS[42], 0, 3, 6, WS[52] / 256, WS[53] / 256, WS[54] / 256, WS[55] / 256, WS[56] / 256, WS[57] / 256, WS[58], WS[58], WS[58]);
-    }
+    } else if (d == 4) ruG++;
     ldR++; k++;
   }
-  if (ldR >= n) { i = 1; while (i <= 5) { WS[i] = 0; i++; } ldNext(); }
+  if (ldR >= n) { i = 1; while (i <= 70) { WS[i] = 0; i++; } ldNext(); }
 }
 // how high it is anywhere, on the land beyond too
 function gAny(ax, az) {

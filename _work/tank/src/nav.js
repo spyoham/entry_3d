@@ -14,13 +14,14 @@ let BKH = [], BKI = [], BKN = [], HSE = [];
 let nvS = 0, nvD = 0, nvX = 0, nvZ = 0, nvL = 0;
 // ---- all of it, a step at a time; nvS 9: done
 function navMake() {
-  let i = 0, n = 0, a = 0, x = 0, z = 0, c = 0;
+  let i = 0, n = 0, a = 0, x = 0, z = 0, c = 0, d = 0;
   if (nvS == 0) {
     TRF = []; FEL = []; NVN = []; NVH = []; CVR = []; NVC = []; FLD = []; while (i < 65536) { NVH.push(0); NVC.push(18); i++; } i = 0; while (i < 262144) { CVR.push(0); i++; }
     n = $GPU_T.length / 10 - trA; i = 0;
     while (i < n) {
-      i++; TRF.push(0); NVN.push(0); a = (trA + i) * 10 - 10; x = $GPU_T[a + 1] - 100000; z = $GPU_T[a + 3];
-      if (x > 8 && z > 8 && x < 2040 && z < 2040) { c = Math.floor(z / 8) * 256 + Math.floor(x / 8) + 1; NVN[i] = NVH[c]; NVH[c] = i; leaves(x, z, $GPU_T[a + 4] * TRL2[$GPU_T[a + 6] + 1], $GPU_T[a + 5] * 0.85, 0); }
+      // (what is left of a house is there from the beginning, but gone as long as the house stands)
+      i++; c = 0; a = (trA + i) * 10 - 10; x = $GPU_T[a + 1] - 100000; z = $GPU_T[a + 3]; if ($GPU_T[a + 10] >= 10000) { c = 1; x += 100000 + ($GPU_T[a + 4] + $GPU_T[a + 7]) / 3; z += ($GPU_T[a + 6] + $GPU_T[a + 9]) / 3; } TRF.push(c); NVN.push(0);
+      if (x > 8 && z > 8 && x < 2040 && z < 2040) { d = c * 1; c = Math.floor(z / 8) * 256 + Math.floor(x / 8) + 1; NVN[i] = NVH[c]; NVH[c] = i; if (d == 0) leaves(x, z, $GPU_T[a + 4] * TRL2[$GPU_T[a + 6] + 1], $GPU_T[a + 5] * 0.85, 0); }
     }
     nvS = 1;
   } else { navCost(); near(); nvS = 9; }
@@ -95,8 +96,8 @@ function crush(ac) {
     while (i <= i1) {
       n = 0; if (i >= 0 && j >= 0 && i < 256 && j < 256) n = NVH[j * 256 + i + 1];
       while (n > 0) {
-        if (TRF[n] == 0) {
-          a = (trA + n) * 10 - 10; u = $GPU_T[a + 1] - 100000 - x; v = $GPU_T[a + 3] - z; w = u * s + v * d; u = Math.abs(u * d - v * s);
+        a = (trA + n) * 10 - 10; if (TRF[n] == 0 && $GPU_T[a + 1] < 90000) piece(c, n, s, d); else if (TRF[n] == 0) {
+          u = $GPU_T[a + 1] - 100000 - x; v = $GPU_T[a + 3] - z; w = u * s + v * d; u = Math.abs(u * d - v * s);
           if (u < TKS[k + 32] + 0.35 && w < TKS[k + 30] + 0.6 && w > TKS[k + 31] - 0.3) {
             TRF[n] = Math.floor(UHD[c] + 361); FEL.push(n); w = $GPU_T[a + 5]; x += 0; leaves($GPU_T[a + 1] - 100000, $GPU_T[a + 3], 1.5, 0, 1); if (w > 6) { UVL[c] = UVL[c] * 0.6; UPV[c] += 0.12; } else UVL[c] = UVL[c] * 0.96;
             // (leaves fly)
@@ -110,12 +111,49 @@ function crush(ac) {
     j++;
   }
 }
+// a wall of a fallen house under tank ac (its bow: as, ad): that piece is ground down if it is higher than 0.75 m; the stones on the floor stay, the tank sinks into them
+function piece(ac, an, as, ad) {
+  let c = ac * 1, a = (trA + an) * 10 - 10, k = TNK[c] * SPN - SPN, x = $GPU_T[a + 1] + ($GPU_T[a + 4] + $GPU_T[a + 7]) / 3, z = $GPU_T[a + 3] + ($GPU_T[a + 6] + $GPU_T[a + 9]) / 3, u = x - TPX[c], v = z - TPZ[c], w = u * as + v * ad, y = 0, h = 0, p = 0, q = 0; u = Math.abs(u * ad - v * as);
+  if (u < TKS[k + 32] + 0.2 && w < TKS[k + 30] + 0.3 && w > TKS[k + 31] - 0.2) {
+    // (how high it reaches; what lies flat and is large is the floor)
+    h = $GPU_T[a + 5]; if ($GPU_T[a + 8] > h) h = $GPU_T[a + 8]; if (h < 0) h = 0; y = gUp(x, z); h += $GPU_T[a + 2] - y; y += 0.6;
+    u = Math.abs($GPU_T[a + 6] * $GPU_T[a + 7] - $GPU_T[a + 4] * $GPU_T[a + 9]); p = $GPU_T[a + 5] * $GPU_T[a + 9] - $GPU_T[a + 6] * $GPU_T[a + 8]; q = $GPU_T[a + 4] * $GPU_T[a + 8] - $GPU_T[a + 5] * $GPU_T[a + 7]; if (u > 2 && u * u > p * p + q * q) h -= 0.65;
+  }
+  if (h > 0.75) {
+    TRF[an] = 1; UVL[c] = UVL[c] * 0.965; UPV[c] += 0.02;
+    if (rand(0, 3) == 0 && Math.abs(TPX[c] - cX) + Math.abs(TPZ[c] - cZ) < 200) { puffs(c, 11, 2, $GPU_T[a + 1], y, $GPU_T[a + 3], 0.6, 0, 0.5, 0, 1.2, 0.7, 2.6); puffs(c, 7, 2, $GPU_T[a + 1], y, $GPU_T[a + 3], 0.5, 0, 1.5, 0, 1.6, 0.14, 1); if (sdK <= 0) { sdK = 0.9; sndBreak(TPX[c], TPZ[c], 0.3); } }
+  }
+}
+// ---- house ag goes: what reaches higher than ah of it (0: all), then it is in nobody's way any more
+function houseGone(ag, ah) {
+  let i = 0, b = 0, y = 0;
+  while (i < BLG.length) { i++; if (BLG[i] == ag) { b = i * 6 - 6; y = -9999; if (ah > 0) y = gUp(BLK[b + 1], BLK[b + 2]) + BLK[b + 6] * ah; gone(BLK[b + 1], y, BLK[b + 2], BLK[b + 3] + 0.6, BLK[b + 4] + 0.6, cosd(BLK[b + 5]), sind(BLK[b + 5])); if (ah == 0) BLK[b + 3] -= 1000; } }
+}
+// what is left of it is there from now on
+function ruins(ag) { let i = 0, n = TRF.length, a = 0, m = (10 + ag) * 1000; while (i < n) { i++; a = (trA + i) * 10; if ($GPU_T[a] >= m && $GPU_T[a] < m + 1000) { TRF[i] = 0; FEL.push(0 - i); } } }
+// ---- a charge at ax az: the trees within ar of it lie down, away from it
+function blown(ax, az, ar) {
+  let x = ax * 1, z = az * 1, r = ar * 1, i0 = Math.floor((x - r) / 8), i = 0, i1 = Math.floor((x + r) / 8), j = Math.floor((z - r) / 8), j1 = Math.floor((z + r) / 8), n = 0, a = 0, u = 0, v = 0, m = 0;
+  while (j <= j1) {
+    i = i0 * 1;
+    while (i <= i1) {
+      n = 0; if (i >= 0 && j >= 0 && i < 256 && j < 256) n = NVH[j * 256 + i + 1];
+      while (n > 0) {
+        a = (trA + n) * 10 - 10;
+        if (TRF[n] == 0 && $GPU_T[a + 1] > 90000) { u = $GPU_T[a + 1] - 100000 - x; v = $GPU_T[a + 3] - z; if (u * u + v * v < r * r) { TRF[n] = Math.floor(wrap(ang(u, v)) + 361); FEL.push(n); leaves($GPU_T[a + 1] - 100000, $GPU_T[a + 3], 1.5, 0, 1); m++; if (m < 7) puffs(fxG, 9, 3, x + u, $GPU_T[a + 2] + $GPU_T[a + 5] * 0.4, z + v, $GPU_T[a + 4], 0, 1.5, 0, 2.5, 0.8, 1.6); } }
+        n = NVN[n];
+      }
+      i++;
+    }
+    j++;
+  }
+}
 // ---- the triangles in the upright box round ax az (half sizes ahx ahz, turned) that reach higher than ay are gone: nobody sees or meets them any more (src/trace.js; src/shell.js breaks())
 function gone(ax, ay, az, ahx, ahz, aco, asi) {
-  let i = 0, n = TRF.length, a = 0, p = 0, q = 0, h = 0;
+  let i = 0, n = TRF.length, a = 0, p = 0, q = 0, h = 0, e = ahx + ahz;
   while (i < n) {
     i++; a = (trA + i) * 10 - 10; p = $GPU_T[a + 1] + ($GPU_T[a + 4] + $GPU_T[a + 7]) / 3 - ax;
-    if (Math.abs(p) < 16) { q = $GPU_T[a + 3] + ($GPU_T[a + 6] + $GPU_T[a + 9]) / 3 - az; if (Math.abs(p * aco + q * asi) < ahx && Math.abs(q * aco - p * asi) < ahz) { h = $GPU_T[a + 5]; if ($GPU_T[a + 8] > h) h = $GPU_T[a + 8]; if (h < 0) h = 0; if ($GPU_T[a + 2] + h > ay) { TRF[i] = 1; FEL.push(i); } } }
+    if (Math.abs(p) < e && TRF[i] == 0) { q = $GPU_T[a + 3] + ($GPU_T[a + 6] + $GPU_T[a + 9]) / 3 - az; if (Math.abs(p * aco + q * asi) < ahx && Math.abs(q * aco - p * asi) < ahz) { h = $GPU_T[a + 5]; if ($GPU_T[a + 8] > h) h = $GPU_T[a + 8]; if (h < 0) h = 0; if ($GPU_T[a + 2] + h > ay) { TRF[i] = 1; if ($GPU_T[a + 10] < 10000) FEL.push(i); } } }
   }
 }
 // ---- does a at (ax ay az) see b at (bx by bz)? Leaves (more than aq m of them on the way), houses, tanks and the ground hide it -> 1 or 0

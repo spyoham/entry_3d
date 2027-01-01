@@ -79,18 +79,20 @@ function mark(ax, az) {
     q = q - 1; s = Math.floor(q / 16);
     if (q - s * 16 == b * 4 + a) {
       q = Math.floor(s / 256); d = (s - q * 256) * 1.40625; s = Math.floor(q / 256);
-      if (s == 0) mkW = nil - 1; else { mkX = cosd(d); mkZ = sind(d); mkU = (ax - i - 0.5) * mkX + (az - j - 0.5) * mkZ - (q - s * 256) * 0.0094118 + 1.2; mkW = 0.11 + s * 0.04; }
+      if (s == 0) { mkW = nil - 1; if (d > 1) mkW = nil - 2; } else { mkX = cosd(d); mkZ = sind(d); mkU = (ax - i - 0.5) * mkX + (az - j - 0.5) * mkZ - (q - s * 256) * 0.0094118 + 1.2; mkW = 0.11 + s * 0.04; }
     }
   }
 }
 // (what stands there is flat under the track; the hull bends down what is taller than its floor)
-function M_FLAT(o) { if (mkW < 0 || mkU > 0) { if (o > 0.4) o = 0.4; } if (Math.abs(mkU) < mkW) o = 0; }
+// (how bare a crater has left the ground at X Z, after pit(): its rim is torn, clods lie round it)
+function M_BARE(o, X, Z) { o = ptB + 0.34 * sind(X * 83 + 70 * sind(Z * 61)) * sind(Z * 97 + 60 * sind(X * 53)) + 0.16 * sind(X * 331) * sind(Z * 287); if (ptB < 0.02) o = 0; }
+function M_FLAT(o) { if (mkW < 0 || mkU > 0) { if (o > 0.4) o = 0.4; } if (Math.abs(mkU) < mkW || mkW < -1.5) o = 0; }
 // What grows on the ground: the ray has met something at pX pY pZ, ao above the ground (which faces nX nY nZ there), and came through it. Its blades
 // (aw wide; farther off, where a pixel is wider: tufts, clumps) stand in rows across the way the ray goes most, more of them the steeper it comes down.
 // -> gT: how high up a blade it has met one (0: none, down to the thing it met), gR: a number of that blade, gH: how high it stands there; hT and pX pY pZ go there
 let gT = 0, gR = 0, gH = 0;
 function grass(ao, afar, aw) {
-  let far = afar * 1, H = nil, h = 0, wc = aw * 1, k = 0 - (dx * nX + dy * nY + dz * nZ) / nY, s = 0, a = dx, b = dz, u = pX, w = pZ, c = 0, m = 0, q = 0, f = 0, y = 0, n = nil, r = 0, l = 0, ls = 0, e = 0, i = 1, o = ao * 1, mk = nil;
+  let far = afar * 1, H = nil, h = 0, wc = aw * 1, k = 0 - (dx * nX + dy * nY + dz * nZ) / nY, s = 0, a = dx, b = dz, u = pX, w = pZ, c = 0, m = 0, q = 0, f = 0, y = 0, n = nil, r = 0, l = 0, ls = 0, e = 0, i = 1, o = ao * 1, mk = nil, sw = nil;
   if (k < 0.0004) k = 0.0004; if (Math.abs(dz) > Math.abs(dx)) { a = dz; b = dx; u = pZ; w = pX; } if (a < 0) i = -1;
   // (as high as the highest of it on the ray's way: at its end and where it is a quarter, a half, a whole metre up; woods: nine)
   f = 1; if (far == 1) f = 9;
@@ -100,9 +102,11 @@ function grass(ao, afar, aw) {
   l = Math.log(hT * pixA * 1.2 / wc + 0.0001) * 1.442695 + nz1; while (l >= 1 && wc < 200) { wc = wc * 2; l = l - 1; } c = wc * 4;
   l = Math.log(H / (k * 70 * c) + 0.0001) * 1.442695 + nz0; while (l >= 1 && c < 800) { c = c * 2; l = l - 1; }
   s = (H - o) / k; if (s > hT * 0.9) s = hT * 0.9; m = Math.floor((u - a * s) / c); if (i > 0) m++; s = (u - m * c) / a; c = c / Math.abs(a);
+  // (the wind bends them, the more the higher up)
+  if (far == 0 && snK == 0) { M_WAVE(sw, pX, pZ); sw = (sw * 0.11 + 0.035 * sind(wsF + pX * 70 + pZ * 47)) * wnK / (H * wc); }
   while (n < 24 && s > 0) {
     // (every row stands a little before or behind its line, and begins with another blade)
-    M_RND(r, m); ls = s - r * c * 0.8; q = (w - b * ls) / wc + r * 700; e = Math.floor(q); f = (q - e) * 2 - 1; M_RND(y, e + Math.floor(r * 289) * 7); s = s - c; m += i; n++;
+    M_RND(r, m); ls = s - r * c * 0.8; y = o + ls * k; q = (w - b * ls) / wc + r * 700 + sw * y * y; e = Math.floor(q); f = (q - e) * 2 - 1; M_RND(y, e + Math.floor(r * 289) * 7); s = s - c; m += i; n++;
     if (ls > 0) {
       // (corn stands evenly high, on thin stalks, its ears are thick)
       M_TALL(h, pX - dx * ls, pZ - dz * ls); if (mk == 1) { mark(pX - dx * ls, pZ - dz * ls); if (mkW != 0) M_FLAT(h); } q = (o + ls * k) / (h + 0.001); f = f * f;
@@ -116,10 +120,11 @@ function grass(ao, afar, aw) {
 function surface() {
   // the first picture: where it begins, its size, the place in it, its half number; the second one; the bumps: where they begin, the place, the half number
   let ask = 0, tb = 0, tl = 0, tu = 0, tv = 0, mw = 1, mh = 1, as2 = 0, gb = 0, gm = 1, gu = 0, gv = 0, gl = 0, br = 0, bu = 0, bv = 0, bl = 0, bs = 0, r1 = 0, g1 = 0, b1 = 0, bx = 0, bz = 0;
-  let a = 0, b = 0, c = 0, k = 0, q = 0, x = 0, y = 0, z = 0, f = 0, m = 0, w = 0, u = 0, v = 0, s = 0, kd = 0, fp = hT * pixA, l = 0, e = 0, ax = 0, ay = 0, az = 0, ex = 0, ey = 0, ez = 0, r = 0, g = 0, fac = 0, o = 0, sd = 0, up = 0, wh = 0, p = 0, lv = 0, lo = nil;
+  let a = 0, b = 0, c = 0, k = 0, q = 0, x = 0, y = 0, z = 0, f = 0, m = 0, w = 0, u = 0, v = 0, s = 0, kd = 0, fp = hT * pixA, l = 0, e = 0, ax = 0, ay = 0, az = 0, ex = 0, ey = 0, ez = 0, r = 0, g = 0, fac = 0, o = 0, sd = 0, up = 0, wh = 0, p = 0, lv = 0, lo = nil, pg = nil, pb = nil;
   pX = ox + dx * hT; pY = oy + dy * hT; pZ = oz + dz * hT; sMe = 0; sCo = 0; sAO = 1; emR = 0; emG = 0; emB = 0; sTh = 0; sRo = 0.95; aR = 1; aG = 1; aB = 1; nX = 0; nY = 1; nZ = 0;
+  if (hK > 0) { M_PITS(pg, pX, pZ); if (pg > 0) pit(pg, pX, pZ); }
   if (hK > 2 && pX > 2 && pZ > 2 && pX < 2044 && pZ < 2044) {
-    x = pX / 2; z = pZ / 2; a = Math.floor(x); b = Math.floor(z); u = x - a; v = z - b; k = b * 1024 + a + 1; o = pY - ($GPU_H[k] * (1 - u) + $GPU_H[k + 1] * u) * (1 - v) - ($GPU_H[k + 1024] * (1 - u) + $GPU_H[k + 1025] * u) * v; if (o < 1) lo = 1; if (o < 0) o = 0;
+    x = pX / 2; z = pZ / 2; a = Math.floor(x); b = Math.floor(z); u = x - a; v = z - b; k = b * 1024 + a + 1; o = pY - ($GPU_H[k] * (1 - u) + $GPU_H[k + 1] * u) * (1 - v) - ($GPU_H[k + 1024] * (1 - u) + $GPU_H[k + 1025] * u) * v; o += ptD; if (o < 1) lo = 1; if (o < 0) o = 0;
   }
   if (hK == 0) {
     // ---- the sky
@@ -136,12 +141,14 @@ function surface() {
       q = $GPU_N[c]; r = Math.floor(q / 4096); nX += (r / 2047.5 - 1) * f; nZ += ((q - r * 4096) / 2047.5 - 1) * f; w++;
     }
     f = 1 - nX * nX - nZ * nZ; if (f < 0.04) f = 0.04; nY = Math.sqrt(f);
+    // (a crater: how it slopes, how bare it is)
+    if (hK < 2 || lo == 1) { if (pg > 0) { nX = nX - ptX * nY; nZ = nZ - ptZ * nY; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f; M_BARE(pb, pX, pZ); } }
     fac = Math.abs(nX * dx + nY * dy + nZ * dz); if (fac < 0.05) fac = 0.05; gT = 0;
     kd = 2; e = 1; f = 2.2; if (dsK > 0) kd = 1;
     if (hK < 2 || lo == 1) {
       a = Math.floor(z + nz0 - 0.5); b = Math.floor(x + nz1 - 0.5); if (a < 0) a = 0; if (b < 0) b = 0; q = Math.floor($GPU_I[a * 1024 + b + 1] / 4096); w = Math.floor(q / 64); q = q - w * 64;
       // (which kind of ground: by chance, as often as there is of it)
-      f = nz0 * 7.7 + nz1 * 3.1; f = (f - Math.floor(f)) * 63; if (f < q + w) kd = 1; if (f < q) kd = 0; e = 0; f = 0.012;
+      f = nz0 * 7.7 + nz1 * 3.1; f = (f - Math.floor(f)) * 63; if (f < q + w) kd = 1; if (f < q) kd = 0; e = 0; f = 0.012; if (pb > 0.5) kd = 1;
     }
     grass(o, e, f); if (gT > 0) kd = 2; if (kd == 2 && gH > 0.5 && e == 0) kd = 3;
   }
@@ -211,12 +218,22 @@ function surface() {
     // (corn: dark between its stalks, the ears light)
     if (kd == 3) { f = 0.3 + 0.5 * gT; if (gT > 0.6) f += (gT - 0.6) * 1.5; if (gT == 0) f = 0.34; f = f * (0.78 + 0.44 * gR); aR = aR * f * 1.06; aG = aG * f; aB = aB * f * 0.86; sAO = 0.35 + gT * 0.85; if (sAO > 1) sAO = 1; bx = (gR - 0.5) * 0.7; f = gR * 7.3; bz = (f - Math.floor(f) - 0.5) * 0.7; }
     if (kd == 2) { f = (0.5 + 1.05 * gT) * (0.74 + 0.52 * gR); aR = aR * f; aG = aG * f; aB = aB * f; sAO = 0.5 + gT * 0.8; if (sAO > 1) sAO = 1; bx = (gR - 0.5) * 0.6; f = gR * 7.3; bz = (f - Math.floor(f) - 0.5) * 0.6; }
+    // (gusts run over it: lighter where the blades lie over)
+    if (kd >= 2 && hK == 1 && gT > 0 && snK == 0) { M_WAVE(f, pX, pZ); f = f * wnK * (0.06 + 0.11 * gT) / (1 + hT * hT * 0.000006); aR = aR * (1 + f); aG = aG * (1 + f); aB = aB * (1 + f * 0.8); bx += f * 0.8; bz += f * 0.35; }
     // (snow: deep on the fields, soft in its form, trodden on the roads; dry stalks look out of it; the woods far off are dark under it)
     if (snK > 0) {
       g = 0.25; if (as2 == 1) g = tR; f = 0.97; if (kd == 1) f = 0.93; if (kd == 0) f = 0.3 + g * 1.9; c = r1 + g1 + b1; if (c > 0.5) c = 0.5; c = (0.86 + g * 0.24) * (0.92 + 0.32 * c);
       if (gT > 0) { f = 0.12 + 0.3 * gR + l; if (f > 0.55) f = 0.55; aR = 0.31 * (0.6 + 0.6 * gR); aG = aR * 0.8; aB = aR * 0.5; if (hK == 2) { f = 0.22 + 0.5 * gT; aR = 0.07; aG = 0.062; aB = 0.05; } }
       if (f > 1) f = 1; aR += (0.77 * c - aR) * f; aG += (0.81 * c - aG) * f; aB += (0.87 * c - aB) * f; sAO += (1 - sAO) * f * 0.8;
       c = 0.03 * f; if (l > 0.25) c = c * 0.25 / l; bx = bx * (1 - 0.6 * f) + c * sind(pX * 53 + 90 * sind(pZ * 37) + 50 * sind(pX * 19)); bz = bz * (1 - 0.6 * f) + c * sind(pZ * 61 + 100 * sind(pX * 41) + 50 * sind(pZ * 23));
+    }
+    // (a crater: clods of fresh earth, burnt in the middle)
+    if (pb > 0.1 && gT == 0) {
+      g = 0.25; if (as2 == 1) g = tR; f = (pb - 0.5 + (g - 0.25) * 1.1) * 3.2; if (f > 1) f = 1;
+      if (f > 0) {
+        x = 0.112; y = 0.082; z = 0.053; if (dsK > 0) { x = 0.27; y = 0.205; z = 0.135; } if (rnK > 0) { x = x * 0.8; y = y * 0.8; z = z * 0.8; }
+        k = (0.45 + g * 2.2) * (1 - 0.62 * ptM * ptM * (0.7 + 0.5 * sind(pX * 61 + 80 * sind(pZ * 47)))); aR += (x * k - aR) * f; aG += (y * k - aG) * f; aB += (z * k - aB) * f; sAO = sAO * (1 - 0.3 * ptM * f); sRo = 0.95; bx = bx * (1 + f * 0.7); bz = bz * (1 + f * 0.7);
+      }
     }
     // (a tank's track: earth, pressed by its links, a low bank on both sides)
     if (mkN == 1 && hK == 1 && gT == 0) {

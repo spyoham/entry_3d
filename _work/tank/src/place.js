@@ -14,6 +14,8 @@ function gUp(ax, az) {
     d1 = $GPU_H[q]; d2 = $GPU_H[q + 1]; d3 = $GPU_H[q + 2]; r = 0.75 - v * v; s = 0 - 2 * v; if (n == 0) { r = (0.5 - v) * (0.5 - v) / 2; s = v - 0.5; } if (n == 2) { r = (0.5 + v) * (0.5 + v) / 2; s = v + 0.5; }
     w = d1 * a + d2 * b + d3 * c; y += w * r; gsZ += w * s / 2; gsX += (d1 * (u - 0.5) - d2 * 2 * u + d3 * (u + 0.5)) * r / 2; q += 1024; n++;
   }
+  // (src/pits.js)
+  if (ptN > 0) { q = PTG[Math.floor(z / 8) * 128 + Math.floor(x / 8) + 1]; if (q > 0) { pit(q, ax, az); y = y - ptD; gsX += ptX; gsZ += ptZ; } }
   return y;
 }
 // of every tank: its kind, where the middle of its turret ring is on the ground, its left, up, forward (9), how its turret is turned (degrees to the left) and its gun raised,
@@ -31,7 +33,7 @@ function tankNew(ak, as) {
   let i = 0;
   NT++; TNK.push(ak * 1); TPX.push(0); TPY.push(0); TPZ.push(0); TTU.push(0); TGU.push(0); TRL.push(0); TRR.push(0); TSC.push(as * 1); TBR.push(0); TLO.push(-1); THE.push(0.6); THR.push(0); THG.push(0); THW.push(0); THX.push(0); THY.push(0); THZ.push(0); THP.push(0); THQ.push(0); THU.push(0); THV.push(0); TFO.push(0); TFS.push(0); TFE.push(0); while (i < 9) { TRO.push(0); i++; } i = 0; while (i < 32) { TWH.push(0); i++; }
 }
-function tanksClear() { NT = 0; TNK = []; TPX = []; TPY = []; TPZ = []; TRO = []; TTU = []; TGU = []; TRL = []; TRR = []; TWH = []; TSC = []; TBR = []; TLO = []; THW = []; THX = []; THY = []; THZ = []; THP = []; THQ = []; THU = []; THV = []; TFO = []; TFS = []; TFE = []; NOB = 0; NTB = 0; TBA = []; TFA = []; obN = 0; OBX = []; OBJ = []; OBJ0 = []; OBS = []; OBY = []; OBK = []; OHT = []; OHE = []; OHZ = []; THE = []; THR = []; THG = []; }
+function tanksClear() { NT = 0; TNK = []; TPX = []; TPY = []; TPZ = []; TRO = []; TTU = []; TGU = []; TRL = []; TRR = []; TWH = []; TSC = []; TBR = []; TLO = []; THW = []; THX = []; THY = []; THZ = []; THP = []; THQ = []; THU = []; THV = []; TFO = []; TFS = []; TFE = []; NOB = 0; NTB = 0; TBA = []; TFA = []; obN = 0; OBX = []; OBJ = []; OBJ0 = []; OBS = []; OBY = []; OBK = []; OHT = []; OHE = []; OHZ = []; THE = []; THR = []; THG = []; tanksRoom(); }
 // tank ac at (ax, az), turned by aa (0: towards +z, 90: towards +x), on the ground as it lies there
 function tankSet(ac, ax, az, aa) {
   let c = ac * 1, b = c * 9 - 9, y = gUp(ax, az), l = 1 / Math.sqrt(gsX * gsX + gsZ * gsZ + 1), ux = 0 - gsX * l, uy = l, uz = 0 - gsZ * l, fx = sind(aa), fy = 0, fz = cosd(aa), d = fx * ux + fz * uz;
@@ -100,6 +102,26 @@ function tumble(ac) {
   m7 = x * d + m4 * s; m8 = y * d + m5 * s; m9 = z * d + m6 * s; m4 = m4 * d - x * s; m5 = m5 * d - y * s; m6 = m6 * d - z * s;
   s = sind(THQ[ac]); d = cosd(THQ[ac]); x = m1; y = m2; z = m3; m1 = x * d + m4 * s; m2 = y * d + m5 * s; m3 = z * d + m6 * s; m4 = m4 * d - x * s; m5 = m5 * d - y * s; m6 = m6 * d - z * s;
 }
+// (room for all of them from the beginning: whenever a list of the card's grows, the whole table is laid out anew, and the picture stands still for a moment)
+// (ten tanks close by: 1700 things)
+const OBM = 1728;
+function tanksRoom() {
+  while (OBJ.length < OBM * 16) { OBJ.push(0); OBJ0.push(0); } while (OBS.length < OBM) { OBS.push(0); OBY.push(0); OBK.push(0); OHT.push(0); OHE.push(0); OHZ.push(0); } while (OBX.length < OBM * 6) OBX.push(0); while (TBA.length < 114) TBA.push(0); while (TFA.length < 19) TFA.push(0);
+}
+// ---- the aeroplane and its bombs as they fall (src/field.js): their balls are the last ones, and only the picture knows them (src/main.js: for shells and sights there are the tanks alone)
+function planeBody(ab, ar) {
+  let h0 = obN + 1, j = ab * 6 - 6, b = NTB * 6;
+  tkFrame(); tkAt(0, 0, 0); obPut(0, 1, 50); obPut(TKR[ab], 1, 50); obBox(TKX[j + 1], TKX[j + 2], TKX[j + 3], TKX[j + 4], TKX[j + 5], TKX[j + 6]); obEnd(h0); obGroups(h0);
+  NTB++; while (TBA.length < NTB * 6) TBA.push(0); TBA[b + 1] = tX; TBA[b + 2] = tY; TBA[b + 3] = tZ; TBA[b + 4] = h0 - 1; TBA[b + 5] = obN; TBA[b + 6] = ar * 1;
+}
+function planePlace() {
+  let s = sind(avR), d = cosd(avR), i = 0, n = 0, e = 0, y = 0, u = sind(avK), v = cosd(avK);
+  obP = avP * 1; obB = 0; obH = 0.3; obE = 0.5; obZ = -2; tX = avX; tY = avY; tZ = avZ; t1 = avW * d - avU * u * s; t2 = v * s; t3 = 0 - avU * d - avW * u * s; t4 = 0 - avW * s - avU * u * d; t5 = v * d; t6 = avU * s - avW * u * d; t7 = avU * v; t8 = u; t9 = avW * v; planeBody(TKR.length - 1, 9);
+  while (i < FLT.length && n < 2) {
+    i++;
+    if (FLK[i] > 50) { n++; e = avF - FLT[i]; if (e < 0) e = 0; y = gUp(FLX[i], FLZ[i]); tX = FLX[i] - avU * avV * FLT[i]; tZ = FLZ[i] - avW * avV * FLT[i]; tY = avY - 1 - (avY - 1 - y) * e * e / (avF * avF); s = atand(9.81 * e / avV); d = cosd(s); s = sind(s); t1 = avW; t2 = 0; t3 = 0 - avU; t4 = avU * s; t5 = d; t6 = avW * s; t7 = avU * d; t8 = 0 - s; t9 = avW * d; planeBody(TKR.length, 1.4); }
+  }
+}
 // where every thing of every tank is (OBJ) and was in the last picture (OBJ0): once a picture, not more
 function tanksPlace() {
   let c = 1, i = 1, n = NOB * 16, k = 0, b = 0, r = 0, near = 0, lay = 0, x = 0, y = 0, z = 0, s = 0, d = 0, h0 = 0, h1 = 0, h2 = 0, h3 = 0, side = 0, X = 0, w = 0, run = 0, o = 0, N = 0, p = 0, q = 0, za = 0, ya = 0, zb = 0, yb = 0, l = 0, dz = 0, dy = 0, mi = 1, a1 = 0, a2 = 0, a3 = 0, e = 0, j = 0, f = 0;
@@ -145,6 +167,7 @@ function tanksPlace() {
     }
     obEnd(h0); obGroups(h0); tankBall(h0, TKI[k + 28]); TFE[c] = obN; c++;
   }
+  if (avS > 0) planePlace();
   // (fewer or more things than in the last picture: nothing is said to have moved)
   if (obN != NOB || lay == 1) { i = 1; n = obN * 16; while (i <= n) { OBJ0[i] = OBJ[i]; i++; } }
   NOB = obN;

@@ -1,6 +1,6 @@
 # 전차전의 소리
 
-녹음 68개를 자르고, 겹치고, 높이를 바꾸고, 거리에 맞게 깎아서 만든 58개의 mp3(7.1 MB, 20분, 조각 846개)입니다. v0.3까지는 소리를 셈해서 만들었습니다.
+녹음 76개를 자르고, 겹치고, 높이를 바꾸고, 거리에 맞게 깎아서 만든 69개의 mp3(8.9 MB, 25분, 조각 1127개)입니다. v0.3까지는 소리를 셈해서 만들었습니다.
 
 ```
 py -3 snd/fetch.py                               # 녹음을 raw/snd 로 (Zenodo의 FSD50K에서 한 개씩, 요청 사이 10초)
@@ -16,7 +16,7 @@ HEAR=x.wav node test/play.mjs out/test.ent 이름 "…"   # 게임에서 나는 
 | `fetch.py` | 그것을 받는다. `raw/`는 깃에 없다 |
 | `lib.py` | 읽기, 거르기, 소리 크기 맞추기, 엔진 녹음에서 회전수를 따라가기 |
 | `engines.py` | 엔진 스물한 가지: 녹음 몇 개를 어떤 비율로 겹치고 어느 높이를 살리는지. 어느 전차가 몇 번을 쓰는지는 `build.mjs`의 `SOUND`. 터빈(15, 19)은 거는 소리와 힘을 낼 때의 크기가 따로라 `src/sound.js`에 번호가 적혀 있다 |
-| `shots.py` | 나머지 마흔세 가지: 포, 폭발, 맞는 소리, 궤도, 장전, 새와 비 … (`CUES`) |
+| `shots.py` | 나머지 마흔여덟 가지: 포, 폭발, 맞는 소리, 궤도, 장전, 새와 비, 떨어지는 포탄의 휘파람(`whis`), 무너지는 집(`crum`), 지나가는 공격기(`prop`, `jetf`) … (`CUES`) |
 | `make.py` | 조각을 이어 mp3로 쓰고, 조각마다의 자리를 `cues.json`에 적는다 |
 | `mp3/`, `cues.json` | 만든 것 |
 
@@ -35,7 +35,7 @@ HEAR=x.wav node test/play.mjs out/test.ent 이름 "…"   # 게임에서 나는 
 
 ## 녹음의 출처
 
-모두 [FSD50K](https://zenodo.org/records/4060432)에 든 Freesound의 녹음이고 상업적인 쓰임을 막는 라이선스(NC)는 쓰지 않았습니다. 64개는 CC0, 네 개는 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)입니다. 네 개의 이름은 작품의 설명서에도 적습니다.
+모두 [FSD50K](https://zenodo.org/records/4060432)에 든 Freesound의 녹음이고 상업적인 쓰임을 막는 라이선스(NC)는 쓰지 않았습니다. 69개는 CC0, 일곱 개는 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)입니다. 일곱 개의 이름은 작품의 설명서에도 적습니다.
 
 | 번호 | 제목 | 올린 이 | 쓴 곳 |
 |---|---|---|---|
@@ -43,5 +43,8 @@ HEAR=x.wav node test/play.mjs out/test.ent 이름 "…"   # 게임에서 나는 
 | 143556 | Fw-190 Taxiing | Fight2FlyPhoto | 휘발유 엔진들, 공랭 성형 엔진 |
 | 143563 | Fw-190 and Bf-109 Taxiing | Fight2FlyPhoto | 휘발유 엔진들, 공랭 성형 엔진 |
 | 160773 | Maxim Russian machinegun | poissonmort | 기관총 |
+| 143558 | Bf-109 Flyby | Fight2FlyPhoto | 지나가는 프로펠러기 |
+| 143560 | P-47 Flyby | Fight2FlyPhoto | 지나가는 프로펠러기 |
+| 189644 | A-10 Thunderbolt "Warthog" Jet Flyby | qubodup | 지나가는 제트기 |
 
 나머지는 `sources.json`에 있습니다. 새 녹음을 찾을 때 Freesound의 검색을 프로그램으로 읽지 않습니다(robots.txt가 막습니다).

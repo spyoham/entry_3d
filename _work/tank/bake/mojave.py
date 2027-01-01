@@ -59,7 +59,7 @@ if 'heights' in PARTS:
     D = blur(DEM, 0.9); gx, gz = np.meshgrid(np.arange(1024) * 2.0, np.arange(1024) * 2.0); G = bil(D, gx + M - 0.5, gz + M - 0.5); f = np.load(os.path.join(RAW, 'far.npy')); fx, fz = np.meshgrid(np.arange(512) * 32.0 - 7168, np.arange(512) * 32.0 - 7168); FG = bil(blur(f, 0.8), (fx + 7168) / 16 - 0.5, (fz + 7168) / 16 - 0.5); near = (fx > -M + 8) & (fx < 2296) & (fz > -M + 8) & (fz < 2296); FG[near] = bil(blur(DEM, 4), fx[near] + M - 0.5, fz[near] + M - 0.5)
     e = np.minimum(np.minimum(gx, gz), np.minimum(2046 - gx, 2046 - gz)); w = np.clip(e / 28, 0, 1); w = w * w * (3 - 2 * w); G = G * w + bil(FG, (gx + 7168) / 32, (gz + 7168) / 32) * (1 - w)
     # (dug positions: the ground inside level, a wall of its earth before it and round to both sides, open behind)
-    for x, z, a, *k in CFG.get('dug', []):
+    for x, z, a, *k in [] if 'relief' in CFG else CFG.get('dug', []):
         k = k[0] if k else 1.25; r = np.hypot(gx - x, gz - z); t = np.abs((np.degrees(np.arctan2(gx - x, gz - z)) - a + 540) % 360 - 180); f = np.clip((9 - r) / 5, 0, 1); G += (G[int(z / 2), int(x / 2)] - 0.15 - G) * f * 0.8; G += k * np.exp(-((r - 8.6) / 1.9) ** 2) * np.clip((100 - t) / 30, 0, 1)
     put('height', G); put('farheight', FG); say('heights', G.min().round(1), G.max().round(1), 'beyond', FG.min().round(1), FG.max().round(1))
 # ================ the land beyond: 1536 x 1536 every 8 m from -5120 m 

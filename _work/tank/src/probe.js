@@ -13,11 +13,19 @@ function fxTest(am, ac, aw) {
   if (am == 3) fxShot(x + s * tsL, y + TKI[k + 16], z + d * tsL, s, 0, d, TKI[k + 16], 1);
   if (am == 5) { l = -3; while (l <= 3) { fxScreen(x + s * 22 + d * l * 7, gUp(x + s * 22 + d * l * 7, z + d * 22 - s * l * 7), z + d * 22 - s * l * 7); l++; } }
   if (am == 6) fxEarth(x + d * 9, gUp(x + d * 9, z - s * 9), z - s * 9, 1);
+  // (8: craters before it)
+  if (am == 8) { treadsOff(); pitNew(x + s * 15, z + d * 15, 5.5, 1.9); pitNew(x + s * 10 + d * 8, z + d * 10 - s * 8, 2.6, 0.9); pitNew(x + s * 24 - d * 9, z + d * 24 + s * 9, 2.4, 0.85); pitNew(x + s * 9 - d * 6, z + d * 9 + s * 6, 1.2, 0.4); pitNew(x + s * 32 + d * 3, z + d * 32 - s * 3, 3, 1); }
+  // (9: bombs before it: on the land, on the next house)
+  if (am == 9) { burst(x + s * 34, z + d * 34, 125); burst(x + s * 20 + d * 12, z + d * 20 - s * 12, 7); } // (tests)
+  // (11: an aeroplane over it, its bomb; 12: a bomb on the open land before it)
+  if (am == 11) { avS = 1; avX = x + s * 30; avZ = z + d * 30; avY = y + 24; avU = d; avW = 0 - s; avV = 120; avF = 5.5; avR = 8; avP = TSC[c]; falls(avX + avU * 30, avZ + avW * 30, 125, 0.1); } // (tests)
+  if (am == 12) burst(x + s * 60, z + d * 60, 125); // (tests)
   if (am == 1 || am == 4) fxNew();
   h = fxG;
   while (t < aw) {
     if (am == 1) { flX = x; flY = y + 2.6; flZ = z; flP = 9 + 5 * rand(0, 100) / 100; fxBurn(h, x - TRO[b + 7] * 1.7, y + 1.5, z - TRO[b + 9] * 1.7, dt); }
     if (am == 4) { l = aw - t; fxDust(h, x - TRO[b + 7] * (2.8 + l * 9) + TRO[b + 1] * 1.4, y, z - TRO[b + 9] * (2.8 + l * 9) + TRO[b + 3] * 1.4, 9, dt); fxDust(h + 1, x - TRO[b + 7] * (2.8 + l * 9) - TRO[b + 1] * 1.4, y, z - TRO[b + 9] * (2.8 + l * 9) - TRO[b + 3] * 1.4, 9, dt); }
+    if (am == 9 || am == 12) fieldStep(dt); // (tests)
     if (am != 1) flP = flP * (1 - dt * 9);
     puffsStep(dt); t += dt;
   }

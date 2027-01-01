@@ -24,6 +24,16 @@ let exR = 1, exB = 1, WBR = [1, 1, 1, 1.06, 1, 1.04], WBB = [1, 1, 1, 0.87, 1, 0
 let SKR = [1, 2, 2, 3, 2, 3], SKH = [0.00007, 0.00007, 0.0003, 0.0009, 0.00011, 0.0013];
 // 1: snow lies; it falls
 let snK = 0, snF = 0;
+// the wind (it blows where smoke goes: wiX wiZ in src/smoke.js): how strong under each sky; now: how strong, how far its gusts have come (degrees: the trees, the waves over grass and corn, where these are strong, how blades tremble)
+let SKW = [1, 0.8, 0.25, 1.7, 0.6, 1.1], wnK = 1, wsK = 0.014, wsT = 0, wsP = 0, wsQ = 0, wsF = 0;
+// the clouds' shadows: how much of the sun they take under each sky; now, and how far they have come (m)
+let SKC = [0.74, 0.55, 0, 0, 0.5, 0], clK = 0, clX = 0, clZ = 0;
+const WDX = 0.923, WDZ = 0.385;
+function windStep() { let t = timer() + 40; wsT = mod(t * 75, 360); wsP = mod(t * 98, 360); wsQ = mod(t * 21.7, 360); wsF = mod(t * 430, 360); wsK = wnK * (0.011 + 0.006 * sind(t * 23) * sind(t * 9)); clX = t * 9 * WDX; clZ = t * 9 * WDZ; }
+// (-1 .. 1: gusts that run over the fields at X Z, each some 25 m after the other, strong here and weak there)
+function M_WAVE(o, X, Z) { o = sind((X * WDX + Z * WDZ) * 14 - wsP + 55 * sind((Z * WDX - X * WDZ) * 5 + 20 * sind(X * 3))) * (0.5 + 0.5 * sind((X * WDX + Z * WDZ) * 3.1 - wsQ + (Z * WDX - X * WDZ) * 2.3)); }
+// (how much of the sun the clouds leave at X Z: patches 150 to 400 m wide with soft edges)
+function M_CLOUD(o, X, Z, a, b) { a = X - clX; b = Z - clZ; o = (sind(a * 0.83 + 70 * sind(b * 0.47 + 30)) + sind(b * 0.97 + 80 * sind(a * 0.39)) + 0.5 * sind(a * 2.1 + b * 1.3 + 60 * sind(b * 1.7)) - 0.4) * 1.9; if (o < 0) o = 0; if (o > 1) o = 1; o = 1 - clK * o * o * (3 - 2 * o); }
 // the fog: how thick at its ground (by the metre), how high that lies, in how many metres above it thins out to a third; how thick it is where the eye is; the rain: 1 it falls (all is wet), for how long now
 let fgK = 0, fgY = 0, fgH = 10, fgE = 0, rnK = 0, rnT = 0;
 // the haze's colour is another one on every side: how much is added towards +x and +z; how much lighter it is before the sun
@@ -39,7 +49,7 @@ let thM = 0, thW = 0;
 // (what is left behind by some rays only: no pixel is to find another one's)
 function M_CLEAR() {
   hT = 0; hK = 0; hP = 0; hU = 0; hV = 0; hO = 0; anyH = 0; nX = 0; nY = 0; nZ = 0; pX = 0; pY = 0; pZ = 0; aR = 0; aG = 0; aB = 0; sRo = 1; sMe = 0; sCo = 0; sAO = 1; emR = 0; emG = 0; emB = 0; sTh = 0; sDn = 0;
-  tR = 0; tG = 0; tB = 0; cR = 0; cG = 0; cB = 0; nz0 = 0; nz1 = 0; skC = 0; skA = 0; skE = 0; skO = 0; skX = 0; skY = 0; skZ = 0; gT = 0; gR = 0; gH = 0; mkU = 9; mkW = 0; mkX = 1; mkZ = 0; trM = 0.5; smR = 0; smG = 0; smB = 0; smT = 1; ox = 0; oy = 0; oz = 0; dx = 0; dy = 0; dz = 0;
+  tR = 0; tG = 0; tB = 0; cR = 0; cG = 0; cB = 0; nz0 = 0; nz1 = 0; skC = 0; skA = 0; skE = 0; skO = 0; skX = 0; skY = 0; skZ = 0; gT = 0; gR = 0; gH = 0; mkU = 9; mkW = 0; mkX = 1; mkZ = 0; ptD = 0; ptX = 0; ptZ = 0; ptB = 0; ptM = 0; trM = 0.5; smR = 0; smG = 0; smB = 0; smT = 1; ox = 0; oy = 0; oz = 0; dx = 0; dy = 0; dz = 0;
 }
 // the ray through pixel ax ay of aw x ah, and its two numbers by chance
 function eyeRay(ax, ay, aw, ah) {
@@ -165,6 +175,7 @@ function $GPU_sun(aw, ah, ahw, ahh) {
         } else {
           // (the sun through the fog above)
           if (fgK > 0) { u = (pY - fgY) / fgH; if (u < -1) u = -1; if (u > 12) u = 12; sh = sh * ex(0 - ex(0 - u) * fgK * fgH / suY); }
+          if (clK > 0) { M_CLOUD(c, pX, pZ, u, v); sh = sh * c; }
           light(sh);
         }
         f = t * hzK; M_FOG(f, t, u, v);
@@ -356,7 +367,7 @@ function skySet(ak) {
   while (i < 32) { dx = cosd(i * 11.25); dy = 0.03; dz = sind(i * 11.25); sky(3); hzR += tR / 32; hzG += tG / 32; hzB += tB / 32; hazR += tR * dx / 16; hazG += tG * dx / 16; hazB += tB * dx / 16; hbzR += tR * dz / 16; hbzG += tG * dz / 16; hbzB += tB * dz / 16; i++; }
   suR = l; suG = b; suB = k; k = ak * 1;
   l = 0.21 * (hr1 + hr2 + 2 * hr7) + 0.72 * (hg1 + hg2 + 2 * hg7) + 0.07 * (hb1 + hb2 + 2 * hb7); l = l * 0.31831 + suY * (0.21 * suR + 0.72 * suG + 0.07 * suB) * 0.31831;
-  expo = 0.75 / l; exR = expo * WBR[ak]; exB = expo * WBB[ak]; hzK = SKH[ak] * 1; hzS = 0.4; if (ak == 3) hzS = 0.9;
+  expo = 0.75 / l; exR = expo * WBR[ak]; exB = expo * WBB[ak]; hzK = SKH[ak] * 1; hzS = 0.4; if (ak == 3) hzS = 0.9; wnK = SKW[ak] * 1; clK = SKC[ak] * 1;
   // (snow: light comes from below too)
   snK = 0; snF = 0; if (ak > 4) snK = 1; if (ak == 6) snF = 1;
   if (snK > 0) { l = 0.26 * (hr1 + hr2 + 2 * hr7 + suY * suR); hr1 += l; hr2 -= l; l = 0.26 * (hg1 + hg2 + 2 * hg7 + suY * suG); hg1 += l; hg2 -= l; l = 0.26 * (hb1 + hb2 + 2 * hb7 + suY * suB); hb1 += l; hb2 -= l; expo = expo * 0.92; exR = exR * 0.92; exB = exB * 0.92; }

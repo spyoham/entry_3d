@@ -10,7 +10,7 @@ let plD = 0, paU = 0, mpO = 0, hpO = 0, meR = 0, plK = 1, skK = 1, lvK = 2, wrN 
 // what has happened: four lines, how old they are; the large words in the middle, how long still; the tank shown in the title: its bars; the eye's way round it
 let FDT = ['~', '~', '~', '~'], FDC = ['', '', '', ''], FDA = [0, 0, 0, 0], bgS = 0, SPB = [0, 0, 0, 0], tiA = 140, wdT = 0;
 const TLIM = 900, BACK = 14;
-let HOW = ['탄약이 터짐', '승무원을 잃음', '불에 탐', '버리고 나옴'], SKN2 = ['맑은 낮', '늦은 오후', '안개 낀 아침', '비', '눈 덮인 겨울', '눈 내리는 날'], LVN = ['연습', '쉬움', '보통', '어려움', '실전'];
+let HOW = ['탄약이 터짐', '승무원을 잃음', '불에 탐', '버리고 나옴', '포격에 맞음', '폭탄에 맞음'], SKN2 = ['맑은 낮', '늦은 오후', '안개 낀 아침', '비', '눈 덮인 겨울', '눈 내리는 날'], LVN = ['연습', '쉬움', '보통', '어려움', '실전'];
 function feed(atext, acol) { let i = 4; while (i > 1) { FDT[i] = FDT[i - 1]; FDC[i] = FDC[i - 1]; FDA[i] = FDA[i - 1]; i = i - 1; } FDT[1] = atext; FDC[1] = acol; FDA[1] = 9; }
 function big(atext, asub, acol) { tx(11, atext, 0, 68, 15, 0, acol); tx(12, asub, 0, 54, 8, 0, PALE); bgS = 3.6; }
 // (the best of the era's tanks: first shell, loading, speed, turret; the line chosen after something was loaded: 1 the era, 2 the map)
@@ -22,7 +22,7 @@ function bars() {
 }
 // ---- the title: one tank in a meadow
 function titleNew() {
-  state = 1; unitsClear(); mindsClear(); shellsClear(); puffsClear(); flP = 0; witsClear(); NU = 1; PL = 1; unitNew(plK, 1, hmX, hmZ, hmA); TTU[1] = 14; TGU[1] = 1.5; treadsOff(); treads(); hxT = 0; meR = plK - erF - 1; if (meK > 0) meR = erM; if (meK == 2 && NERA > 1) meR++; meK = 0; menuRows(); bars(); plD = 0; paU = 0; mpO = 0; viM = 0; eyN = 0.5; txOff(1, NTX); histOk = 0; $M_LOCK = 0; skySet(skK);
+  state = 1; pitsClear(); regrow(); fieldClear(); unitsClear(); mindsClear(); shellsClear(); puffsClear(); flP = 0; witsClear(); NU = 1; PL = 1; unitNew(plK, 1, hmX, hmZ, hmA); TTU[1] = 14; TGU[1] = 1.5; treadsOff(); treads(); hxT = 0; meR = plK - erF - 1; if (meK > 0) meR = erM; if (meK == 2 && NERA > 1) meR++; meK = 0; menuRows(); bars(); plD = 0; paU = 0; mpO = 0; viM = 0; eyN = 0.5; txOff(1, NTX); histOk = 0; $M_LOCK = 0; skySet(skK);
 }
 // (its eye)
 function titleEye(adt) {
@@ -72,7 +72,7 @@ function titleText() {
   tx(19, str('포  ', SHL[b + 2], ' mm  ·  포신 ', TKS[k + 10], '° ~ +', TKS[k + 11], '°'), -60, -117, 6.5, -1, '#c4cac2');
   SPB[1] += (SHL[b + 7] / BMX[1] - SPB[1]) * 0.15; SPB[2] += (BMX[2] / TKS[k + 12] - SPB[2]) * 0.15; SPB[3] += (TKS[k + 3] / BMX[3] - SPB[3]) * 0.15; SPB[4] += (TKS[k + 8] / BMX[4] - SPB[4]) * 0.15; i = 1; while (i < 5) { if (SPB[i] > 1) SPB[i] = 1; i++; }
 }
-let NAT = ['독일', '소련', '영국', '프랑스', '미국'], HLP = ['W A S D  운전      E Q  정속 주행 올리기·내리기      마우스  조준      왼쪽 단추  발사      스페이스  기관총', 'Shift 또는 V  조준경      휠  배율·거리      오른쪽 단추  멀리 보기      B  쌍안경      C 누른 채  둘러보기', '1 2 3 4  다음에 넣을 포탄      R  거리 재기      Z X  조준경의 거리 고치기      T  열상 (있는 전차만)', 'F 누른 채  수리      6  불 끄기      G  연막탄      H  엔진 연막      I  엔진 끄기·켜기      J 누른 채  전차 버리기', 'M  지도      Tab 누른 채  전적      Esc 또는 P  잠시 멈춤',
+let NAT = ['독일', '소련', '영국', '프랑스', '미국'], HLP = ['W A S D  운전      E Q  정속 주행 올리기·내리기      마우스  조준      왼쪽 단추  발사      스페이스  기관총', 'Shift 또는 V  조준경      휠  배율·거리      오른쪽 단추  멀리 보기      B  쌍안경      C 누른 채  둘러보기', '1 2 3 4  다음에 넣을 포탄      R  거리 재기      Z X  조준경의 거리 고치기      T  열상 (있는 전차만)', 'F 누른 채  수리      6  불 끄기      G  연막탄      H  엔진 연막      I  엔진 끄기·켜기      J 누른 채  전차 버리기', '5  바라보는 곳에 포격 요청      M  지도      Tab 누른 채  전적      Esc 또는 P  잠시 멈춤',
   '포탄은 날아가며 떨어집니다. 조준경에서는 거리를 맞춰야 합니다.', '표시의 색: 초록이면 뚫을 수 있고, 노랑은 아슬아슬, 빨강은 못 뚫습니다.', '두꺼운 앞보다 옆과 뒤를 노리세요. 내 전차는 비스듬히 세우면 더 단단합니다.', '체력은 없습니다. 승무원, 탄약, 엔진, 포가 저마다 다칩니다.', '궤도가 끊어지거나 엔진이 부서지면 F로 고칩니다. 불은 6으로 끕니다.', '가운데 원 안을 차지하면 상대의 힘이 줄어듭니다.'];
 function helpText() { let i = 0; txOff(1, NTX); tx(1, '조작법', 0, 104, 18, 0, GOLD); while (i < 11) { i++; tx(26 + i, HLP[i], 0, 92 - i * 15.5 - Math.floor((i - 1) / 5) * 6, 7.8, 0, PALE); } tx(26, '아무 글쇠나 누르면 돌아갑니다', 0, -122, 7, 0, '#c4cac2'); }
 // ---- a battle begins: five on each side
@@ -92,10 +92,10 @@ function sides() {
   } else { r = rand(0, erM - 1); while (i < 10) { m = o * 1; if (i > 4) m = r * 1; SDK.push(erF + mod(mod(i, 5) + m, erM) + 1); i++; } }
 }
 // the first 25 seconds: what the keys do (not over the sight's marks)
-function hint() { tx(26, 'W A S D 운전  ·  마우스 조준  ·  왼쪽 단추 발사  ·  스페이스 기관총  ·  Shift 조준경  ·  R 거리 재기  ·  F 수리  ·  M 지도  ·  Esc 멈춤', 0, 98, 6.5, 0, PALE); }
+function hint() { tx(26, 'W A S D 운전  ·  마우스 조준  ·  왼쪽 단추 발사  ·  스페이스 기관총  ·  Shift 조준경  ·  R 거리 재기  ·  F 수리  ·  5 포격 요청  ·  M 지도  ·  Esc 멈춤', 0, 98, 6.5, 0, PALE); }
 function battleNew() {
   let i = 0, t = 1;
-  txOff(1, NTX); state = 2; hpO = 0; btN = rand(0, 1); farFrom(); treadsOff(); regrow(); unitsClear(); mindsClear(); shellsClear(); puffsClear(); flP = 0; witsClear(); NU = 10; PL = 1; URS = []; SCK = []; SCD = []; while (i < 16) { URS.push(0); SCK.push(0); SCD.push(0); i++; } i = 0; sides();
+  txOff(1, NTX); state = 2; hpO = 0; btN = rand(0, 1); farFrom(); treadsOff(); pitsClear(); regrow(); fieldClear(); unitsClear(); mindsClear(); shellsClear(); puffsClear(); flP = 0; witsClear(); NU = 10; PL = 1; URS = []; SCK = []; SCD = []; while (i < 16) { URS.push(0); SCK.push(0); SCD.push(0); i++; } i = 0; sides();
   while (i < 10) { if (i == 5) t = 2; unitNew(SDK[i + 1], t, 0, 0, 0); comes(i + 1, mod(i, 5)); mindNew(i + 1); witsNew(i + 1); i++; }
   roles(1); roles(2);
   // (how clever the crews are: the player's friends, the others)
@@ -179,7 +179,7 @@ function tread(ac, ad) {
   // (between them, where no track has been)
   s = -1; while (s < 2) {
     i = Math.floor(TPX[c] + u * q + v * s * 0.45); j = Math.floor(TPZ[c] + v * q - u * s * 0.45);
-    if (i >= 0 && j >= 0 && i < 2048 && j < 2048) { e = 1 + Math.floor(j / 512) * 4 + Math.floor(i / 512); n = mod(j, 512) * 512 + mod(i, 512) + 1; t = TMK[n]; if (t < 1048576 || mod(t, 16) != mod(e, 16)) TMK[n] = e; }
+    if (i >= 0 && j >= 0 && i < 2048 && j < 2048) { e = 1 + Math.floor(j / 512) * 4 + Math.floor(i / 512); n = mod(j, 512) * 512 + mod(i, 512) + 1; t = TMK[n]; if (t < 17 || mod(t, 16) != mod(e, 16)) TMK[n] = e; }
     s += 2;
   }
 }
@@ -200,7 +200,7 @@ function war(adt) {
     }
     c++;
   }
-  shellsStep(dt); bulletsStep(dt); harm(dt); if (lvK > 0) point(dt); back(dt);
+  shellsStep(dt); bulletsStep(dt); fieldStep(dt); harm(dt); if (lvK > 0) point(dt); back(dt);
   if (btW == 0 && lvK > 0) { if (TKT[2] <= 0) btW = 1; else if (TKT[1] <= 0) btW = 2; else if (btT > TLIM) { btW = 1; i = Math.ceil(TKT[1]) - Math.ceil(TKT[2]); if (i < 0) btW = 2; if (i == 0) btW = 3; } if (btW > 0) { btN = 0; plE = 0; } }
 }
 let plE = 0, hnT = 0;
@@ -212,7 +212,7 @@ function battleStep(adt) {
   if (paU == 1) { bgS = 0; txOff(19, 20); }
   if (paU == 1) { if (msN == 1 || kyN == 13) { paU = 0; $M_LOCK = 1; msO = 1; txOff(27, NTX); } if (kyN == 84) { paU = 0; titleNew(); } }
   else {
-    if (kyN == 77) mpO = 1 - mpO;
+    if (kyN == 77) mpO = 1 - mpO; if (kyN == 53 && plD == 0) callGuns();
     if (plD == 0) { if (auP == 0) hands(adt); } else {
       // lost: after a while the next tank
       plD += adt; viA = wrap(viA + adt * 6 - $DELTA_X * 0.2); if (viP > -8) viP -= adt * 3;
@@ -248,7 +248,8 @@ function words(adt) {
     if (plD == 0 && mpO == 0) {
       s = PALE; m = str(Math.floor(Math.abs(UVL[PL]) * 3.6 + 0.5), ' km/h'); if (crU != 0) m = str(m, '   ', CRN[crU + 2]); if (egO == 1) m = '엔진 꺼짐'; if (egT > 0) m = '시동 거는 중'; if (USD[PL] > 0) { m = str('조종수 교대 ', Math.ceil(USD[PL]), '초'); s = REDD; } tx(5, m, -180, -76, 8, -1, s); m = '장전됨'; s = '#7be495'; if (URL[PL] > 0) { m = str('장전 ', Math.floor(URL[PL] * 10) / 10, '초'); s = GOLD; } if (TKS[k + 47] > 0) m = str(m, '   준비탄 ', URD[PL]); if (UBR[PL] <= 0) { m = '포를 쏠 수 없음'; s = REDD; } if (URL[PL] > 0 && TKS[k + 39] == 3 && crewOf(PL, 3) == 0) m = str(m, ' (장전수 없음)'); if (USG[PL] > 0) { m = str('포수 교대 ', Math.ceil(USG[PL]), '초'); s = REDD; } tx(6, m, -180, -88, 7.5, -1, s);
       i = 0; while (i < 4) { i++; if (i <= TKS[k + 27]) { s = '#aeb6ae'; if (UCH[PL] == i) s = PALE; if (USH[PL] == i && USH[PL] != UCH[PL]) s = GOLD; if (AMO[i] < 1) s = '#6c736c'; tx(6 + i, str(i, '  ', SHM[TKS[k + 26] + i], '  ', AMO[i]), -180, -89 - i * 9, 6.5, -1, s); } else if (i == TKS[k + 27] + 1 && TKS[k + 46] + ESK[TNK[PL]] > 0) { s = '#aeb6ae'; if (USM[PL] + esL * ESK[TNK[PL]] < 1) s = '#6c736c'; m = str('G  연막  ', USM[PL]); if (ESK[TNK[PL]] == 1) { m = str(m, '    H  엔진 연막  ', Math.ceil(esL), '초'); if (TKS[k + 46] < 1) m = str('H  엔진 연막  ', Math.ceil(esL), '초'); if (esO == 1) s = GOLD; } tx(6 + i, m, -180, -89 - i * 9, 6.5, -1, s); } else txOff(6 + i, 6 + i); }
-    } else txOff(5, 10);
+      m = '5  포격 요청'; s = PALE; if (myT > 0) { m = str('5  포격   ', Math.ceil(myT), '초'); s = '#8f978f'; } if (myS > 0) { m = '포격 중'; s = GOLD; } tx(22, m, 200, -52, 6.5, 0, s);
+    } else { txOff(5, 10); txOff(22, 22); }
     // a hit: what it was
     if (hxT > 0 && mpO == 0) { x = 240 * (2 * hxX + hxW) / sW - 240; y = 135 - 270 * (hxY + hxH) / sH; m = '관통'; if (hsR == 2) m = '도탄'; if (hsR == 3) m = '못 뚫음'; if (hsR == 4) m = '겉에서 터짐'; if (hsR == 5) m = '궤도'; if (hsR == 6) m = '포신'; tx(17, str(TNM[TNK[hxC]], '   ', m), x, y - 8, 8, 0, PALE); m = str('장갑 ', Math.floor(hsA + 0.5), ' mm   각도 ', Math.floor(hsG + 0.5), '°'); if (hsM > 0) m = str(m, '   승무원 ', hsM, '명'); if (hsB == 1) m = str(m, '   탄약'); if (hsF == 1) m = str(m, '   불'); tx(18, m, x, y - 18, 6.5, 0, GOLD); } else txOff(17, 18);
     if (viM == 1 && plD == 0 && paU == 0 && mpO == 0) { m = str('거리  ', rgS, ' m'); if (TKS[k + 42] == 2) m = str('레이저  ', rgS, ' m'); if (rgT > 0) m = '거리 재는 중'; tx(19, m, 0, -103, 8.5, 0, PALE); tx(20, str(TKS[k + 20 + viZ], '배   Z X 거리   R 재기'), 52, -112, 6, -1, '#c4cac2'); }

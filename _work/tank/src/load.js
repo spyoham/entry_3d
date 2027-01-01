@@ -187,10 +187,11 @@ function ldTree(ab) {
   }
 }
 // ---- what stands in a tank's way, 6 numbers each: middle x z, half its length and width (m), which way it lies (degrees), how high (m)
-let BLK = [];
+// (and, one each: which of the houses that can fall it belongs to, 0 none)
+let BLK = [], BLG = [];
 function ldBlocks(an, ac) {
   let n = an * 1, c = ac * 1, i = 0, k = 0, x = 0, z = 0;
-  while (i < n) { x += rdS(c); z += rdS(c + 48); BLK.push(x / 100); BLK.push(z / 100); BLK.push(rdN(c + 96) / 100); BLK.push(rdN(c + 144) / 100); BLK.push(rdS(c + 192) / 10); BLK.push(rdN(c + 240) / 10); i++; }
+  while (i < n) { x += rdS(c); z += rdS(c + 48); BLK.push(x / 100); BLK.push(z / 100); BLK.push(rdN(c + 96) / 100); BLK.push(rdN(c + 144) / 100); BLK.push(rdS(c + 192) / 10); BLK.push(rdN(c + 240) / 10); BLG.push(rdN(c + 288)); i++; }
   ldNext();
 }
 // ---- the ground: the highest places for the ray's march, the directions

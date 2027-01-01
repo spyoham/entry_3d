@@ -27,7 +27,7 @@ function ldMesh(ab) {
   else if (ldS == 1) { while (k < 8 && ldR < ldO) { tkPart(c); ldR++; k++; } if (ldR >= ldO) ldS = 2; }
   else if (ldS == 2) { trBegin($GPU_T.length / 10, $GPU_B.length / 14, 0); ldS = 3; }
   else if (ldS == 3) { trStep(); if (trS == 3) { TKR.push(trR); bodyBox(); if (ldK > JB[b + 2]) ldNext(); else ldS = 5; } }
-  else { tkPlain(JB[b + 3]); }
+  else if (JB[b + 3] == 0) ldNext(); else { tkPlain(JB[b + 3]); }
 }
 // ---- one part
 function tkPart(ac) {

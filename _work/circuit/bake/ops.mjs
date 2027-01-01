@@ -4,6 +4,7 @@
 //   Q  [1, mat, a 3, b - a 3, c - b 3, d - (a + c - b) 3, u0, v0, u1, v1 (1/256), low, ao]
 //   T  [2, mat, a 3, b - a 3, c - a 3, ua, va, ub, vb, uc, vc, ao]
 //   W  [3, x, y, z, r, turn, which: 0 both sides and the tread, 1 or 2 one side's disc]
+//   G  [4]                                          the next ones belong to another group (../../tank: what is left of a house)
 // places in cm; turn: 4096 to the full circle, of the part's x side
 // faces: 1 Z+, 2 z-, 4 X+, 8 x-, 16 Y+ (top), 32 y- (below)
 import { Writer, CTX } from '../tools/codec.mjs';
@@ -39,7 +40,7 @@ export function expand(w, rubber = 0) {
         } else if (o[0] === 1) {
             const A = o.slice(2, 5), B = A.map((v, i) => v + o[5 + i]), C = B.map((v, i) => v + o[8 + i]), D = A.map((v, i) => v + o[8 + i] + o[11 + i]), q = (v) => v.map((x) => x / 100); quad(o[1], q(A), q(B), q(C), q(D), o.slice(14, 18).map((v) => v / 256), o[18], o[19]);
         } else if (o[0] === 2) { const A = o.slice(2, 5), q = (v) => v.map((x) => x / 100); tri(o[1], q(A), q(A.map((v, i) => v + o[5 + i])), q(A.map((v, i) => v + o[8 + i])), o.slice(11, 17).map((v) => v / 256), [o[17], o[17], o[17]]); }
-        else {
+        else if (o[0] === 3) {
             const [, x, y, z, r, tu, wh] = o, t = tu / TURN * 2 * Math.PI, dx = Math.cos(t), dz = Math.sin(t), g = 0.14, P = (k, s) => { const a = k * 45 * Math.PI / 180, c = Math.cos(a) * r / 100, y1 = Math.sin(a) * r / 100; return [x / 100 + dx * c - dz * g * s, y / 100 + y1, z / 100 + dz * c + dx * g * s]; }, O = [0, 0, 0, 0, 0, 0], F = [15, 15, 15];
             for (let k = 0; k < 8; k++) { if (wh === 0) quad(rubber, P(k, -1), P(k, 1), P(k + 1, 1), P(k + 1, -1), [0, 0, 0, 0], 15, 15); if (wh !== 2) tri(rubber, P(k, 1), [x / 100 - dz * g, y / 100, z / 100 + dx * g], P(k + 1, 1), O, F); if (wh !== 1) tri(rubber, P(k, -1), [x / 100 + dz * g, y / 100, z / 100 - dx * g], P(k + 1, -1), O, F); }
         }
@@ -59,7 +60,7 @@ export function write(W, c0, w, mat) {
             const s = [...o]; s[1] = mat(o[1]); W.sig(at(20), s[1] - q[1]); for (let i = 2; i < 5; i++) { W.sig(at(19 + i), s[i] - now[i - 2]); now[i - 2] = s[i] + s[i + 3]; }
             for (let i = 5; i < 11; i++) W.sig(at(19 + i), s[i] - q[i]); for (let i = 11; i < 14; i++) W.sig(at(19 + i), s[i]); for (let i = 14; i < 20; i++) W.sig(at(19 + i), s[i] - q[i]); q = s;
         } else if (o[0] === 2) { const s = [...o]; s[1] = mat(o[1]); W.sig(at(40), s[1] - t[1]); for (let i = 2; i < 5; i++) { W.sig(at(39 + i), s[i] - now[i - 2]); now[i - 2] = s[i]; } for (let i = 5; i < 11; i++) W.sig(at(39 + i), s[i]); for (let i = 11; i < 18; i++) W.sig(at(39 + i), s[i] - t[i]); t = s; }
-        else { for (let i = 1; i < 4; i++) { W.sig(at(57 + i), o[i] - now[i - 1]); now[i - 1] = o[i]; } W.sig(at(61), o[4] - wh[4]); W.sig(at(62), ((o[5] - wh[5] + 6144) % 4096) - 2048); W.num(at(63), o[6]); wh = o; }
+        else if (o[0] === 3) { for (let i = 1; i < 4; i++) { W.sig(at(57 + i), o[i] - now[i - 1]); now[i - 1] = o[i]; } W.sig(at(61), o[4] - wh[4]); W.sig(at(62), ((o[5] - wh[5] + 6144) % 4096) - 2048); W.num(at(63), o[6]); wh = o; }
     }
     // trees along a curve that fills the place, so that the next one is near
     const hil = (x, y) => { let d = 0; for (let s = 16384; s > 0; s >>= 1) { const rx = x & s ? 1 : 0, ry = y & s ? 1 : 0; d = d * 4 + ((3 * rx) ^ ry); if (!ry) { if (rx) { x = 32767 - x; y = 32767 - y; } [x, y] = [y, x]; } } return d; };

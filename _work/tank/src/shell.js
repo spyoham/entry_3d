@@ -58,7 +58,7 @@ function crewOf(ac, aw) { let k = TNK[ac] * SPN - SPN, b = TKS[k + 28] * INN, i 
 function crewAll(ac) { let k = TNK[ac] * SPN - SPN, b = TKS[k + 28] * INN, i = 1, n = 0, m = ac * MMX - MMX; while (i <= TKS[k + 29]) { if (INS[b + i * INN - 8] < 6 && MDS[m + i] > 0) n++; i++; } return n; }
 // ---- all shells for adt seconds
 function shellsStep(adt) {
-  let i = 1, n = 0, j = 0, h = 0, v = 0, l = 0, s = 0, x = 0, y = 0, z = 0, k = 0;
+  let i = 1, n = 0, j = 0, h = 0, v = 0, l = 0, s = 0, x = 0, y = 0, z = 0, k = 0, g = 0, q = 0, u = 0;
   while (i <= SMAX) {
     if (SHA[i] > 0) {
       SHP[i] = SHX[i]; SHQ[i] = SHY[i]; SHR[i] = SHZ[i]; s = SHI[i] * SHN; v = Math.sqrt(SHU[i] * SHU[i] + SHV[i] * SHV[i] + SHW[i] * SHW[i]); n = Math.ceil(v * adt / 16); h = adt / n; j = 0;
@@ -72,6 +72,8 @@ function shellsStep(adt) {
           if (hK == 3 && hO > 0) strike(i);
           else if (k > 0 && (SHL[s + 1] < 5 || SHL[s + 1] == 7)) { breaks(k - 1); SHD[i] += 250; }
           else {
+            // (houses and the ground take their part: src/field.js, src/pits.js)
+            g = 0; if (hK == 3) g = houseAt(x + dx * 0.4, z + dz * 0.4, 0.5); if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) { q = SHL[s + 5] / 1000; if (g > 0) hurtHouse(g, q * 1.25); if (hK == 1 && q > 0.1) { u = cubeRoot(q); pitNew(x, z, 0.95 * u, 0.33 * u); } } else if (g > 0) hurtHouse(g, 0.2 * l * l);
             SHA[i] = 0; if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) sndHit(x, y, z, 5); else sndHit(x, y, z, 1);
             if (SHL[s + 1] >= 5 && SHL[s + 1] != 7) { fxEarth(x, y, z, l * 0.95); blast(i, x, y + 0.2, z); }
             else if (hK == 3) { fxNew(); puffs(fxG, 4, 8, x - dx * 0.3, y, z - dz * 0.3, 0.3, 0 - dx * 3, 1.5, 0 - dz * 3, 2.5, 0.5, 1.6); }
@@ -132,8 +134,8 @@ function bulletsStep(adt) {
     else {
       q = 1; x = ox + dx * hT; y = oy + dy * hT; z = oz + dz * hT;
       // (sparks on steel, dust on the ground; the bullet that is not reckoned strikes beside it)
-      if (hK == 3 && hO > 0) { puffs(mgG, 8, 2, x - dx * 0.1, y, z - dz * 0.1, 0.12, 0, 0, 0, 0, 0.13, 0.07); sndTick(x, z); } else { puffs(mgG, 4, 2, x, y + 0.12, z, 0.1, 0, 1.4, 0, 0.7, 0.22, 0.9); v = rand(-150, 150) / 100; puffs(mgG, 4, 2, x + dz * v * 0.4 + dx * v * 2, y + 0.12, z - dx * v * 0.4 + dz * v * 2, 0.1, 0, 1.4, 0, 0.7, 0.2, 0.8); }
-      if (hK == 3 && hO > 0) bullet(BUO[i]);
+      if (hK == 3 && hO > 0) { puffs(mgG, 8, 2, x - dx * 0.1, y, z - dz * 0.1, 0.12, 0, 0, 0, 0, 0.13, 0.07); sndTick(x, z); } else if (BUO[i] == 0) { puffs(mgG, 4, 2, x, y + 0.3, z, 0.3, 0, 4, 0, 1.2, 0.6, 2); puffs(mgG, 7, 2, x, y + 0.2, z, 0.1, 0, 6, 0, 1, 0.24, 1.1); } else { puffs(mgG, 4, 2, x, y + 0.12, z, 0.1, 0, 1.4, 0, 0.7, 0.22, 0.9); v = rand(-150, 150) / 100; puffs(mgG, 4, 2, x + dz * v * 0.4 + dx * v * 2, y + 0.12, z - dx * v * 0.4 + dz * v * 2, 0.1, 0, 1.4, 0, 0.7, 0.2, 0.8); }
+      if (hK == 3 && hO > 0 && BUO[i] > 0) bullet(BUO[i]);
     }
     if (q == 1) { BUX.removeAt(i); BUY.removeAt(i); BUZ.removeAt(i); BUU.removeAt(i); BUV.removeAt(i); BUW.removeAt(i); BUP.removeAt(i); BUQ.removeAt(i); BUR.removeAt(i); BUT.removeAt(i); BUO.removeAt(i); } else i++;
   }
@@ -153,7 +155,7 @@ function bullet(aw) {
 // ---- the man mdI in tank ac is hit by something small of tank aw's (ak 1 a bullet, 2 a splinter), as strong as ae: what that means for the tank, who is told
 function shot(ac, aw, ae, ak) {
   let c = ac * 1, w = aw * 1, k = TNK[c] * SPN - SPN, n = crewAll(c), g = crewOf(c, TKS[k + 40]), d = crewOf(c, 4), r = '';
-  htB = 0; htF = 0; htD = 0; hurt(c, mdI, ae, w); n = n - crewAll(c); if (SEE[c * 16 - 16 + w] < 1.3) SEE[c * 16 - 16 + w] = 1.3; WHT[c] = w;
+  htB = 0; htF = 0; htD = 0; hurt(c, mdI, ae, w); n = n - crewAll(c); if (w > 0) { if (SEE[c * 16 - 16 + w] < 1.3) SEE[c * 16 - 16 + w] = 1.3; WHT[c] = w; }
   if (n > 0) {
     if (g > 0 && crewOf(c, TKS[k + 40]) == 0) USG[c] = 6; if (d > 0 && crewOf(c, 4) == 0) USD[c] = 6; after(c, w);
     if (htD == 0) { r = '기관총'; if (ak == 2) r = '파편'; if (w == PL) big('승무원을 맞힘', str(TNM[TNK[c]], '   ', r), GOLD); if (c == PL) { viS = 1; big('승무원이 맞았습니다', r, REDD); } }
@@ -221,7 +223,7 @@ function breaks(ab) {
 // a new battle: what had fallen or been broken stands again
 function regrow() {
   let i = 0, n = 0, a = 0;
-  while (i < FEL.length) { i++; n = FEL[i]; TRF[n] = 0; a = (trA + n) * 10 - 10; if ($GPU_T[a + 1] > 90000) leaves($GPU_T[a + 1] - 100000, $GPU_T[a + 3], $GPU_T[a + 4] * TRL2[$GPU_T[a + 6] + 1], $GPU_T[a + 5] * 0.85, 0); }
+  while (i < FEL.length) { i++; n = FEL[i]; if (n < 0) { n = 0 - n; TRF[n] = 1; } else TRF[n] = 0; a = (trA + n) * 10 - 10; if ($GPU_T[a + 1] > 90000) leaves($GPU_T[a + 1] - 100000, $GPU_T[a + 3], $GPU_T[a + 4] * TRL2[$GPU_T[a + 6] + 1], $GPU_T[a + 5] * 0.85, 0); }
   FEL = []; i = 3; while (i <= BLK.length) { if (BLK[i] < -500) BLK[i] += 1000; i += 6; }
 }
 // (hrN: how many things inside have been hurt)
@@ -385,12 +387,13 @@ function blast(ai, ax, ay, az) {
   while (c < 5 && k > 0) { k = standsAt(ax, az, r + 0.3, 1); if (k > 0) breaks(k - 1); c++; } c = 1;
   while (c <= NT) { if (UAL[c] > 0) { local(c, ax, ay, az); k = TNK[c] * SPN - SPN; if (Math.abs(lcZ) < TKS[k + 30] + r * 0.6 && lcY < 1.3) { d = Math.abs(lcX) - TKS[k + 32]; if (d < r * 0.7 && Math.abs(lcX) > TKS[k + 32] * 0.4) { if (lcX > 0) torn(c, 1); else torn(c, 2); } } if (TKS[k + 51] == 1 && Math.abs(lcX) < 7 && Math.abs(lcZ) < 9) rained(c, SHO[ai], SHL[s + 5], ax, ay, az); } c++; }
 }
-// ---- tank ac is lost: by tank aw, 1 its ammunition went off, 2 nobody is left, 3 burnt out
+// ---- tank ac is lost: by tank aw (0: nobody's), 1 its ammunition went off, 2 nobody is left, 3 burnt out, 4 they have left it, 5 a shell from beyond the horizon, 6 a bomb
 function lost(ac, aw, ah) {
   let c = ac * 1, b = c * 9 - 9, i = 0;
   if (UAL[c] > 0) {
     UAL[c] = 0; UTH[c] = 0; UST[c] = 0; htD = ah * 1; UBN[c] = 0;
-    if (ah == 1) { fxBoom(TPX[c], TPY[c] + 1.6, TPZ[c], 1); THW[c] = 0.01; THX[c] = 0; THY[c] = 0; THZ[c] = 0; THP[c] = 0; THQ[c] = 0; THU[c] = 7 + rand(0, 50) / 10; THV[c] = rand(-100, 100) / 100; UBN[c] = 45; TBR[c] = 1; sndBoom(c); }
+    if (ah == 5) UBN[c] = 35;
+    if (ah == 1 || ah == 6) { pitNew(TPX[c], TPZ[c], 4.4, 0.06); fxBoom(TPX[c], TPY[c] + 1.6, TPZ[c], 1); THW[c] = 0.01; THX[c] = 0; THY[c] = 0; THZ[c] = 0; THP[c] = 0; THQ[c] = 0; THU[c] = 7 + rand(0, 50) / 10; THV[c] = rand(-100, 100) / 100; UBN[c] = 45; TBR[c] = 1; sndBoom(c); }
     if (ah == 3) { UBN[c] = 40; } if (ah == 2 && UFI[c] > 0) UBN[c] = 30;
     fell(c, aw, ah);
   }

@@ -30,7 +30,7 @@ function M_INV(o, a) { o = a; if (Math.abs(o) < 0.0000001) o = 0.0000001; o = 1 
 
 function trace(atm) {
   let t = nil, tm = atm * 1, n = nil, run = 1 + nil, S = 2 + nil, og = nil, W = 1024 + nil, hb = nil, mb = HM + nil, cs = 8 + nil, cw = 128 + nil, ix = 0, iy = 0, iz = 0, ep = 0, i = 0, j = 0, te = 0, tz = 0, y0 = 0, y1 = 0, h = 0, q = 0;
-  let h0 = 0, h1 = 0, h2 = 0, h3 = 0, fa = 0, fb = 0, ta = 0, tb = 0, u = 0, v = 0, fm = 0, k = 0;
+  let h0 = 0, h1 = 0, h2 = 0, h3 = 0, fa = 0, fb = 0, ta = 0, tb = 0, u = 0, v = 0, fm = 0, k = 0, g = 0, m = 0;
   hT = tm; hK = nil; hP = nil; hU = nil; hV = nil; hO = nil;
   M_INV(ix, dx); M_INV(iy, dy); M_INV(iz, dz);
   ep = 0.002 / (Math.abs(dx) + Math.abs(dz) + 0.0001);
@@ -65,8 +65,16 @@ function trace(atm) {
         u = (ox + dx * te - og) / S - i; v = (oz + dz * te - og) / S - j;
         fb = y1 - (h0 + (h1 - h0) * u + (h2 - h0) * v + (h0 - h1 - h2 + h3) * u * v);
         if (fa <= 0 || fb <= 0) {
-          ta = t; tb = te;
-          if (fa <= 0) tb = t;
+          ta = t; tb = te; g = nil; m = nil; if (ptN > 0 && S < 3) g = PTG[Math.floor(j / 8) * 128 + Math.floor(i / 8) + 1];
+          if (g > 0) {
+            // (a crater: in steps through the layer in which its ground lies, to where the ray is under it)
+            q = h0; if (h1 < q) q = h1; if (h2 < q) q = h2; if (h3 < q) q = h3; u = (h - oy) * iy; v = (q - 4 - oy) * iy; if (u > v) { q = u; u = v; v = q; } if (u > ta) ta = u; if (v < tb) tb = v;
+            te = tb; q = ta; fm = nil;
+            while (m < 7) {
+              h = ta + (te - ta) * m / 6; m++; pit(g, ox + dx * h, oz + dz * h); u = (ox + dx * h - og) / S - i; v = (oz + dz * h - og) / S - j; fb = oy + dy * h - (h0 + (h1 - h0) * u + (h2 - h0) * v + (h0 - h1 - h2 + h3) * u * v) + ptD;
+              if (fb <= 0) { tb = h; if (m > 1) tb = q + (h - q) * fm / (fm - fb); m = 9; } else { q = h; fm = fb; }
+            }
+          } else if (fa <= 0) tb = t;
           else {
             // (where the line between the two goes through nothing; once more from there)
             q = ta + (tb - ta) * fa / (fa - fb);
@@ -75,8 +83,8 @@ function trace(atm) {
             if (fm > 0) { ta = q; fa = fm; } else { tb = q; fb = fm; }
             if (fa - fb > 0.000001) tb = ta + (tb - ta) * fa / (fa - fb);
           }
-          run = 0; k = 0;
-          if (tb < tm) { hT = tb; hK = 1; if (S > 2) hK = 2; }
+          // (over the crater's ground all the way: on into the next square)
+          if (m != 7) { run = 0; k = 0; if (tb < tm) { hT = tb; hK = 1; if (S > 2) hK = 2; } }
         }
       }
       if (k == 1) {
@@ -100,7 +108,7 @@ function things(aix, aiy, aiz) {
   while (n < NTB) {
     b = n * 6; wx = ox - TBA[b + 1]; wy = oy - TBA[b + 2]; wz = oz - TBA[b + 3]; t = 0 - (wx * dx + wy * dy + wz * dz); if (t < 0) t = 0;
     px = wx + dx * t; py = wy + dy * t; pz = wz + dz * t; n++; q = TBA[b + 6];
-    if (px * px + py * py + pz * pz < q * q && t - q < hT) { if (cb < 83521) cb = cb * 17 + n; else ca = ca * 17 + n; }
+    if (px * px + py * py + pz * pz < q * q && t - q < hT) { if (cb < 160000) cb = cb * 20 + n; else ca = ca * 20 + n; }
   }
   if (ca == 0) { ca = cb; cb = 0; }
   n = nil;
@@ -138,7 +146,7 @@ function things(aix, aiy, aiz) {
         // (one that has been driven over lies there, spread on the ground, its crown where the tank was going: src/nav.js crush())
         if (hK == 1 && anyH == 0 && noTr == 0 && dy < -0.01) { e2y = hT + 0.2 / dy; e1x = dx * e2y - wx; e1z = dz * e2y - wz; if (Math.abs(e1x) < m && Math.abs(e1z) < m && e2y > trM) pz = TRF[c - trA + 1]; }
         if (pz > 0) { t = e2y; e2x = cosd(pz - 1); e2z = sind(pz - 1); u = 0.5 + (e1z * e2z - e1x * e2x) / (2 * m); v = 0.5 + (e1x * e2z + e1z * e2x) / (2 * m); }
-        else if (t > trM && t < hT && noTr == 0) { det = Math.sqrt(det); u = 0.5 + ((ox + dx * t - ox - wx) * (0 - dz) + (dz * t - wz) * dx) / (det * 2 * m); v = 0.5 + (dy * t - wy) * px / $GPU_T[a + 5]; }
+        else if (t > trM && t < hT && noTr == 0) { det = Math.sqrt(det); u = 0.5 + ((ox + dx * t - ox - wx) * (0 - dz) + (dz * t - wz) * dx) / (det * 2 * m); v = 0.5 + (dy * t - wy) * px / $GPU_T[a + 5]; u += v * v * wsK * sind(wsT + q * 9 + $GPU_T[a + 3] * 5); }
         if (u > 0.002 && u < 0.998) {
           if (v > 0.002 && v < 0.998) {
             // (the side: the angle to the eye, a little by chance between two of them)
@@ -193,7 +201,7 @@ function things(aix, aiy, aiz) {
         } else ob += OBJ[b + 16];
       } else if (ca > 0) {
         // the next tank: the ray as it sees it
-        q = Math.floor(ca / 17); b = (ca - q * 17) * 6 - 6; ca = q; if (ca == 0) { ca = cb; cb = 0; } ob = TBA[b + 4]; oe = TBA[b + 5];
+        q = Math.floor(ca / 20); b = (ca - q * 20) * 6 - 6; ca = q; if (ca == 0) { ca = cb; cb = 0; } ob = TBA[b + 4]; oe = TBA[b + 5];
         b = ob * 16; wx = ox - OBJ[b + 10]; wy = oy - OBJ[b + 11]; wz = oz - OBJ[b + 12];
         vx = obR(b + 1, wx, wy, wz); vy = obR(b + 4, wx, wy, wz); vz = obR(b + 7, wx, wy, wz);
         M_INV(jx, obR(b + 1, dx, dy, dz)); M_INV(jy, obR(b + 4, dx, dy, dz)); M_INV(jz, obR(b + 7, dx, dy, dz));

@@ -10,7 +10,7 @@
 
 ```
 node build.mjs                                   # data/pack.json + src/*.js → out/test.ent (시험용 갈고리가 든 것)
-node build.mjs "../../전차전 v0.5.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
+node build.mjs "../../전차전 v0.6.ent" --release   # 배포할 것: src/probe.js와 `// (tests)`로 끝나는 줄이 빠진다
 node bake/data.mjs                               # 전차·그림·맵을 고친 뒤: → data/pack.json
 node bake/armour.mjs tiger1                      # 전차의 장갑 지도와 속, 잘못된 데
 node bake/weak.mjs tiger1,t3485                  # 인공지능이 겨눌 자리
@@ -22,6 +22,8 @@ py -3 bake/tex.py; py -3 bake/puff.py; py -3 bake/planes.py   # 그림 → out/p
 - **로레**(노르망디, `rauray`): `py -3 tools/fetch_map.py rauray`(IGN에서 받기, `raw/`에) → `tools/oldhouses.py`(지금 건물 가운데 옛 사진에도 있는 것) → `bake/land.py`(땅, 나무, 색) → `bake/village.mjs`(집, 담, 전봇대) → `tools/posts.py`(전차가 설 만한 자리. 맵 설명의 `fight.hull`은 땅이 차체를 가려 주는 것을 얼마나 높이 칠지) → `bake/data.mjs`. `tools/plan.py`는 위에서 본 지도.
 - **풀다**(헤센, `fulda`): `tools/fetch_fulda.py fulda`(주 측량청에서 높이·표면·항공사진·지적, `tools/hvbg.py`) → `bake/hessen.py`(내려받기 센터에서 지형 모형 Basis-DLM과 건물 모형 LoD2의 zip) → `tools/dlm.py`(길·물·송전선), `tools/lod2.py`(지붕 모양이 있는 집) → `bake/landde.py fulda`(땅, 나무 하나하나, 길, 색) → `node bake/dorf.mjs fulda`(집 626채, 송전선, 물, 짚단) → `tools/posts.py fulda` → `bake/data.mjs`.
 - **모하비**(캘리포니아, `mojave`): `tools/fetch_mojave.py mojave`(미국 지질조사국에서 높이와 항공사진) → `bake/mojave.py mojave`(땅, 사진에 보이는 덤불, 길, 흙을 둘러 쌓은 자리, 색) → `node bake/desert.mjs mojave`(바위, 컨테이너 마을) → `tools/posts.py mojave` → `tools/dig.py mojave`(자리마다 전차호) → 앞의 둘을 다시 → `bake/data.mjs`. 맵 설명의 `look.dry`가 1이면 땅에 아무것도 자라지 않고 흙먼지가 많이 인다.
+- **언덕과 골**(`bake/relief.py 이름`, 맵 설명의 `relief`): 측량한 땅(`p/height0.bin`에 간직)에 능선, 골, 마른 골짜기, 산울타리 밑의 둑, 파인 길, 구덩이, 물이 판 홈을 더한다. 색과 흙과 풀도 함께 고친다. 땅을 만드는 것(`land.py`·`landde.py`·`mojave.py`) 다음, 집을 세우는 것(`village.mjs`·`dorf.mjs`·`desert.mjs`) 전에 돌린다. 땅을 새로 구웠으면 `--fresh`. 모하비는 `dig.py` 뒤에 `relief.py`와 `desert.mjs`를 한 번 더.
+- **땅이나 출발 자리(`fight.spawn`)를 고치면 두 편이 고른지 본다.** 먼저 `tools/reach.mjs`(거점까지의 길을 승무원이 세는 값으로, 다른 자리의 표도), 그다음 `test/fair.mjs`를 자리마다 스무 판 넘게. 출발 자리를 옮기면 `dorf.mjs`·`village.mjs`도 다시(무너질 집을 싸우러 가는 길에서 가까운 차례로 고른다). 길이만 같다고 고르지는 않다: 풀다의 첫 자리는 x 170 m에서 7:17, 200 m에서 15:9였다.
 - 어느 맵이든 끝으로 `tools/trial.py 이름`(연습할 자리와 표적 다섯)을 돌린다. 고친 뒤 그 자리에 무엇이 서지 않게 `village.mjs`·`dorf.mjs`·`desert.mjs`를 다시 돌린다.
 `raw/`와 `out/`은 깃에 없다. 그래도 `data/pack.json`이 있어서 `build.mjs`는 돈다.
 
@@ -37,6 +39,7 @@ py -3 bake/tex.py; py -3 bake/puff.py; py -3 bake/planes.py   # 그림 → out/p
 - 글이 되는 함수는 기다리거나(`for(;;)`, `wait`) 저를 다시 부를 수 없고, 오브젝트의 변수를 못 쓴다.
 - 늘었다 줄었다 하는 리스트도 이 함수들만 쓰면 기계의 기억에 방을 얻는다. 방은 16칸이고, 더 길어질 수 있는 것은 `build.mjs`의 `rooms`에 길이를 적는다(0이면 보통 리스트로 남는다. 처음부터 값이 든 표를 보통 리스트로 두려면 `keep`). **방보다 길게 넣은 것은 말없이 사라진다.**
 - 기억의 자리는 명령에 두 글자로 적히므로 7224번까지다. 긴 리스트를 뒤에 두어서 넘치는 일은 드물지만, 넘치면 `cold: … does not fit`으로 멈춘다. 그때는 긴 방 하나를 0으로.
+- `COLD`에 없는 파일(`world.js`, `pits.js`, `smoke.js`, `render.js`, `place.js`, `nav.js`)에서도 드물게 도는 함수는 `COLD_TOO`에 이름을 적어 글로 바꾼다(v0.6에서 0.64 MB). 여러 보통 리스트를 만지는 함수는 기계가 그 리스트마다 갈래를 하나씩 가져야 해서 줄지 않는다. `WARM=이름,…`이면 그 함수들은 블록으로 남긴다(견줄 때). `COLD_MAP=1`이면 리스트가 기억의 어디에 사는지 적는다.
 - 이런 함수의 변수와 리스트는 기계의 기억(`vmS`, `vmT`)에 산다. 시험은 `out/….ent.json`(변수가 사는 자리)을 읽어 찾으므로 `w.get`·`w.items`·`w.live`가 그대로 된다.
 
 ## 좌표와 단위
@@ -51,6 +54,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | `bake/way.mjs` | 전차 한 대가 시대의 글에 적히는 꼴: 궤도가 지나는 길, 그다음 몸통들(`src/tank.js`의 `ldWay`, `ldMesh`가 읽는다) |
 | `bake/<전차>.mjs` | 전차 한 대씩. `sherman.mjs`, `t34.mjs` 같은 것은 형제들이 함께 쓰는 부분, `track.mjs`는 궤도가 도는 길 |
 | `bake/{landde.py,dorf.mjs}`, `bake/{land.py,village.mjs}` | 맵의 땅과 그 위에 선 것 |
+| `bake/relief.py`, `bake/ruin.mjs`, `bake/planes.mjs` | 땅에 더하는 언덕과 골, 무너진 집(어느 집이 무너지는지도), 공격기 두 대 |
 | `cold.mjs` | 드물게 도는 함수를 글로 바꾸기(위) |
 | `src/ears.js` | 오목한 윤곽의 판을 귀퉁이 하나씩 잘라 채우기(보통은 가운데에서 부채꼴로) |
 | `src/garage.js` | 살펴보기: 돌려 보기, 가리킨 판의 두께, 속 보기 |
@@ -58,6 +62,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | `src/trace.js`, `shade.js`, `smoke.js`, `render.js`, `place.js` | 광선, 무엇으로 보이는지, 연기·불·흙, 그리는 차례, 전차마다 무엇이 어디에 |
 | `src/drive.js` | 전차가 달리고 도는 것, 막는 것, 포탑과 포 |
 | `src/shell.js` | 포탄: 낙차, 관통, 도탄, 파편, 속에서 다치는 것 |
+| `src/field.js`, `pits.js` | 싸움터에서 저절로 일어나는 일: 포격과 폭탄, 공격기, 무너지는 집, 불 / 구덩이 |
 | `src/nav.js`, `mind.js`, `wits.js` | 길 찾기, 누가 누구를 보는지, 승무원의 판단 |
 | `src/aim.js`, `hitcam.js`, `hud.js`, `sound.js`, `battle.js`, `main.js` | 조작과 조준경, 맞힌 장면, 화면 글자, 소리, 싸움의 규칙과 제목 화면, 한 장의 차례 |
 | `src/probe.js` | 시험용. 배포판에는 안 들어간다 |
@@ -76,6 +81,10 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 - **예광탄과 기관총**(`shell.js`): 날아가는 포탄은 꼬리에 빛이 있다. Space를 누르고 있으면 포 옆 기관총이 1분에 800발을 쏜다. 총구는 전차 파일의 `mg`(포 옆의 것, 없으면 지붕의 것)이고 `TKS`의 52~54번에 들어간다(`mgAt`). 조준경으로 볼 때는 총구의 불빛을 그리지 않는다(조준경이 총구 바로 옆인 전차에서는 화면이 하얘진다). 두 발에 하나가 예광탄이고 그것만 날려 본다. 닫힌 전차에는 흙먼지와 불꽃이 전부이고, 지붕 없는 포탑(`build.mjs`의 `OPEN`: M10, M18)에서는 8 mm 철판을 뚫는 셈으로 승무원까지 간다(`bullet`). 그런 전차의 곁에서 고폭탄이 터지면 파편이 닿는 사람도 다친다(`rained`: 터진 자리에서 머리까지 얇은 판밖에 없을 때). 컴퓨터 승무원은 상대가 그런 전차이고 420 m 안일 때, 장전하는 동안 한 번에 한 대씩 쏜다(`rake`). 시험은 `test/bullets.mjs`.
 - **부서지는 것**(`TRF`, 세모나 나무마다 하나): 전차가 밀면 나무와 산울타리는 가던 쪽으로 눕고(수관이 땅에 퍼진 채 남는다), 돌담·짚단·전봇대는 부서진다. 담은 돌무더기가 낮게, 전봇대는 밑동이, 짚단은 흩어진 짚이 남는다. 포탄도 그것들을 부순다(철갑탄은 조금 힘을 잃고 지나간다). 집은 부서지지 않는다. 판이 새로 시작되면 모두 돌아온다(`regrow()`).
 - **포신을 못 내리는 자리**(`bake/stop.mjs`): 포탑을 뒤로 돌리면 포신이 엔진 갑판에 닿기 전에 멈춘다. 몇 도부터 몇 도 아래가 막히는지 부품에서 셈해 `TKS` 49·50에 담는다.
+- **포격과 공격기**(`field.js`): 떨어질 것은 줄(`FLT` …: 몇 초 뒤, 어디에, TNT 몇 kg, 누구의 것)에 들어 있고 `burst()`가 구덩이, 나무, 담, 집, 전차를 한꺼번에 셈한다. 포대는 아무 편도 아니다: 14초 넘게 선 전차(45 %), 거점에서 420 m 안의 서 있는 집(그 나머지의 60 %), 아니면 거점 둘레. 출발 자리에서 150 m 안은 건드리지 않는다. 내 포격은 `callGuns()`. 공격기는 1.75 km 밖에서 6도로 내려와 76~114 m 높이로 지나가며 폭탄 둘(62 %)이나 기관포를 쓰고, 13도로 올라가며 돈다. 가는 길의 언덕보다 44 m는 높게 난다.
+- **무너지는 집**: 집마다 버티는 kg(`HSL`, 바닥 넓이로)이 있고, 다 쓰면 0.25초에 지붕, 0.55초에 나머지가 사라지고 잔해가 나타난다. 잔해(`bake/ruin.mjs`, 두 맵에 세모 3만 7천 개)는 **처음부터 카드의 표에 들어 있고** `TRF`의 깃발로만 켠다. 세모의 열째 수가 (10 + 집 번호) × 1000 + …이면 잔해다. 전차가 밟으면 0.75 m보다 높은 것만 부서지고 바닥의 돌은 남는다(`nav.js`의 `piece()`). 무너진 집은 `BLK`의 반 길이에서 1000을 빼 아무것도 막지 않게 한다.
+- **구덩이**(`pits.js`): 땅의 높이(`$GPU_H`)는 카드에 한 번만 보내므로 고치지 않는다. 16 m 칸(128 × 128)마다 거기 닿는 구덩이 셋까지의 번호를 수 하나에 묶고(`PTG`), 구덩이 255개의 자리·반지름·깊이를 따로 둔다(`PTS`). 광선, 전차, 땅의 색이 모두 `pit()`에 묻는다.
+- **바람과 구름**(`render.js`의 `windStep()`): 하늘이 천천히 돌고, 같은 구름 무늬의 그림자(`M_CLOUD`)가 땅을 지나간다. 하늘마다 바람의 세기(`wnK`)가 다르고, 나무(`trace.js`)와 풀(`shade.js`)이 같은 값으로 흔들린다.
 - **궤도 자국**(`shade.js`의 `mark()`, `battle.js`의 `tread()`): 땅 1 m 칸마다 숫자 하나(`TMK`, 512 × 512칸을 돌려 쓴다. 2 m로 하면 한 전차의 두 궤도가 한 칸에서 서로 지운다)에 지나간 방향과 치우침과 폭을 담고, 그릴 때 거기서 두 줄을 셈한다. 풀은 눕고 밀밭에는 길이 난다. 내 눈에서 250 m 안의 전차만 남긴다. 싸움에는 아무 영향이 없다.
 - **연습**(난이도 `lvK` 0): 그 맵의 연습할 자리에서 표적 다섯(250~1200 m, 쏘지도 움직이지도 않는다)을 쏜다. 시간·점수·연막이 없고, 부순 표적은 곧 다시 서고, 포탄이 줄지 않는다.
 - **누가 어디에**(`hud.js`의 `whoDraw()`): 본 전차 위에 갈매기표를 띄운다. 우리 편은 `실전`이 아니면 늘, 상대는 `연습`·`쉬움`·`보통`에서 2초 안에 누가 본 것만. 이름과 거리는 겨눈 쪽에 가장 가까운 하나만(상대의 이름은 `연습`·`쉬움`에서만).
@@ -87,10 +96,10 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 
 | 전차 열 대의 싸움, 1600×900 (RTX 4070, i5-13600KF) | 1초에 | 카드 | CPU |
 |---|---|---|---|
-| 가속기 1.13 | 60장 | 9.0 ms | 2.3 ms |
-| 가속기 1.14 | 62~64장(모니터 한계) | 6.9 ms | 0.5 ms |
+| 가속기 1.13 | 58~63장 | 8~9.5 ms | 2.2 ms |
+| 가속기 1.14 | 62장(모니터 한계) | 6~7 ms | 0.5 ms |
 
-처음 여는 사람은 제목이 나올 때까지 7.4초, 그다음부터 4초. **내장 그래픽은 아직 모른다.**
+(v0.6.) 처음 여는 사람은 제목이 나올 때까지 9.4초, 그다음부터 5.5~6초(나란히 잰 v0.5는 7.4초와 4.9초). **내장 그래픽은 아직 모른다.**
 
 고칠 때 지킬 것:
 
@@ -124,6 +133,8 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | 전차 한 대의 글을 줄이기(부품을 적는 차례) | `node tools/order.mjs 이름 60 --put` |
 | 살펴보기가 말하는 두께 | `node test/plumb.mjs out/test.ent 120` |
 | 두 출발 자리가 고른가(이긴 수, 부순 수, 거점을 지킨 시간), 자리를 옮겨 가며 | `node test/fair.mjs out/test.ent 5 '{"spawn":[[[x,z,방향]…다섯],[…다섯]]}'` |
+| 출발 자리에서 거점까지 얼마나 먼가(승무원이 세는 값으로), 자리를 옮기면 얼마인가의 표 | `MAPN=3 ERAN=5 node tools/reach.mjs out/test.ent 1640,1990,440,800` |
+| 포격·폭탄·집·구덩이가 한 판에 얼마나 나오나 | `MAPN=1 ERAN=2 node test/field.mjs out/test.ent 400 3` |
 | 가고 싶은데 못 가는 전차 | `node test/jam.mjs out/test.ent 3 --why` |
 | 안정기: 달릴 때 포가 얼마나 흔들리나 | `node test/stab.mjs` |
 | 한 판의 일지 | `node test/battle.mjs out/test.ent 300 --log` |
@@ -133,10 +144,11 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 | 진짜 마우스 잠금(창이 20초쯤 뜬다) | `HEAD=1 node test/lock.mjs` |
 | 정한 거리에서 한 발, 맞힌 장면 | `node test/duel.mjs`, 한복판의 싸움 `node test/scene.mjs` |
 | 정한 자리의 그림, **카드와 CPU 견주기** | `node test/views.mjs out/test.ent test/shots/x.png "215,12,11,50" --tanks "1548,1848,30,-40,3,2,1,0,1" --cmp` (전차: x,z,방향,포탑,포,궤도,칠(1부터),탄 것,종류. 종류는 시대를 통틀어 센 번호이고 그 시대를 `ERAN`으로 올려 두어야 한다: 1시대 1~10, 2시대 11~20, 3시대 21~30 … 눈을 따로 두려면 `e x,땅에서의 높이,z,방향,위아래,시야각`) |
-| 연기와 폭발 | 같은 것에 `--fx "무엇,전차,초"` (1 불, 2 폭발, 3 발사, 4 먼지, 5 연막, 6 옆에 포탄, 7 궤도 자국). 첫 전차 둘레의 나무를 눕히려면 `--fell "미터,방향"` |
+| 연기와 폭발 | 같은 것에 `--fx "무엇,전차,초"` (1 불, 2 폭발, 3 발사, 4 먼지, 5 연막, 6 옆에 포탄, 7 궤도 자국, 8 구덩이들, 9 앞에 폭탄과 포탄, 11 위로 지나가는 공격기, 12 60 m 앞 들판에 폭탄). 첫 전차 둘레의 나무를 눕히려면 `--fell "미터,방향"` |
 | **속도와 크기** | |
 | 속도(전차 열 대의 싸움, 카드의 시계로도) | `cmd //c "start /b /wait /affinity FFF node test/speed.mjs out/test.ent"` |
 | 카드의 표가 얼마나 찼나 / 블록 / 글자 | `node test/rows.mjs`, `node test/blocks.mjs`, `node test/letters.mjs` |
+| 싸우는 동안 멈칫하는 장이 있나 | `MAPN=1 ERAN=2 node test/hitch.mjs out/test.ent 40` |
 | **그림이 카드에 머무나** (가속기 1.14: 하나라도 돌아오면 한 장에 10 ms를 잃는다. 셰이딩을 고치면 꼭) | `ACCEL=out/accel114 node test/ways.mjs out/test.ent` |
 | 사이트가 저장할 크기(로그인 없이, 저장 안 함) | `cd ../glasscity; node test/site.mjs ../tank/out/release.ent` |
 | 전차의 부품: 포신이 차체에 부딪히는지 / 떠 있거나 겹친 부품 / 뜬 자리 / 깜빡일 만큼 가까운 면 / 도는 포탑에 닿는 것 / 어디서도 안 보이는 것 / 비싼 것 / 오목한 윤곽 / 모양이 바뀌었나 / 밑이나 뒤가 뚫린 것 / 펴진 판 / 조준경 앞을 가리는 것 | `node tools/check/clash.mjs 이름`, `float.mjs`, `hover.mjs`, `low.mjs`, `sweep.mjs`, `vis.mjs`, `cost.mjs`, `star.mjs`, `hash.mjs`, `feet.mjs`, `flat.mjs`, `look.mjs` |
@@ -145,7 +157,7 @@ x 동쪽, z 남쪽, y 위, m. 방향 0은 +z, 90은 +x. 전차의 부품은 mm, 
 ## 자료
 
 - **전차의 치수와 제원**: 파일마다 머리말에 출처를 적었다. 3D 모델이나 도면을 옮겨 담지 않았고, 사진은 재 보기만 했다(`bake/commons.mjs`). 자료마다 다르거나 어림한 값, 남은 흠은 `TANKS.md`.
-- **소리**: Freesound의 녹음 68개(FSD50K에서 받음, CC0 64개와 CC BY 3.0 네 개). 이름과 쓰는 법은 `snd/README.md`.
+- **소리**: Freesound의 녹음 76개(FSD50K에서 받음, CC0 69개와 CC BY 3.0 일곱 개). 이름과 쓰는 법은 `snd/README.md`.
 - **전차의 무늬·먼지·연기 그림**: 모두 셈해서 만든 것(`bake/tex.py`, `bake/puff.py`). 나치 상징과 실제 부대의 마크는 넣지 않는다. 식별 표시(발켄크로이츠, 흰 별)와 지어낸 전술 번호만.
 - **맵** (`data/pack.json`과 `.ent` 안에 들어 있다): 땅의 높이 RGE ALTI, 1950~65년 항공사진 BD ORTHO Historique, 건물·길·물 BD TOPO — © IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf), 격자를 바꾸고 색과 건물을 고쳤다. **풀다**: 헤센주 측량청(HVBG)의 DGM1·DOM1·DOP20·ALKIS·Basis-DLM·LoD2 — 어떤 쓰임에도 제한이나 조건이 없다(HVGG § 18: "ohne Einschränkung oder Bedingung"). 격자와 색을 바꾸고 집을 단순하게 했으며, 먼 땅의 한 귀퉁이(옛 국경 너머)는 지어냈다. **모하비**: 미국 지질조사국(USGS) 3DEP 1 m 지형과 NAIP 항공사진, 저작권 없음(Map services and data available from U.S. Geological Survey, National Geospatial Program). 전차호와 컨테이너 마을, 바위는 지어냈다.
 - **땅·벽·지붕의 결, 나무, 하늘**: Poly Haven, CC0.

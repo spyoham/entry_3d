@@ -189,6 +189,18 @@ def rising(sec): x = raw(187734, 1.0, 9.0); t = np.arange(len(x)) / SR; y = warp
 def exting(): sec = 1.5; return ends(level(fit(raw(155516)[int(0.1 * SR):], sec), -26), 0.03, 0.5)
 def bell(k): f = [[523, 784], [392, 311]][k]; t = np.arange(SR) / SR; u = t - 0.22; return ends(0.16 * (np.sin(2 * np.pi * f[0] * t) * np.exp(-t * 5) + np.where(u > 0, np.sin(2 * np.pi * f[1] * u) * np.exp(-np.maximum(u, 0) * 4), 0)), 0.004, 0.2)
 def laser(): sec = 0.22; t = np.arange(int(sec * SR)) / SR; return ends(0.10 * np.sin(2 * np.pi * 1850 * t) * np.exp(-t * 26) + fit(level(speed(onset(raw(386331, 0.0, 0.1)), 2.0), -36), sec), 0.001, 0.05)
+# ---- what comes down from the sky, what flies there, a house that falls
+def even_loud(x, win=0.05):
+    """the same all the time, however loud it was"""
+    n = int(win * SR); e = np.sqrt(np.convolve(x ** 2, np.hanning(n) / np.hanning(n).sum(), 'same')) + 0.004 * np.abs(x).max(); return x / e
+def whistle(v):
+    """a shell on its way down: its tone falls, it comes nearer until it is there"""
+    sec = 1.75; r = [0.60, 0.69][v]; a = highp(even_loud(raw(186933, 0.02, 1.2)), 500, 2); a = speed(a, r); a = a[max(0, len(a) - int(sec * SR)):]; w = [raw(60002), raw(60023)][v]; w = w[max(0, int(np.argmax(np.abs(w))) - int(0.8 * SR)):]; y = mix(sec, (a, 0), (late(speed(w, 0.8), 0.55), -3)); t = T(y); y = y * (0.06 + 0.94 * (t / sec) ** 2.2); return ends(top(y, 0.52, 1.3), 0.25, 0.05)
+def crumble(v):
+    """walls and a roof come down: the crash, stones and glass, what still rolls afterwards"""
+    sec = 4.4; r = [0.86, 0.74][v]; y = mix(sec, (die(speed(raw(366086, 0.15 + 1.6 * v, 8.0), r), 1.5, 1.2), 0), (rise(die(speed(raw(245581, 2.05, 6.6), r), 1.3, 0.9), 0.05), -3), (late(speed(raw(132929, 2.9, 7.4), r), 0.5), -6), (late(speed(onset(raw(321143)), r), 0.12), -6), (late(speed(onset(raw(321143)), 0.7 * r), 0.62), -8), (sub(sec, 62, 30, 0.25), -3), (late(earth_falls(8 + v, 3.0), 0.9), -9)); return ends(top(eq(y, [(35, -2), (80, 3), (250, 2), (1000, 0), (4000, -2), (9000, -6)]), 0.86, 2.0), 0.004, 1.5)
+# (in all of them it is nearest 3.4 s after the beginning)
+def flyby(k): i, at_, g = [(143558, 2.85, 0.60), (143560, 3.75, 0.62), (251963, 2.75, 0.78), (189644, 0.0, 0.44)][k]; sec = 7.2; x = raw(i, at_, at_ + sec); x = late(ends(x, 1.1, 0.3), 1.3) if k == 3 else x; y = eq(fit(x, sec), [(40, -3), (100, 1), (600, 0), (4000, 0), (9000, -4)]); return ends(top(y, g, 1.3), 1.4 if k < 3 else 1.5, 1.6)
 P3 = (-1, 0, 1)
 def _guns(f): s = shots(); return f(s)
 CUES = {
@@ -198,6 +210,7 @@ CUES = {
     'whiz': dict(make=lambda: [whiz(v) for v in range(4)]), 'pen': dict(make=lambda: [pierce(v) for v in range(2)]), 'stop': dict(make=lambda: [stopped(v) for v in range(3)]), 'rico': dict(make=lambda: [glance(v) for v in range(3)]),
     'hitf': dict(places=3, kbit=64, rate=24000, make=lambda: [hit_far(p, v) for p in P3 for v in range(2)]), 'eart': dict(places=3, make=lambda: [burst(p, v) for p in P3 for v in range(2)]), 'soil': dict(places=3, make=lambda: [soil(p, v) for p in P3 for v in range(2)]), 'earf': dict(places=3, kbit=64, rate=24000, make=lambda: [burst_far(p) for p in P3]),
     'boom': dict(make=lambda: [boom(v) for v in range(2)]), 'boof': dict(places=3, kbit=64, rate=24000, make=lambda: [boom_far(p) for p in P3]), 'bric': dict(make=lambda: [brick(v) for v in range(2)]), 'pots': dict(make=lambda: [pots(v) for v in range(2)]),
+    'whis': dict(make=lambda: [whistle(v) for v in range(2)]), 'crum': dict(make=lambda: [crumble(v) for v in range(2)]), 'prop': dict(kbit=56, make=lambda: [flyby(0), flyby(1)]), 'jetf': dict(kbit=56, make=lambda: [flyby(2), flyby(3)]),
     'wood': dict(make=lambda: [wood(v) for v in range(3)]), 'wall': dict(make=lambda: [wall(v) for v in range(2)]), 'ram': dict(make=lambda: [ram(v) for v in range(3)]), 'link': dict(make=lambda: [link(v) for v in range(2)]), 'tick': dict(make=lambda: [tick(v) for v in range(4)]),
     'load': dict(make=lambda: [loader(v) for v in range(3)]), 'auto': dict(make=lambda: [machine(v) for v in range(2)]), 'turr': dict(places=2, next='TUP', over=0.12, make=lambda: [turret(h, v) for h in range(2) for v in range(3)]),
     'trak': dict(places=8, next='TRP', over=0.15, make=lambda: [tracks(s, h, v) for h in range(2) for s in range(4) for v in range(3)]), 'sque': dict(places=2, make=lambda: [squeal(h, v) for h in range(2) for v in range(4)]),
