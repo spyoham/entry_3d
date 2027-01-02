@@ -15,7 +15,7 @@ function gUp(ax, az) {
     w = d1 * a + d2 * b + d3 * c; y += w * r; gsZ += w * s / 2; gsX += (d1 * (u - 0.5) - d2 * 2 * u + d3 * (u + 0.5)) * r / 2; q += 1024; n++;
   }
   // (src/pits.js)
-  if (ptN > 0) { q = PTG[Math.floor(z / 8) * 128 + Math.floor(x / 8) + 1]; if (q > 0) { pit(q, ax, az); y = y - ptD; gsX += ptX; gsZ += ptZ; } }
+  if (ptN > 0) { q = $GPU_G[Math.floor(z / 8) * 128 + Math.floor(x / 8) + 1]; if (q > 0) { pit(q, ax, az); y = y - ptD; gsX += ptX; gsZ += ptZ; } }
   return y;
 }
 // of every tank: its kind, where the middle of its turret ring is on the ground, its left, up, forward (9), how its turret is turned (degrees to the left) and its gun raised,

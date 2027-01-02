@@ -6,8 +6,13 @@ let $SCROLL_Y = 0, $SCREEN = [], $SCREEN_W = 0, $SCREEN_H = 0, $SCREEN_FRAME = 0
 let state = 0, picN = 0, histOk = 0, ldN = 1, ldT = 0, ldSt = 0, ldPc = 0;
 // which texts are still to be read, one after the other; the era: its number, its first tank's - 1, how many it has
 let LDQ = [], ldQ = 0, erN = 2, erF = 0, erM = 0; // (it begins with the era that belongs to the first map)
-// the card: 0 not asked for yet, 2 it draws, 3 it cannot; how large the pictures are (rays, by the step in QW), so large that one takes no longer than qLim ms. (After a step down the next try comes after 3 s, 6 s ..: something else may have kept the computer busy)
-let gpS = 0, gpN = 0, qR = 4, qT = 0, qCap = 9, qMs = 16, qLim = 27, qWt = 3, QW = [480, 640, 800, 960, 1120, 1280, 1440, 1600];
+// the card: 0 not asked for yet, 2 it draws, 3 it cannot; how large the pictures are (rays, by the step in QW): so large that the card has them done in three quarters of the time there is.
+// (Once in 64 pictures the accelerator waits for the card: then picture() takes as long as the card needs, and some 4.5 ms for the asking. qPk: the longest of the last qN pictures, qP1: of those before; QL: how long it may be)
+let gpS = 0, gpN = 0, qR = 4, qN = 0, qPk = 0, qP1 = 0, QW = [480, 640, 800, 960, 1120, 1280, 1440, 1600], QL = [99, 27, 22, 19, 19, 19, 19, 19];
+// how far apart the pictures come (ms; one long stop counts little: that is somebody else's doing), how many since the last step, what the processor does of it before picture() and what it needs there to hand the work to the card (smoothed, qPn; the one picture in 64 that waits for the card hardly counts). Up to 1.13 the accelerator waits in every picture: then picture() as a whole, qPm, is much longer, and nobody can tell: qHa is 2
+let qMs = 16, qNo = 0, qPu = 2, qPn = 2, qPm = 2, qHa = 2;
+// how far apart they may come after the last step down for it to have helped (0: that is known); for how many seconds there is no other (it has not helped), for how many no step up (it has); how much time the accelerator has still to make up for
+let qBe = 0, qHo = 0, qUp = 0, qOw = 0;
 let TKC = 0, TKG = 0;
 // the tests' (test/views.mjs): 1 on; a picture; a tank: number, kind, place, turn, turret, gun, tracks, paint, burnt; the eye
 let tsN = 0;
@@ -18,7 +23,10 @@ function ldRoom() { ldNext(); }
 function halton(ai, ab) { let i = ai * 1, f = 1, r = 0; while (i > 0) { f = f / ab; r += f * mod(i, ab); i = idiv(i, ab); } return r; }
 // one whole picture: tW x tH rays, sW x sH on the screen
 function picture() {
-  let b = 1, q = 0;
+  let b = 1, q = 0, t = timer();
+  // (lists that seldom change stay on the card and go there again when they have another length: everything else is compared with what is there, item by item, for every program in every picture)
+  if (lyQ == 1) { lyQ = 0; if ($GPU_L.length > lyN) $GPU_L.removeAt(lyN + 1); else $GPU_L.push(0); }
+  if (ptQ == 1) { ptQ = 0; if ($GPU_G.length > 16384) $GPU_G.removeAt(16385); else $GPU_G.push(0); }
   skS = 0; if (sgK > 0) { b = (TFO[PL] + 3) * 16 - 3; q = OBJ[b]; OBJ[b] = 0; } if (pixA < 0.0004) skS = 7; if (pixA < 0.00015) skS = 10;
   fogEye(); windStep(); rnT = mod(timer(), 500); picN++; if (state == 4 && gaX == 1) glass(); else {
   frN = mod(picN, 64); jX = halton(mod(picN, 16) + 1, 2); jY = halton(mod(picN, 16) + 1, 3); pixA = 2 * tanH / tW;
@@ -29,28 +37,41 @@ function picture() {
   $GPU_sun(tW, tH, Math.ceil(tW / 2), Math.ceil(tH / 2));
   $GPU_show(sW, sH, tW, tH, histOk); if (sgK > 0) OBJ[b] = q;
   if (hxS == 1) { xrO = xrB; $GPU_xray(hxW, hxH); xrO = 0; }
+  t = (timer() - t) * 1000; if (t > qPn * 2 + 1) t = qPn * 2 + 1; qPn += (t - qPn) * 0.05;
   $GPU_tone(sW, sH);
   $GPU_keep(sW, sH);
   histOk = 1; eyeKeep(); }
   $SCREEN_W = sW; $SCREEN_H = sH; $SCREEN_FRAME += 1;
 }
+// what a picture of step ar costs the card, of what the finest does
+// (never does anything: the accelerator looks for loops that it could share among threads, builds them in the middle of the battle and stands still meanwhile: 0.07 s here, three times 0.6 s on a processor four times slower.
+// What is called from within three loops somewhere it leaves alone, and nothing of this is worth sharing)
+function calm() { let i = 0; while (i < 0) { while (i < 0) { while (i < 0) { tanksPlace(); puffsPlace(); drive(1, 0); crush(1); blocked(1); i++; } i++; } i++; } }
+function costs(ar) { let c = QW[ar] * QW[ar] / 2940000 + 0.13; if (ar < 4) c -= 0.047; return c; }
+// how long the longest picture, ap ms now, will take at step ar
+function takes(ap, ar) { let t = ap - 4.5; if (t < 0) t = 0; t = t * costs(ar) / costs(qR) + 4.5; return t; }
 // how large the next picture is; asks for the card's programs until they are there
 function sizes(adt) {
-  let w = 0;
+  let w = 0, l = 0, n = 0, a = 0, b = 0, i = 0, v = 0;
   if (gpS < 2) {
-    if ($GPU_STATE == 2 && $GPU_LEFT == 0 && gpN > 3) { gpS = 2; histOk = 0; qT = -1; }
+    if ($GPU_STATE == 2 && $GPU_LEFT == 0 && gpN > 3) { gpS = 2; histOk = 0; qMs = 16; qNo = -60; qN = -30; }
     if ($GPU_STATE == 0 && gpN > 6) gpS = 3;
     gpN++; tW = 160; tH = 90; sW = 320; sH = 180;
   }
   if (gpS == 3) { tW = 192; tH = 108; sW = 384; sH = 216; }
   if (gpS == 2) {
-    qMs += (adt * 1000 - qMs) * 0.08; qT += adt;
-    if (qT > 0.7) {
-      if (qMs > qLim && qR > 1) { qCap = qR - 1; qR = qR - 1; qT = 0; qMs = qLim * 0.85; }
-      else if (qMs < qLim * 0.9 && qR < 8 && qR < qCap && qT > 1) { qR++; qT = 0; }
-      else if (qCap < 9 && qT > qWt) { qCap = 9; qT = 0; qWt = qWt * 2; if (qWt > 60) qWt = 60; }
+    a = adt * 1000; if (a > 45) a = 45; qMs += (a - qMs) * 0.1; qN++; qNo++; a = qPk * 1; b = qP1 * 1; if (a > b) { a = b; b = qPk * 1; } if (qHo > 0) qHo -= adt; if (qUp > 0) qUp -= adt;
+    if (qBe > 0 && qNo > 30) { if (qMs > qBe) qHo = 8; else qUp = 5; qBe = 0; }
+    // the pictures come late, and it is not the processor: coarser, at once
+    l = QL[qR] + 1; if (qNo > 30 && qMs > l && qPu + qHa < qMs * 0.5 && qHo <= 0 && qR > 1) { n = 1; if (qMs > l * 1.4) n = 2; if (qMs > l * 2) n = 3; v = 1; }
+    if (qN < 0) qPk = 0;
+    // what the card needs: coarser if that has been too much twice, finer if that fits as well
+    if (qN > 66) {
+      qP1 = qPk * 1; qPk = 0; qN = 0; qHa = qPn * 1; if (qPm > qPn * 1.5 + 0.5) qHa = 2; /* a slow processor is slow at the asking, too */ l = (qHa - 2) * 2.25; if (l > 0) { a -= l; b -= l; }
+      if (n == 0) { if (qR > 5 && a > 23) n = 1; else if (qUp <= 0) { i = 3; while (i > 0) { i--; if (qR - n < 8) { if (takes(b, qR - n + 1) < QL[qR - n + 1]) n--; } } } }
     }
-    w = QW[qR]; tW = w; tH = w * 9 / 16; w = 1600; if (qR < 3) w = 1280; if (w != sW) histOk = 0; sW = w; sH = w * 9 / 16;
+    if (n >= qR) n = qR - 1; if (n != 0) { qP1 = takes(qP1, qR - n); qPk = takes(qPk, qR - n); qBe = v * qMs * (1 + costs(qR - n) / costs(qR)) / 2; qR -= n; qMs = 16; qNo = 0; }
+    w = QW[qR]; tW = w; tH = w * 9 / 16; w = 1600; if (qR < 4) w = 1280; if (w != sW) histOk = 0; sW = w; sH = w * 9 / 16;
   }
 }
 // what is to be loaded: aw 0 everything, 1 another era's tanks, 2 another map, 3 both
@@ -77,12 +98,16 @@ function loadSome() {
   }
 }
 on('start', 'main', function () {
-  let now = 0, last = 0, dt = 0, i = 0;
+  let now = 0, last = 0, dt = 0, i = 0, t = 0;
   // (a clone for the brush, one for every line of text)
   txInit(); main$me = NTX + 1; cloneSelf(); main$me = 0; while (main$me < NTX) { main$me++; cloneSelf(); }
-  timerStart(); hide(); tx(1, NAME, 0, 24, 30, 0, PALE);
+  calm(); timerStart(); hide(); tx(1, NAME, 0, 24, 30, 0, PALE);
   for (;;) {
-    now = timer(); dt = now - last; last = now; if (dt > 0.1) dt = 0.1; if (dt < 0.001) dt = 0.001; if (nwM > 0) { netStep(dt); chatStep(dt); }
+    now = timer();
+    // (after a stop the accelerator makes up for the frames that are missing, one right behind the other: nobody would see those pictures, and the card would be busy with them)
+    if (now - last < 0.012 && qOw > 0.008 && state > 0 && tsN == 0) qOw -= 0.016;
+    else {
+    dt = now - last; last = now; if (dt > 0.1) dt = 0.1; if (dt < 0.001) dt = 0.001; qOw += dt - 0.016; if (qOw < 0) qOw = 0; if (dt > 0.099 || qOw > 0.128) qOw = 0.128; if (nwM > 0) { netStep(dt); chatStep(dt); }
     if (state == 0) {
       if ($ACCEL != 1) { tx(2, '이 작품은 크롬 확장 프로그램 “엔트리 가속기”(1.13 이상)에서만 움직입니다', 0, -44, 9, 0, GOLD); }
       else if (ldSt < 3) loadSome();
@@ -114,7 +139,9 @@ on('start', 'main', function () {
       if (tsC > 0) { TNK[tsC] = tsK; TSC[tsC] = tsK; unitPut(tsC, tsX, tsZ, tsA); AIW[tsC] = tsW; URL[tsC] = tsW; AIC[tsC] = tsW; WMO[tsC] = 2; WTI[tsC] = 0 - tsW * 9; WGA[tsC] = tsA * 1; WGX[tsC] = tsX * 1; WGZ[tsC] = tsZ * 1; tsC = 0; } // (tests)
       if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); resultStep(dt); if (kyN == 13 || kyN == 32) { if (nwM > 0) hallNew(); else titleNew(); } } else if (state == 4) garageStep(dt); else if (state == 5) hallStep(dt); else if (state == 6) keepStep(dt);
       if (state == 2 && paU == 0) sndStep(dt); if (state > 0 && paU == 0) sndAir(dt);
-      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } if (state == 2 && viM == 2 && plD == 0) sgK = 1.3; tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows(); picture(); if (NTB > NT) NTB = NT * 1;
+      pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } if (state == 2 && viM == 2 && plD == 0) sgK = 1.3; tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows();
+      t = timer(); qPu += ((t - now) * 1000 - qPu) * 0.1; picture(); t = (timer() - t) * 1000; if (t > qPk) qPk = t; if (t > qPm * 2 + 1) t = qPm * 2 + 1; qPm += (t - qPm) * 0.05; if (NTB > NT) NTB = NT * 1;
+    }
     }
   }
 });

@@ -32,8 +32,8 @@ function trackOf(ac, ae) {
   let c = ac * 1, e = ae * 1, k = TNK[e] * SPN - SPN, x = TPX[e] - TPX[c], z = TPZ[e] - TPZ[c], s = sind(UHD[e]), d = cosd(UHD[e]), f = TKS[k + 30] - 0.45, w = TKS[k + 32] - 0.25;
   if (x * s + z * d > 0) f = TKS[k + 31] + 0.45; if (x * d - z * s > 0) w = 0 - w; wkU = (z * (s * f + d * w) - x * (d * f - s * w)) / Math.sqrt(x * x + z * z); wkY = 0.5;
 }
-// ---- the plans: one crew after the other: whose turn it is, 0 it looks for a place 1 the way there is worked out, how many places it has looked at, the best of them; what has to be seen from it; when the parts are given out next
-let wpC = 0, wpS = 0, wpN = 0, wpB = 0, wpX = 0, wpZ = 0, wpT = 0, wpR = 0, wpO = 0, PFX = [0, 0, 0], PFZ = [0, 0, 0];
+// ---- the plans: one crew after the other: whose turn it is, 0 it looks for a place 1 the way there is worked out, how many places it has looked at (then: how often it has gone over the map, and how often in a row that has changed nothing), the best of them; what has to be seen from it; when the parts are given out next
+let wpC = 0, wpS = 0, wpN = 0, wpQ = 0, wpB = 0, wpX = 0, wpZ = 0, wpT = 0, wpR = 0, wpO = 0, PFX = [0, 0, 0], PFZ = [0, 0, 0];
 function planStep(adt) {
   let i = 0, c = wpC, b = mapN * FGN - FGN, x = 0, z = 0;
   wpR -= adt; if (wpR < 0) { wpR = 3; parts(1); parts(2); }
@@ -42,10 +42,14 @@ function planStep(adt) {
   else if (wpS == 0) {
     i = 0; while (i < 3) { i++; wpN++; place(c, wpN); }
     if (wpN > 5 + WIT[UTM[c]] * 5) {
-      wpS = 1; wpN = 0; WGX[c] = wpX; WGZ[c] = wpZ; WGA[c] = ang(PFX[1] - wpX, PFZ[1] - wpZ); i = 0; x = (c - 1) * 65536; while (FLD.length < x + 65536) FLD.push(0); while (i < 65536) { i++; FLD[x + i] = 1000000; }
+      wpS = 1; wpN = 0; wpQ = 0; WGX[c] = wpX; WGZ[c] = wpZ; WGA[c] = ang(PFX[1] - wpX, PFZ[1] - wpZ); x = (c - 1) * 65536; navFill(c - 1);
       FLD[x + Math.floor(wpZ / 8) * 256 + Math.floor(wpX / 8) + 1] = 0;
     }
-  } else { nvD = 0; i = 0; while (i < 2) { navSweep(c - 1, 1); navSweep(c - 1, -1); i++; } wpN++; if (nvD == 0 || wpN > 16) { WMO[c] = 1; WTI[c] = 0; wpC = 0; } }
+  } else {
+    // (there and back by turns, as many times as fit into 2 ms: on a slow computer four of them cost a whole picture. Done when neither way has changed anything)
+    x = timer(); while (i < 4) { i++; nvD = 0; navSweep(c - 1, 1 - 2 * mod(wpN, 2)); wpN++; wpQ++; if (nvD > 0) wpQ = 0; if (wpQ > 1 || timer() - x > 0.0015) i = 4; }
+    if (wpQ > 1 || wpN > 66) { WMO[c] = 1; WTI[c] = 0; wpC = 0; }
+  }
 }
 // what the crew of tank ac has to see: the ones that were seen lately, the nearest first, else where they come from; wpO: which way its own side is from the point
 function looked(ac) {

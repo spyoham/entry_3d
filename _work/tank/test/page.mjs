@@ -1,14 +1,20 @@
 // The work in the accelerator's player page on a real graphics card (what the tests with pictures share).
-import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { execFileSync } from 'node:child_process';
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { execFile, execFileSync } from 'node:child_process';
 import { HERE, writePng } from './lib.mjs'; import { serveSources } from '../../accel/test/real/mine.mjs';
 // (the accelerator as it was released: taken out of git into out/accel113, since the folders of the source and of the extension may just be worked on; ACCEL=folder: another one)
 const ACCEL = path.resolve(HERE, '..', process.env.ACCEL ?? 'out/accel113');
 if (!process.env.ACCEL && !fs.existsSync(ACCEL)) { fs.mkdirSync(ACCEL, { recursive: true }); execFileSync('tar', ['-x', '-C', ACCEL, '--strip-components=1'], { input: execFileSync('git', ['archive', 'eb51532', '엔트리 가속기'], { cwd: path.join(HERE, '../../..'), maxBuffer: 1e9 }) }); }
+// Windows slows a program without a window down now and then (its thrift: two, three times as slow for seconds): every process of the browser with this profile is told that it must not be. Gives back which processes those are
+export const awake = (profile) => new Promise((ok) => {
+    if (process.platform !== 'win32') return ok([]); const name = path.basename(profile).replace(/'/g, "''");
+    const script = `$q = Add-Type -PassThru -Name Q -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool SetProcessInformation(IntPtr h, int c, uint[] s, int n);'; $a = Get-CimInstance Win32_Process -Filter "Name LIKE '%chrom%' OR Name LIKE '%headless%'"; $m = @($a | Where-Object { $_.CommandLine -like '*\\${name}*' } | ForEach-Object { $_.ProcessId }); $i = @($m + ($a | Where-Object { $m -contains $_.ParentProcessId } | ForEach-Object { $_.ProcessId }) | Select-Object -Unique); $n = 0; foreach ($p in Get-Process -Id $i) { if ($q::SetProcessInformation($p.Handle, 4, [uint32[]](1, 1, 0), 12)) { $n++ } }; $i -join ' '`;
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20000 }, (err, out) => ok(String(out).trim().split(/\s+/).map(Number).filter(Boolean)));
+});
+export const chromium = () => createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'))('playwright').chromium;
 export async function open(work, { threads = 0, fresh = false, w = 1600, h = 900, quiet = false, before = null, angle = 'd3d11' } = {}) {
-    const { chromium } = createRequire(path.join(HERE, '../../../entry-vibe-coding/package.json'))('playwright');
     const profile = path.join(HERE, '..', 'out', process.env.PROFILE ?? 'gpu_profile'); if (fresh) fs.rmSync(profile, { recursive: true, force: true });
     const served = await serveSources(ACCEL, { isolated: true });
-    const browser = await chromium.launchPersistentContext(profile, { headless: !process.env.HEAD, channel: 'chromium', viewport: { width: w, height: h }, args: ['--enable-gpu', `--use-angle=${angle}`, '--ignore-gpu-blocklist', ...(before ? ['--disable-audio-output'] : [])] }); // (before: test/hear.mjs, which must not depend on the loudspeakers)
+    const browser = await chromium().launchPersistentContext(profile, { headless: !process.env.HEAD, channel: 'chromium', viewport: { width: w, height: h }, args: ['--enable-gpu', `--use-angle=${angle}`, '--ignore-gpu-blocklist', ...(before ? ['--disable-audio-output'] : [])] }); // (before: test/hear.mjs, which must not depend on the loudspeakers)
     const page = await browser.newPage(); page.setDefaultTimeout(0); if (before) await page.addInitScript(before);
     page.on('pageerror', (e) => console.log('pageerror', e.message)); page.on('console', (m) => { if (!quiet && ['warning', 'error'].includes(m.type()) && !/404/.test(m.text())) console.log('    ', m.text().slice(0, 600)); });
     await page.goto(`${served.base}/player.html?mode=js${threads ? '&threads=' + threads : ''}`);
@@ -42,7 +48,7 @@ export async function open(work, { threads = 0, fresh = false, w = 1600, h = 900
             };
             S({ tsG: 2 }); while (G('tsG')) await window.frame(); for (let i = 0; i < 200 && gpu.loops.some((s) => s.state === 'checking'); i++) await window.frame(); gpu.compare = was; return out;
         }),
-        async close() { await browser.close(); served.close(); },
+        async close() { await browser.close(); served.close(); }, awake: () => awake(profile),
     };
     return me;
 }

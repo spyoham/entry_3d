@@ -3,7 +3,7 @@
 // small lists that rays, tanks and the colours of the ground ask: which craters reach into a square of 16 m, and the craters themselves.
 // ============================================================
 // the squares (128 x 128): up to three craters, their numbers (1 .. 255) packed in one; the craters, 4 numbers each: where (2), how far to the rim, how deep (0: only burnt); how many there are; the last one's number
-let PTG = [], PTS = [], ptN = 0, ptL = 0;
+let $GPU_G = [], PTS = [], ptN = 0, ptL = 0, ptQ = 0;
 // at a place: how deep, which way the ground slopes there, how bare it is (0 .. 1), how near the middle of a crater (1)
 let ptD = 0, ptX = 0, ptZ = 0, ptB = 0, ptM = 0;
 // ag: what the place's square has
@@ -17,17 +17,17 @@ function pit(ag, ax, az) {
   ptD = d; ptX = u; ptZ = v; ptB = e; ptM = m;
 }
 // (what the square round a place has: 0 nothing)
-function M_PITS(o, X, Z) { o = nil; if (ptN > 0) { if (X > 0 && Z > 0 && X < 2048 && Z < 2048) o = PTG[Math.floor(Z / 16) * 128 + Math.floor(X / 16) + 1]; } }
-function pitsClear() { let i = 0; while (PTG.length < 16384) PTG.push(0); while (PTS.length < 1020) PTS.push(0); if (ptN > 0) { while (i < 16384) { i++; PTG[i] = 0; } } ptN = 0; ptL = 0; }
+function M_PITS(o, X, Z) { o = nil; if (ptN > 0) { if (X > 0 && Z > 0 && X < 2048 && Z < 2048) o = $GPU_G[Math.floor(Z / 16) * 128 + Math.floor(X / 16) + 1]; } }
+function pitsClear() { let i = 0; while ($GPU_G.length < 16384) $GPU_G.push(0); while (PTS.length < 1020) PTS.push(0); if (ptN > 0) { while (i < 16384) { i++; $GPU_G[i] = 0; } } ptQ = 1; ptN = 0; ptL = 0; }
 // crater ac into the squares that it reaches with the earth it has thrown up (ao 0), or out of them (ao 1)
 function pitMark(ac, ao) {
   let b = ac * 4 - 4, x = PTS[b + 1], z = PTS[b + 2], r = PTS[b + 3] * 1.79, i = 0, i0 = Math.floor((x - r) / 16), i1 = Math.floor((x + r) / 16), j = Math.floor((z - r) / 16), j1 = Math.floor((z + r) / 16), q = 0, n = 0, e = 0, c = 0, p = 0;
-  if (i0 < 0) i0 = 0; if (j < 0) j = 0; if (i1 > 127) i1 = 127; if (j1 > 127) j1 = 127;
+  if (i0 < 0) i0 = 0; if (j < 0) j = 0; if (i1 > 127) i1 = 127; if (j1 > 127) j1 = 127; ptQ = 1;
   while (j <= j1) {
     i = i0 * 1;
     while (i <= i1) {
-      c = j * 128 + i + 1; q = PTG[c];
-      if (ao == 0) { if (q < 65536) PTG[c] = q * 256 + ac; } else { e = 0; p = 1; while (q > 0) { n = mod(q, 256); q = Math.floor(q / 256); if (n != ac) { e += n * p; p = p * 256; } } PTG[c] = e; }
+      c = j * 128 + i + 1; q = $GPU_G[c];
+      if (ao == 0) { if (q < 65536) $GPU_G[c] = q * 256 + ac; } else { e = 0; p = 1; while (q > 0) { n = mod(q, 256); q = Math.floor(q / 256); if (n != ac) { e += n * p; p = p * 256; } } $GPU_G[c] = e; }
       i++;
     }
     j++;
@@ -38,7 +38,7 @@ let ptO = 0;
 function pitNew(ax, az, ar, ad) {
   let x = ax * 1, z = az * 1, r = ar * 1, i = 0, i0 = Math.floor((x - r) / 16), i1 = Math.floor((x + r) / 16), j = Math.floor((z - r) / 16), j1 = Math.floor((z + r) / 16), b = 0;
   ptO = 1; if (x < 40 || z < 40 || x > 2008 || z > 2008) ptO = 0;
-  while (ptO == 1 && j <= j1) { i = i0 * 1; while (i <= i1) { if (PTG[j * 128 + i + 1] > 65535) ptO = 0; i++; } j++; }
+  while (ptO == 1 && j <= j1) { i = i0 * 1; while (i <= i1) { if ($GPU_G[j * 128 + i + 1] > 65535) ptO = 0; i++; } j++; }
   if (ptO == 1) { ptL = mod(ptL, 255) + 1; if (ptN < 255) ptN++; else pitMark(ptL, 1); b = ptL * 4 - 4; PTS[b + 1] = x; PTS[b + 2] = z; PTS[b + 3] = r; PTS[b + 4] = ad * 1; pitMark(ptL, 0); bare(x, z, r); }
 }
 // nothing grows there any more (squares of 1 m among the tracks' marks, src/battle.js tread(): no width, the way 1), at its edge here and there

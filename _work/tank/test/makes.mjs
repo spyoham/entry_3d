@@ -1,0 +1,19 @@
+// Is a program of the card ever made anew once the game runs? It must not: while the browser makes one (two seconds) the processor draws in its place, four pictures a second.
+// (A program is made for the length of every list it writes and reads again within a round: one that grows in a battle costs that each time. So it was in v0.7, with every tank that was lost.)
+// The title, a tank from inside, a battle with the sights and the binoculars, eight tanks lost one after the other, houses and craters, the end, the next battle.
+//   ACCEL=out/accel1143 node test/makes.mjs work.ent
+import { open } from './page.mjs';
+const [work = 'out/test.ent'] = process.argv.slice(2), g = await open(work, { w: 1100, h: 720, quiet: true }), p = g.page; await g.awake(); let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'BAD  ') + t); };
+const key = async (k, ms = 90) => { await p.keyboard.down(k); await p.waitForTimeout(ms); await p.keyboard.up(k); await p.waitForTimeout(160); };
+await p.waitForFunction(() => G('state') >= 1 || window.player.vm.errors.length, null, { timeout: 90000 }); await p.waitForTimeout(700);
+await p.evaluate(() => { const gpu = window.player.vm.gpu, R = window.__makes = { new: [], now: 'title', worst: {}, last: performance.now() }, b = gpu.become; gpu.become = function (s, state) { if (state === 'making' || state === 'resting') R.new.push(`${s.loop.name} ${state} (${R.now}, for lists of ${s.key || 'no'} items)`); return b.call(this, s, state); }; const vm = window.player.vm, t = vm.tick; vm.tick = function (...a) { const now = performance.now(); R.worst[R.now] = Math.max(R.worst[R.now] ?? 0, now - R.last); R.last = now; return t.apply(this, a); }; });
+const now = (n) => p.evaluate((n) => { const R = window.__makes; R.now = n; }, n);
+console.log('the lists its programs depend on:', (await p.evaluate(() => window.player.vm.gpu.loops.map((s) => s.loop.name.slice(5) + ' ' + (s.loop.scratch.filter((x) => !x.single).map((x) => s.loop.listName(x.l) + ':' + window.player.vm.gpu.itemsOf(x.l).length).join(' ') || '-')))).join(', '));
+await now('title'); await p.waitForTimeout(900); await now('battle begins'); await key('Enter'); await p.waitForFunction(() => G('state') === 2); await g.set({ auP: 1, $M_LOCK: 1 }); await p.waitForTimeout(2600);
+for (const [n, o] of [['sight', { viM: 1, viZ: 1, histOk: 0 }], ['sight 2', { viM: 1, viZ: 2, histOk: 0 }], ['glasses', { viM: 2, histOk: 0 }], ['behind', { viM: 0, histOk: 0 }]]) { await now(n); await g.set(o); await p.waitForTimeout(700); }
+await now('tanks lost'); const nt = await g.get('NT'); for (let c = 2; c < 10; c++) { await p.evaluate((c) => { SL('UAL', c - 1, 0); SL('URS', c - 1, 0); SL('UBO', c - 1, 1); }, c); await p.waitForTimeout(c < 4 ? 900 : 350); } console.log('   tanks and wrecks:', nt, '->', await g.get('NT'));
+await now('the hit camera'); await g.set({ hxT: 1.5 }); await p.waitForTimeout(900); await now('guns from afar'); await g.set({ brT: 0.01 }); await p.waitForTimeout(3500);
+await now('the end'); await p.evaluate(() => { SL('TKT', 1, 0); }); await p.waitForFunction(() => G('state') === 3, null, { timeout: 15000 }); await p.waitForTimeout(600); for (let i = 0; i < 6 && (await g.get('state')) !== 1; i++) await key('Enter'); await now('title again'); await p.waitForTimeout(900);
+await now('the next battle'); for (let i = 0; i < 6 && (await g.get('state')) !== 2; i++) await key('Enter'); await p.waitForTimeout(2500);
+const r = await p.evaluate(() => window.__makes); console.log('   the longest time between two pictures, ms:', Object.entries(r.worst).map(([n, v]) => `${n} ${v.toFixed(0)}`).join(', '));
+say(r.new.length === 0, r.new.length ? `programs made anew ${r.new.length} times: ` + r.new.join('; ') : 'no program is made anew, none goes to the processor'); say((await g.errors()).length === 0, 'no errors'); await g.close(); process.exit(bad ? 1 : 0);

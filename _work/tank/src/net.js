@@ -68,8 +68,8 @@ function evGuns(ax, az, an, ar, as) { if (nwB == 1 && nhI == 0) { evBegin(3); nO
 function evPlane(ax, az, as, ac) { let s = nwD * 1; if (as == 2) s = 3 - nwD; if (nwB == 1 && nhI == 0) { evBegin(4); nO3(ax * 289); nO3(az * 289); nO1(s); nO1(ac); nO1(avB); nO1(avA); nO3(rsN); nO1(avI); evEnd(); } }
 function evSmoke(ac) { if (nwB == 1) { if (UOW[ac] == 1) { evBegin(5); nO1(ac); evEnd(); } } }
 // ---- something was done to tank ac, which another computer moves: that has to be told (ab: what)
-function mark(ac, ab) { if (UOW[ac] == 0 && nhI == 0) { if (mod(Math.floor(NHT[ac] / ab), 2) == 0) NHT[ac] += ab; } }
-function harmed(ac, am) { let i = 0, v = ac * 100 + am, n = 0; if (UOW[ac] == 0 && nhI == 0) { while (i < NHQ.length) { i++; if (NHQ[i] == v) n = 1; } if (n == 0 && NHQ.length < 60) NHQ.push(v); mark(ac, 16); } }
+function noted(ac, ab) { if (UOW[ac] == 0 && nhI == 0) { if (mod(Math.floor(NHT[ac] / ab), 2) == 0) NHT[ac] += ab; } }
+function harmed(ac, am) { let i = 0, v = ac * 100 + am, n = 0; if (UOW[ac] == 0 && nhI == 0) { while (i < NHQ.length) { i++; if (NHQ[i] == v) n = 1; } if (n == 0 && NHQ.length < 60) NHQ.push(v); noted(ac, 16); } }
 // tank aw has hit tank ac; ak 1: a shell that met it (ht.. says how), 0: what flew about
 function evHit(ac, aw, ak) {
   let c = ac * 1, i = 1, v = 0, f = NHT[c] * 8;

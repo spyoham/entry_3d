@@ -65,7 +65,7 @@ function trace(atm) {
         u = (ox + dx * te - og) / S - i; v = (oz + dz * te - og) / S - j;
         fb = y1 - (h0 + (h1 - h0) * u + (h2 - h0) * v + (h0 - h1 - h2 + h3) * u * v);
         if (fa <= 0 || fb <= 0) {
-          ta = t; tb = te; g = nil; m = nil; if (ptN > 0 && S < 3) g = PTG[Math.floor(j / 8) * 128 + Math.floor(i / 8) + 1];
+          ta = t; tb = te; g = nil; m = nil; if (ptN > 0 && S < 3) g = $GPU_G[Math.floor(j / 8) * 128 + Math.floor(i / 8) + 1];
           if (g > 0) {
             // (a crater: in steps through the layer in which its ground lies, to where the ray is under it)
             q = h0; if (h1 < q) q = h1; if (h2 < q) q = h2; if (h3 < q) q = h3; u = (h - oy) * iy; v = (q - 4 - oy) * iy; if (u > v) { q = u; u = v; v = q; } if (u > ta) ta = u; if (v < tb) tb = v;
@@ -144,7 +144,7 @@ function things(aix, aiy, aiz) {
         if (anyH == 0) { e1y = 1 + Math.sqrt(det); e2x = dy; px = Math.sqrt(2 / e1y); }
         t = ((wx * dx + wz * dz) / Math.sqrt(det) * e1y + wy * e2x) / (Math.sqrt(det) * e1y + dy * e2x); m = $GPU_T[a + 4]; pz = nil; u = 2 + nil; v = nil;
         // (one that has been driven over lies there, spread on the ground, its crown where the tank was going: src/nav.js crush())
-        if (hK == 1 && anyH == 0 && noTr == 0 && dy < -0.01) { e2y = hT + 0.2 / dy; e1x = dx * e2y - wx; e1z = dz * e2y - wz; if (Math.abs(e1x) < m && Math.abs(e1z) < m && e2y > trM) pz = TRF[c - trA + 1]; }
+        if (hK == 1 && anyH == 0 && noTr == 0 && dy < -0.01) { e2y = hT + 0.2 / dy; e1x = dx * e2y - wx; e1z = dz * e2y - wz; if (Math.abs(e1x) < m && Math.abs(e1z) < m && e2y > trM) pz = $GPU_L[c - trA + 1]; }
         if (pz > 0) { t = e2y; e2x = cosd(pz - 1); e2z = sind(pz - 1); u = 0.5 + (e1z * e2z - e1x * e2x) / (2 * m); v = 0.5 + (e1x * e2z + e1z * e2x) / (2 * m); }
         else if (t > trM && t < hT && noTr == 0) { det = Math.sqrt(det); u = 0.5 + ((ox + dx * t - ox - wx) * (0 - dz) + (dz * t - wz) * dx) / (det * 2 * m); v = 0.5 + (dy * t - wy) * px / $GPU_T[a + 5]; u += v * v * wsK * sind(wsT + q * 9 + $GPU_T[a + 3] * 5); }
         if (u > 0.002 && u < 0.998) {
@@ -159,7 +159,7 @@ function things(aix, aiy, aiz) {
             det = $GPU_T[a + 6] * TRN + (524288 - wy * wy * 8) / 3 * 4 + Math.floor(e1z) * wy * 8 + k * wy + Math.floor(e1y) + 1;
             wx = Math.floor($GPU_F[det] / 65536);
             e2y = e2y * 7.13 + nz0 * 3.7; e2y = e2y - Math.floor(e2y);
-            if (wx > 30 + 190 * e2y) { if (pz == 0) { if (TRF[c - trA + 1] == 0) pz = 1 + nil; } if (pz > 0) { hT = t; hK = 4; hP = c; hU = det; hV = v; hO = 0; if (anyH == 1) go = 0; } }
+            if (wx > 30 + 190 * e2y) { if (pz == 0) { if ($GPU_L[c - trA + 1] == 0) pz = 1 + nil; } if (pz > 0) { hT = t; hK = 4; hP = c; hU = det; hV = v; hO = 0; if (anyH == 1) go = 0; } }
           }
         }
       } else {
@@ -174,7 +174,7 @@ function things(aix, aiy, aiz) {
               t = (e2x * px + e2y * py + e2z * pz) * det;
               if (t > 0.0005 && t < hT) {
                 // (what has been broken is not there any more: src/nav.js)
-                q = 0; if (ob == 0) q = TRF[c - trA + 1];
+                q = 0; if (ob == 0) q = $GPU_L[c - trA + 1];
                 if (q == 0) { hT = t; hK = 3; hP = c; hU = u; hV = v; hO = ob; if (anyH == 1) go = 0; }
               }
             }

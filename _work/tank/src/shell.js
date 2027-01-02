@@ -229,7 +229,7 @@ function breaks(ab) {
 // a new battle: what had fallen or been broken stands again
 function regrow() {
   let i = 0, n = 0, a = 0;
-  while (i < FEL.length) { i++; n = FEL[i]; if (n < 0) { n = 0 - n; TRF[n] = 1; } else TRF[n] = 0; a = (trA + n) * 10 - 10; if ($GPU_T[a + 1] > 90000) leaves($GPU_T[a + 1] - 100000, $GPU_T[a + 3], $GPU_T[a + 4] * TRL2[$GPU_T[a + 6] + 1], $GPU_T[a + 5] * 0.85, 0); }
+  while (i < FEL.length) { i++; n = FEL[i]; if (n < 0) { n = 0 - n; $GPU_L[n] = 1; } else $GPU_L[n] = 0; lyQ = 1; a = (trA + n) * 10 - 10; if ($GPU_T[a + 1] > 90000) leaves($GPU_T[a + 1] - 100000, $GPU_T[a + 3], $GPU_T[a + 4] * TRL2[$GPU_T[a + 6] + 1], $GPU_T[a + 5] * 0.85, 0); }
   FEL = []; i = 3; while (i <= BLK.length) { if (BLK[i] < -500) BLK[i] += 1000; i += 6; }
 }
 // (hrN: how many things inside have been hurt)
@@ -314,7 +314,7 @@ function strike(ai) {
   else { if (got == 1) { htM = htM - crewAll(c); /* (the gunner, the driver is hit: somebody has to climb over) */ if (g0 > 0 && crewOf(c, TKS[TNK[c] * SPN - SPN + 40]) == 0) USG[c] = 6; if (d0 > 0 && crewOf(c, 4) == 0) USD[c] = 6; after(c, w); } else htM = htM - crewAll(c); /* (its splinters may have found men in an open turret) */ if (hcR == 1) hitDone(c); told(c, w); if (UOW[c] == 0) evHit(c, w, 1); }
 }
 // a track of tank ac is torn: 1 the left one, 2 the right one
-function torn(ac, as) { mark(ac, as); if (as == 1) { if (UKL[ac] <= 0) sndLink(ac); UKL[ac] = 15; } else { if (UKR[ac] <= 0) sndLink(ac); UKR[ac] = 15; } }
+function torn(ac, as) { noted(ac, as); if (as == 1) { if (UKL[ac] <= 0) sndLink(ac); UKL[ac] = 15; } else { if (UKR[ac] <= 0) sndLink(ac); UKR[ac] = 15; } }
 // which of the things inside is the breech
 function breechOf(ac) { let k = TNK[ac] * SPN - SPN, b = TKS[k + 28] * INN, i = 1, n = 1; while (i <= TKS[k + 29]) { if (INS[b + i * INN - 8] == 10) n = i; i++; } return n; }
 // the blow of af g going off at ox oy oz inside tank ac: who sits near it
@@ -341,9 +341,15 @@ function inside(ac, at, al) {
       body = INS[b + 2]; j = (TFO[ac] + body + 1) * 16 - 16; x = ox - OBJ[j + 10]; y = oy - OBJ[j + 11]; z = oz - OBJ[j + 12]; lx = obR(j + 1, x, y, z); ly = obR(j + 4, x, y, z); lz = obR(j + 7, x, y, z);
       M_INV(ex, obR(j + 1, dx, dy, dz)); M_INV(ey, obR(j + 4, dx, dy, dz)); M_INV(ez, obR(j + 7, dx, dy, dz));
     }
-    u = (INS[b + 3] - lx) * ex; v = Math.abs(INS[b + 6] * ex); t0 = u - v; t1 = u + v; u = (INS[b + 4] - ly) * ey; v = Math.abs(INS[b + 7] * ey); if (u - v > t0) t0 = u - v; if (u + v < t1) t1 = u + v; u = (INS[b + 5] - lz) * ez; v = Math.abs(INS[b + 8] * ez); if (u - v > t0) t0 = u - v; if (u + v < t1) t1 = u + v;
-    if (t0 < at) t0 = at * 1;
-    if (t0 < t1 && t0 < best) { best = t0; mdI = i; mdT = t0; mdL = t1 - t0; mdH = 1; if (INS[b + 1] < 6) mdH = 0; }
+    // (every splinter asks for every thing: most of them are out after the first look)
+    u = (INS[b + 3] - lx) * ex; v = Math.abs(INS[b + 6] * ex); t0 = u - v; t1 = u + v; if (t0 < at) t0 = at * 1;
+    if (t0 < t1 && t0 < best) {
+      u = (INS[b + 5] - lz) * ez; v = Math.abs(INS[b + 8] * ez); if (u - v > t0) t0 = u - v; if (u + v < t1) t1 = u + v;
+      if (t0 < t1 && t0 < best) {
+        u = (INS[b + 4] - ly) * ey; v = Math.abs(INS[b + 7] * ey); if (u - v > t0) t0 = u - v; if (u + v < t1) t1 = u + v;
+        if (t0 < t1 && t0 < best) { best = t0; mdI = i; mdT = t0; mdL = t1 - t0; mdH = 1; if (INS[b + 1] < 6) mdH = 0; }
+      }
+    }
     i++; b += INN;
   }
 }
@@ -378,7 +384,7 @@ function vented(ac, am) {
   htV = 1; fxNew(); puffs(fxG, 8, 14, u, v + 1.5, w, 0.5, 0, 14, 0, 4, 1.1, 0.5); puffs(fxG, 3, 14, u, v + 2, w, 0.6, 0, 7, 0, 2, 1.2, 3.5); fxFlash(u, v + 2, w, 420); if (ac == PL) { while (q < 5) { AMO[q] = Math.floor(AMO[q] * 0.4); q++; } }
 }
 // it begins to burn: whose doing, how long they will need to put it out
-function ablaze(ac, aw) { if (UFI[ac] == 0) { mark(ac, 4); UFI[ac] = 0.1; UFP[ac] = 18; UFB[ac] = aw * 1; UFX[ac] = 7 + rand(0, 60) / 10; } }
+function ablaze(ac, aw) { if (UFI[ac] == 0) { noted(ac, 4); UFI[ac] = 0.1; UFP[ac] = 18; UFB[ac] = aw * 1; UFX[ac] = 7 + rand(0, 60) / 10; } }
 // ---- what it means for the tank (with less than half of them left they leave it)
 function after(ac, aw) {
   let c = ac * 1, k = TNK[c] * SPN - SPN, b = TKS[k + 28] * INN, m = c * MMX - MMX, i = 1, w = 0, g = 1, e = 1;
@@ -398,7 +404,7 @@ function blast(ai, ax, ay, az) {
 function lost(ac, aw, ah) {
   let c = ac * 1, b = c * 9 - 9, i = 0;
   if (UAL[c] > 0) {
-    UAL[c] = 0; UTH[c] = 0; UST[c] = 0; htD = ah * 1; UBN[c] = 0; UBY[c] = aw * 1; UHW[c] = ah * 1; mark(c, 8);
+    UAL[c] = 0; UTH[c] = 0; UST[c] = 0; htD = ah * 1; UBN[c] = 0; UBY[c] = aw * 1; UHW[c] = ah * 1; noted(c, 8);
     if (ah == 5) UBN[c] = 35;
     if (ah == 1 || ah == 6) { pitNew(TPX[c], TPZ[c], 4.4, 0.06); fxBoom(TPX[c], TPY[c] + 1.6, TPZ[c], 1); THW[c] = 0.01; THX[c] = 0; THY[c] = 0; THZ[c] = 0; THP[c] = 0; THQ[c] = 0; THU[c] = 7 + rand(0, 50) / 10; THV[c] = rand(-100, 100) / 100; UBN[c] = 45; TBR[c] = 1; sndBoom(c); }
     if (ah == 3) { UBN[c] = 40; } if (ah == 2 && UFI[c] > 0) UBN[c] = 30;

@@ -194,7 +194,7 @@ function surface() {
     v = v + 0.35; ex = 0 - dz * f; ez = dx * f; nX = ex * u - dx * f * w; nY = v; nZ = ez * u - dz * f * w; f = 1 / Math.sqrt(nX * nX + nY * nY + nZ * nZ); nX = nX * f; nY = nY * f; nZ = nZ * f;
     sAO = q / 63 * 1.7 + 0.08; if (sAO > 1) sAO = 1; sTh = 1; sRo = 0.9;
     // (lying on the ground, driven over: its leaves look up; bruised, a little paler)
-    if (TRF[hP - trA + 1] > 0) { nX = u * 0.4; nZ = (v - 0.35) * 0.4; nY = 1 / Math.sqrt(1 + nX * nX + nZ * nZ); nX = nX * nY; nZ = nZ * nY; aR = aR * 1.2; aG = aG * 1.1; sTh = 0.25; }
+    if ($GPU_L[hP - trA + 1] > 0) { nX = u * 0.4; nZ = (v - 0.35) * 0.4; nY = 1 / Math.sqrt(1 + nX * nX + nZ * nZ); nX = nX * nY; nZ = nZ * nY; aR = aR * 1.2; aG = aG * 1.1; sTh = 0.25; }
     // (snow on its twigs, more on those above)
     if (snK > 0) { f = (aR + aG + aB) * 0.32; aR = f * 1.2; aG = f * 1.02; aB = f * 0.9; f = 0.36 + 0.5 * nY; if (f < 0.1) f = 0.1; aR += (0.77 - aR) * f; aG += (0.81 - aG) * f; aB += (0.87 - aB) * f; sTh = 0.3; }
   }
