@@ -1,0 +1,32 @@
+// A battle over Entry's real server: one player is the work on its page at playentry.org (the accelerator's own client, signed in), the other one is the same work here in Node.
+// This file is the second player and a small server on 127.0.0.1 that only playentry.org may ask; test/online.js runs as a Worker in the page and is his line to Entry's server (a connection of its own, so the server sees two clients).
+//   node test/online.mjs out/test.ent [port 8123]      then in the page what the README says; http://127.0.0.1:8123/stat tells how far apart the two see the same battle
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { start, HERE } from './lib.mjs';
+const [work = 'out/test.ent', port = '8123', extra = ''] = process.argv.slice(2), names = [...Array(24)].map((_, i) => '전투원' + (i + 1)).concat([1, 2, 3, 4].map((i) => '방' + i)), lists = ['채팅', '순위'];
+const w = await start(work, { clock: 'frame' }), N = (l) => w.items(l).map(Number), ix = Object.fromEntries(lists.map((l) => [l, w.vm.model.lists.findIndex((v) => v.name === l)])); w.vm.tick(); w.set('tsN', 5); while (w.get('state') !== 1) w.one();
+const last = Object.fromEntries(names.map((n) => [n, String(w.get(n))])), was = Object.fromEntries(lists.map((l) => [l, w.items(l).length])), out = new Map(), add = []; let frames = 0, t0 = performance.now(), swaps = 0, slowest = 0, lastSwap = 0, quiet = 0;
+const S = {}, clear = () => Object.assign(S, { far: [], turn: [], same: 0, not: 0, owners: 0, n: 0, slept: 0, tickets: 0, points: 0, clock: 0, houses: 0, ends: [] }); clear(); let other = null, was3 = 0;
+const step = () => { w.one(); frames++; for (const n of names) { const v = String(w.get(n)); if (v !== last[n]) { last[n] = v; out.set(n, v); } } for (const l of lists) { const a = w.items(l); for (let i = was[l]; i < a.length; i++) add.push([l, String(a[i])]); was[l] = a.length; } };
+// (the clock on the wall: 60 pictures a second)
+const run = () => { let k = 0; while ((performance.now() - t0) * 0.06 > frames && k++ < 12) step(); if (k > 11) t0 = performance.now() - frames / 0.06; setTimeout(run, 4); }; run();
+const mine = () => ({ state: w.get('state'), nwM: w.get('nwM'), place: w.get('nwP'), room: w.get('nwR'), leads: w.get('nwH'), tank: w.get('nwA'), btT: +(w.get('btT') + w.get('btO')).toFixed(2), btW: w.get('btW'), era: w.get('erN'), map: w.get('mapN'), seen: N('NPA').filter((a) => a < 4).length, chat: w.items('채팅').slice(-3).map(String), errors: w.vm.errors.map((e) => e.message) });
+const world = () => { const g = w.get('PL') <= 5, t = N('TKT'), o = w.get('cpO'); return { X: N('TPX').slice(0, 10), Z: N('TPZ').slice(0, 10), H: N('UHD').slice(0, 10), A: N('UAL').slice(0, 10), L: N('ULF').slice(0, 10), O: N('UOW').slice(0, 10), t: g ? t : [t[1], t[0]], s: N('SCR').slice(0, 10), c: w.get('btT') + w.get('btO'), h: N('HSL').filter((x) => x <= 0).length, o: o === 0 ? 0 : g ? o : 3 - o }; };
+const compare = (p) => {
+    other = p; if (w.get('state') === 3 && !was3) S.ends.push({ here: { won: w.get('btW'), side: w.get('PL') > 5 ? 2 : 1, LP: w.get('rkG'), EXP: w.get('xpG'), points: N('SCR').slice(0, 10).join(' ') }, there: p.end }); was3 = w.get('state') === 3;
+    // (the page rests when its tab is hidden or the browser takes a picture of it: that says nothing about the server)
+    if (p.lag > 120) { S.slept++; return; } if (p.state !== 2 || w.get('state') !== 2 || !p.nwB || w.get('nwB') !== 1) return; const m = world(), q = p.world; S.n++;
+    for (let c = 0; c < 10; c++) { if (m.O[c] + q.O[c] !== 1) { S.owners++; continue; } if (m.L[c] === q.L[c] && m.A[c] === q.A[c]) { S.same++; if (m.A[c]) { S.far.push(Math.hypot(m.X[c] - q.X[c], m.Z[c] - q.Z[c])); S.turn.push(Math.abs(((m.H[c] - q.H[c] + 540) % 360) - 180)); } } else S.not++; }
+    S.tickets = Math.max(Math.abs(m.t[0] - q.t[0]), Math.abs(m.t[1] - q.t[1])); S.points = Math.max(...m.s.map((x, i) => Math.abs(x - q.s[i]))); S.clock = Math.abs(m.c - q.c); S.houses = Math.abs(m.h - q.h); S.last = { tickets: [m.t, q.t].map((t) => t.map((x) => x.toFixed(1)).join(':')).join(' | '), points: [m.s, q.s].map((x) => x.join(' ')).join(' | '), clock: m.c.toFixed(1), point: [m.o, q.o].join(' ') };
+};
+const q = (l, p) => { const s = [...l].sort((a, b) => a - b); return s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2) : null; };
+http.createServer((r, a) => {
+    const u = new URL(r.url, 'http://x'), h = { 'access-control-allow-origin': 'https://playentry.org', 'access-control-allow-private-network': 'true', 'access-control-allow-headers': 'content-type', 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' }, end = (c, t) => { a.writeHead(c, h); a.end(t); };
+    if (r.method === 'OPTIONS') return end(204, ''); const body = (f) => { const b = []; r.on('data', (d) => b.push(d)); r.on('end', () => f(JSON.parse(Buffer.concat(b).toString('utf8') || '{}'))); };
+    if (u.pathname === '/online.js') return end(200, fs.readFileSync(path.join(HERE, 'online.js'))); if (extra && /^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(extra, u.pathname))) return end(200, fs.readFileSync(path.join(extra, u.pathname)));
+    if (u.pathname === '/swap') return body((m) => { swaps++; const t = performance.now(); if (lastSwap && t - lastSwap > slowest) slowest = t - lastSwap; lastSwap = t; for (const [n, v] of m.in ?? []) if (n in last) { w.set(n, v); last[n] = String(v); } for (const [l, v] of Object.entries(m.lists ?? {})) if (l in was) { w.vm.fillList(ix[l], v); was[l] = v.length; } end(200, JSON.stringify({ out: [...out], add: add.splice(0) })); out.clear(); });
+    if (u.pathname === '/sample') return body((m) => { compare(m); end(200, 'ok'); });
+    if (u.pathname === '/do') { w.set('tsW', +u.searchParams.get('w')); return end(200, 'ok'); }
+    if (u.pathname === '/clear') { clear(); return end(200, 'ok'); }
+    if (u.pathname === '/stat') return end(200, JSON.stringify({ here: mine(), there: other && { ...other, world: undefined }, samples: S.n, apartM: { mid: q(S.far, 0.5), p95: q(S.far, 0.95), p99: q(S.far, 0.99), max: q(S.far, 1) }, pageSlept: S.slept, ends: S.ends, turned: { mid: q(S.turn, 0.5), p95: q(S.turn, 0.95) }, sameLife: `${S.same} of ${S.same + S.not}`, notOneOwner: S.owners, now: { tickets: S.tickets, points: S.points, clock: +S.clock.toFixed(2), houses: S.houses }, last: S.last, swaps, longestPause: +slowest.toFixed(0) }, null, 1));
+    end(404, '');
+}).listen(+port, '127.0.0.1', () => console.log('second player ready on 127.0.0.1:' + port));

@@ -37,7 +37,7 @@ function seeStep(adt) {
         if (r == 0) { SEE[j] -= 0.09; if (SEE[j] < 0) SEE[j] = 0; }
         else {
           // how soon it is noticed: by how far it is, whether it moves or fires, where the turret looks, whether the others have seen it
-          r = 1 / (0.35 + d * d / 230000); if (Math.abs(UVL[seB]) > 2) r = r * 1.8; if (q > 5) r = r * 3; if (Math.abs(wrap(ang(x, z) - UHD[seA] - TTU[seA])) > 35) r = r * 0.35; if (SPT[seB] < 2) r = r * 2.5; if (UTM[seA] != UTM[1]) r = r * gmK;
+          r = 1 / (0.35 + d * d / 230000); if (Math.abs(UVL[seB]) > 2) r = r * 1.8; if (q > 5) r = r * 3; if (Math.abs(wrap(ang(x, z) - UHD[seA] - TTU[seA])) > 35) r = r * 0.35; if (SPT[seB] < 2) r = r * 2.5; if (UTM[seA] == 2) r = r * gmK;
           SEE[j] += r * 0.22; if (SEE[j] > 1.6) SEE[j] = 1.6; if (SEE[j] >= 1) { SPT[seB] = 0; SPX[seB] = TPX[seB] * 1; SPZ[seB] = TPZ[seB] * 1; }
         }
       }

@@ -13,7 +13,7 @@ let TKC = 0, TKG = 0;
 let tsN = 0;
 let tsG = 0, tsC = 0, tsK = 1, tsX = 0, tsZ = 0, tsA = 0, tsU = 0, tsE = 0, tsR = 0, tsI = 1, tsB = 0, tsY = 0, tsP = 0, tsF = 60, tsS = 0; // (tests)
 // (something that happens, tsW seconds after it began)
-let tsM = 0, tsW = 0, tsV = 1; // (tests)
+let tsM = 0, tsW = 0, tsV = 1, tsQ = 0, tsT = '~', tsO = 0; // (tests)
 function ldRoom() { ldNext(); }
 function halton(ai, ab) { let i = ai * 1, f = 1, r = 0; while (i > 0) { f = f / ab; r += f * mod(i, ab); i = idiv(i, ab); } return r; }
 // one whole picture: tW x tH rays, sW x sH on the screen
@@ -82,13 +82,14 @@ on('start', 'main', function () {
   txInit(); main$me = NTX + 1; cloneSelf(); main$me = 0; while (main$me < NTX) { main$me++; cloneSelf(); }
   timerStart(); hide(); tx(1, NAME, 0, 24, 30, 0, PALE);
   for (;;) {
-    now = timer(); dt = now - last; last = now; if (dt > 0.1) dt = 0.1; if (dt < 0.001) dt = 0.001;
+    now = timer(); dt = now - last; last = now; if (dt > 0.1) dt = 0.1; if (dt < 0.001) dt = 0.001; if (nwM > 0) { netStep(dt); chatStep(dt); }
     if (state == 0) {
       if ($ACCEL != 1) { tx(2, '이 작품은 크롬 확장 프로그램 “엔트리 가속기”(1.13 이상)에서만 움직입니다', 0, -44, 9, 0, GOLD); }
       else if (ldSt < 3) loadSome();
       else if (nvS < 9) { i = 0; while (i < 3 && nvS < 9) { navMake(); i++; } ldPc = 90; }
       else if (tsN == 3) { ldSt = 4; auP = 1; battleNew(); } // (tests)
-      else if (gpS >= 2 && tsN == 0) { ldSt = 4; titleNew(); }
+      else if (tsN == 5) { ldSt = 4; auP = 1; if (nwM > 0) hallNew(); else titleNew(); } // (tests)
+      else if (gpS >= 2 && tsN == 0) { ldSt = 4; if (nwM > 0) hallNew(); else titleNew(); }
       else {
         // the card's programs, while small pictures are made: a tank, a hit, the smoke
         if (ldSt == 3) { ldSt = 4; titleNew(); state = 0; tx(1, NAME, 0, 24, 30, 0, PALE); if (gpS < 2) tx(2, '그래픽 카드를 준비하는 중', 0, -44, 8, 0, '#c4cac2'); fxNew(); puffs(fxG, 3, 6, hmX - 4, TPY[1] + 1, hmZ - 8, 1, 0, 1, 0, 1, 1, 60); }
@@ -100,15 +101,18 @@ on('start', 'main', function () {
       if (tsS > 0 && tsN != 3) { skySet(tsS); tsS = 0; } // (tests)
       if (tsM > 0) { fxTest(tsM, tsV, tsW); tsM = 0; } // (tests)
       if (tsN == 3) { if (tsS == 9) { tsS = 0; battleNew(); } i = 0; while (i < tsF) { war(0.0333333); tanksPlace(); i++; } tsF = 0; } // (tests)
+      // (battles with others without pictures: test/net.mjs. tsW 1: into the hall, 2: looks for a battle) // (tests)
+      if (tsN == 5) { if (tsW == 1 && nwM == 0) { tsW = 0; netOpen(); } if (tsW == 2 && nwM == 2 && nwR == 0) { tsW = 0; seek(); } if (state == 5) hallStep(dt); else if (state == 2) { war(dt); if (btW > 0) { plE += dt; if (plE > 3) over(); } } if (state == 3 && tsW == 3) { tsW = 0; hallNew(); } tanksPlace(); } // (tests)
+      if (tsN == 6) { keepTest(); keysOnce(); if (state == 1) titleStep(dt); else if (state == 5) hallStep(dt); else if (state == 6) keepStep(dt); } // (tests)
       if (tsN == 4) { if (state != 4) { titleNew(); garageNew(); } if (tsU > 0) { meR = tsU - 1; garageTurn(0); tsU = 0; } picN = 9; msO = 0; msN = 0; kyN = 0; tanksPlace(); garageStep(dt); } // (tests)
       if (tsN == 2) { clock(dt); pixA = 2 * tanH / tW; tanksPlace(); puffsPlace(); picture(); } // (tests)
       if (tsG > 0) { look(tsY, tsP, 0, tsF); pixA = 2 * tanH / tW; if (tsG == 2) { histOk = 0; eyeKeep(); } tanksPlace(); puffsPlace(); picture(); tsG = 0; } // (tests)
     } else {
       // ---- the game
-      keysOnce(); if (state < 2 || state == 3 || paU == 1) $SCROLL_Y = 0; sizes(dt); pixA = 2 * tanH / tW; xPu = sind(now * 900);
+      keysOnce(); if (state != 2 || paU == 1) $SCROLL_Y = 0; sizes(dt); pixA = 2 * tanH / tW; xPu = sind(now * 900);
       // (the tests put a tank somewhere, whole again)
       if (tsC > 0) { TNK[tsC] = tsK; TSC[tsC] = tsK; unitPut(tsC, tsX, tsZ, tsA); AIW[tsC] = tsW; URL[tsC] = tsW; AIC[tsC] = tsW; WMO[tsC] = 2; WTI[tsC] = 0 - tsW * 9; WGA[tsC] = tsA * 1; WGX[tsC] = tsX * 1; WGZ[tsC] = tsZ * 1; tsC = 0; } // (tests)
-      if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); if (kyN == 13 || kyN == 32) titleNew(); } else if (state == 4) garageStep(dt);
+      if (state == 1) titleStep(dt); else if (state == 2) battleStep(dt); else if (state == 3) { puffsStep(dt); resultStep(dt); if (kyN == 13 || kyN == 32) { if (nwM > 0) hallNew(); else titleNew(); } } else if (state == 4) garageStep(dt); else if (state == 5) hallStep(dt); else if (state == 6) keepStep(dt);
       if (state == 2 && paU == 0) sndStep(dt); if (state > 0 && paU == 0) sndAir(dt);
       pixA = 2 * tanH / tW; sgK = 0; if (state == 2 && viM == 1 && plD == 0) sgK = SGR; i = 0; if (sgK > 0 && thW == 1 && TKS[TNK[PL] * SPN - SPN + 43] == 1) i = 1; if (i != thM) { thM = i * 1; histOk = 0; } if (state == 2 && viM == 2 && plD == 0) sgK = 1.3; tanksPlace(); xrayPlace(dt); puffsPlace(); NGL = 0; if (state == 2) glows(); picture(); if (NTB > NT) NTB = NT * 1;
     }

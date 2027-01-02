@@ -20,7 +20,7 @@ let SKX = [], SKZ = [], SKT = [];
 function smokeOut(ac) {
   let i = 0, a = 0, x = 0, z = 0;
   if (USM[ac] > 0 && UAL[ac] > 0) {
-    USM[ac] -= 1; sndPots(ac);
+    USM[ac] -= 1; sndPots(ac); evSmoke(ac);
     while (i < 6) { if (mod(i, 3) == 0) fxNew(); a = UHD[ac] + TTU[ac] + (i - 2.5) * 19; x = TPX[ac] + sind(a) * 27; z = TPZ[ac] + cosd(a) * 27; i++; SKX.push(x); SKZ.push(z); SKT.push(btT + 19); puffs(fxG, 5, 13, x, gUp(x, z) + 1.4, z, 1.6, 0, 1.6, 0, 4, 1.5, 20); }
   }
 }
@@ -39,11 +39,17 @@ function pierce(ai, ad) {
 }
 // ---- the gun of tank ac fires
 function fire(ac) {
-  let c = ac * 1, k = TNK[c] * SPN - SPN, i = 1, j = 0, s = TKS[k + 26] + UCH[c] - 1, v = SHL[s * SHN + 4], a = 0, b = 0, cal = SHL[s * SHN + 2] / 88;
+  let c = ac * 1, a = rand(-100, 100) * 0.0000035, b = rand(-100, 100) * 0.0000035, x = 0, y = 0, z = 0;
+  if (c == PL) scS += 1;
+  gunAt(c, 0); x = gnU + gnL * a + gnA * b; y = gnV + gnM * a + gnB * b; z = gnW + gnN * a + gnC * b; if (nwB == 1) evShot(c, x, y, z); shoot(c, x, y, z);
+}
+// (and the shell in it flies along ax ay az)
+function shoot(ac, ax, ay, az) {
+  let c = ac * 1, k = TNK[c] * SPN - SPN, i = 1, j = 0, s = TKS[k + 26] + UCH[c] - 1, v = SHL[s * SHN + 4], a = 0, cal = SHL[s * SHN + 2] / 88;
   while (i <= SMAX) { if (SHA[i] == 0) { j = i; i = SMAX; } i++; }
   if (j > 0) {
-    gunAt(c, TKS[k + 15] + 0.35); a = rand(-100, 100) * 0.0000035; b = rand(-100, 100) * 0.0000035;
-    SHA[j] = 1; SHO[j] = c; SHI[j] = s; SHX[j] = gnX; SHY[j] = gnY; SHZ[j] = gnZ; SHU[j] = (gnU + gnL * a + gnA * b) * v; SHV[j] = (gnV + gnM * a + gnB * b) * v; SHW[j] = (gnW + gnN * a + gnC * b) * v; SHD[j] = 0; SHP[j] = gnX; SHQ[j] = gnY; SHR[j] = gnZ;
+    gunAt(c, TKS[k + 15] + 0.35);
+    SHA[j] = 1; SHO[j] = c; SHI[j] = s; SHX[j] = gnX; SHY[j] = gnY; SHZ[j] = gnZ; SHU[j] = ax * v; SHV[j] = ay * v; SHW[j] = az * v; SHD[j] = 0; SHP[j] = gnX; SHQ[j] = gnY; SHR[j] = gnZ;
     fxShot(gnX, gnY, gnZ, gnU, gnV, gnW, gnY - gUp(gnX, gnZ), 0.55 + 0.45 * cal); a = 5.2 / Math.sqrt(TKS[k + 1]) * cal * 0.55; UPV[c] += a * cosd(TTU[c]); URV[c] += a * sind(TTU[c]) * 1.3;
     THG[c] += (1 - THG[c]) * 0.3; URL[c] = loading(c); UCH[c] = USH[c]; sndShot(c, cal);
   }
@@ -69,7 +75,7 @@ function shellsStep(adt) {
         else {
           x = ox + dx * hT; y = oy + dy * hT; z = oz + dz * hT; SHX[i] = x; SHY[i] = y; SHZ[i] = z; SHD[i] += hT; l = SHL[s + 2] / 88;
           k = 0; if (hK == 3 && hO == 0) k = standsAt(x, z, 0.4, 1);
-          if (hK == 3 && hO > 0) strike(i);
+          if (hK == 3 && hO > 0) { if (UOW[SHO[i]] == 1) strike(i); else { /* (whoever fired it says what it has done: src/net.js) */ SHA[i] = 0; fxNew(); puffs(fxG, 8, 3, x, y, z, 0.1, 0 - dx * 6, 2, 0 - dz * 6, 5, 0.2, 0.13); } }
           else if (k > 0 && (SHL[s + 1] < 5 || SHL[s + 1] == 7)) { breaks(k - 1); SHD[i] += 250; }
           else {
             // (houses and the ground take their part: src/field.js, src/pits.js)
@@ -143,8 +149,8 @@ function bulletsStep(adt) {
 // a bullet of tank aw has met a tank (hP, hO, hT say where): 8 mm of steel stop it, but whoever sits under the open sky has only his helmet
 function bullet(aw) {
   let c = 1, w = aw * 1, n = 0, p = 8, q = 0, l = 0;
-  while (c < NT && TFE[c] < hO) c++;
-  if (UAL[c] > 0 && UTM[c] != UTM[w] && TKS[TNK[c] * SPN - SPN + 51] == 1) while (n < 6 && p > 0) {
+  while (c < NT && TFE[c] < hO) c++; nhB = w;
+  if (UOW[w] == 1 && UAL[c] > 0 && UTM[c] != UTM[w] && TKS[TNK[c] * SPN - SPN + 51] == 1) while (n < 6 && p > 0) {
     n++; plateAt(); if (skC > 0.01 && skA > 0.4) { q = skC * 1; if (q < 0.25) q = 0.25; p -= skA / q; }
     if (p > 0) {
       l = hT + 0.003; ox += dx * l; oy += dy * l; oz += dz * l; noTr = 1; anyH = 0; trace(4); noTr = 0; l = hT; if (hK != 3 || hO <= TFO[c] || hO > TFE[c]) { l = 2; n = 9; }
@@ -255,7 +261,7 @@ function way(ac, al, ak, am) {
 function strike(ai) {
   let i = ai * 1, s = SHI[i] * SHN, kd = SHL[s + 1], cal = SHL[s + 2], c = 1, w = SHO[i], p = 0, p0 = 0, n = 0, run = 1, a = 0, k = 0, r = 0, f = 0, fz = -1, got = 0, x = 0, y = 0, z = 0, ob = 0, l = 0, q = 0, sx = dx, sy = dy, sz = dz, first = 1, side = 0, bx = 0, gone = 0, gw = 0, sa = SHA[i], g0 = 0, d0 = 0, rod = 0, hs = 0; hrN = 0; if (kd == 7) { kd = 4; rod = 1; } if (kd == 8) { kd = 5; hs = 1; }
   while (c < NT && TFE[c] < hO) c++;
-  p0 = pierce(SHI[i], SHD[i]) * (0.95 + rand(0, 100) / 1000); p = p0; SHA[i] = 0; hcR = 0; /* (one that has come off a plate goes on in the same picture) */ if (w == PL || c == PL) { hcR = 1; if (sa == 1 || hxC != c) hitOpen(c); } htN++; htO = w; htC = c; htR = 3; htA = 0; htG = 0; htM = crewAll(c); g0 = crewOf(c, TKS[TNK[c] * SPN - SPN + 40]); d0 = crewOf(c, 4); htB = 0; htF = 0; htD = 0; htV = 0; htS = SHM[SHI[i] + 1];
+  nhB = w; p0 = pierce(SHI[i], SHD[i]) * (0.95 + rand(0, 100) / 1000); p = p0; SHA[i] = 0; hcR = 0; /* (one that has come off a plate goes on in the same picture) */ if (w == PL || c == PL) { hcR = 1; if (sa == 1 || hxC != c) hitOpen(c); } htN++; htO = w; htC = c; htR = 3; htA = 0; htG = 0; htM = crewAll(c); g0 = crewOf(c, TKS[TNK[c] * SPN - SPN + 40]); d0 = crewOf(c, 4); htB = 0; htF = 0; htD = 0; htV = 0; htS = SHM[SHI[i] + 1];
   // (the way to it: the last three metres)
   ox = SHX[i] - dx * 3; oy = SHY[i] - dy * 3; oz = SHZ[i] - dz * 3; way(c, 3, 1, 0); ox = SHX[i]; oy = SHY[i]; oz = SHZ[i];
   while (run == 1 && n < 48) {
@@ -272,10 +278,11 @@ function strike(ai) {
       if (hs == 1 && skE > skA) p = 0; if (skO == 1 && cal > 18) { a = 4; if (spent(c, ob) == 0) { if (kd == 6) a = skE; if (rod == 1) a = skA; sndBrick(ox, oz); fxNew(); puffs(fxG, 8, 5, ox + skX * 0.2, oy + skY * 0.2, oz + skZ * 0.2, 0.2, skX * 9, skY * 9, skZ * 9, 4, 0.5, 0.12); puffs(fxG, 3, 7, ox + skX * 0.3, oy + skY * 0.3, oz + skZ * 0.3, 0.3, skX * 4, skY * 4, skZ * 4, 2, 0.5, 1.2); } }
       // off it goes
       f = (r - 63) / 13; if (kd == 3) f = (r - 58) / 12; if (kd == 6) f = (r - 72) / 8; if (kd == 5) f = (r - 80) / 8; if (cal > skA * 2.8) f = f - 0.8; if (rod == 1) f = (r - 80) / 7; if (skA > 11 && f > 0 && rand(0, 1000) < f * 1000 && kd != 5) {
-        run = 0; htR = 2; htA += a; q = 2 * skC; sx = dx + skX * q; sy = dy + skY * q; sz = dz + skZ * q; x = dx; y = dy; z = dz; dx = sx; dy = sy; dz = sz; way(c, 2, 1, 0); fxNew(); puffs(fxG, 8, 5, ox, oy, oz, 0.1, sx * 22, sy * 22, sz * 22, 6, 0.12, 0.16); puffs(fxG, 4, 3, ox, oy, oz, 0.1, sx * 3, sy * 3, sz * 3, 1, 0.25, 0.8); sndHit(ox, oy, oz, 2);
+        run = 0; htR = 2; if (got == 0 || gw < 1.1) htA += a; q = 2 * skC; sx = dx + skX * q; sy = dy + skY * q; sz = dz + skZ * q; x = dx; y = dy; z = dz; dx = sx; dy = sy; dz = sz; way(c, 2, 1, 0); fxNew(); puffs(fxG, 8, 5, ox, oy, oz, 0.1, sx * 22, sy * 22, sz * 22, 6, 0.12, 0.16); puffs(fxG, 4, 3, ox, oy, oz, 0.1, sx * 3, sy * 3, sz * 3, 1, 0.25, 0.8); sndHit(ox, oy, oz, 2);
         SHA[i] = 2; SHX[i] = ox + sx * 0.05; SHY[i] = oy + sy * 0.05; SHZ[i] = oz + sz * 0.05; q = SHL[s + 4] * 0.45; SHU[i] = sx * q; SHV[i] = sy * q; SHW[i] = sz * q; SHD[i] = SHD[i] + 1700;
       } else {
-        htA += a; if (kd >= 5 && fz < 0 && skA > 1) fz = 0;
+        // (what is told is what it had to come through to get in, not the far side too)
+        if (got == 0 || gw < 1.1) htA += a; if (kd >= 5 && fz < 0 && skA > 1) fz = 0;
         if (a > p || kd == 5 && (skA < 12 || ob > 3)) { run = 0; if (kd == 5) { if (htR == 3) htR = 4; } /* (only a skirt or something hung on it was pierced) */ if (got == 1 && htR == 1 && gw < 1.1 && hrN == 0) { got = 0; htR = 3; } fxNew(); puffs(fxG, 8, 4, ox, oy, oz, 0.1, skX * 9, skY * 9, skZ * 9, 5, 0.2 + cal * 0.002, 0.14); puffs(fxG, 3, 4, ox + skX * 0.2, oy + skY * 0.2, oz + skZ * 0.2, 0.15, skX * 3, skY * 3, skZ * 3, 1.5, 0.3, 1.1); if (kd >= 5) { fxEarth(ox + skX * 0.4, oy + skY * 0.4, oz + skZ * 0.4, cal / 100); blast(i, ox + skX * 0.15, oy + skY * 0.15, oz + skZ * 0.15); } sndHit(ox, oy, oz, 3); }
         else {
           p -= a;
@@ -304,10 +311,10 @@ function strike(ai) {
   dx = sx; dy = sy; dz = sz;
   // (only something thin was in its way: it flies on, and nobody has noticed)
   if (gone == 1 && got == 0 && htR == 3) { htN = htN - 1; hcR = 0; SHA[i] = sa; SHX[i] = ox + dx * 0.02; SHY[i] = oy + dy * 0.02; SHZ[i] = oz + dz * 0.02; }
-  else { if (got == 1) { htM = htM - crewAll(c); /* (the gunner, the driver is hit: somebody has to climb over) */ if (g0 > 0 && crewOf(c, TKS[TNK[c] * SPN - SPN + 40]) == 0) USG[c] = 6; if (d0 > 0 && crewOf(c, 4) == 0) USD[c] = 6; after(c, w); } else htM = htM - crewAll(c); /* (its splinters may have found men in an open turret) */ if (hcR == 1) hitDone(c); told(c, w); }
+  else { if (got == 1) { htM = htM - crewAll(c); /* (the gunner, the driver is hit: somebody has to climb over) */ if (g0 > 0 && crewOf(c, TKS[TNK[c] * SPN - SPN + 40]) == 0) USG[c] = 6; if (d0 > 0 && crewOf(c, 4) == 0) USD[c] = 6; after(c, w); } else htM = htM - crewAll(c); /* (its splinters may have found men in an open turret) */ if (hcR == 1) hitDone(c); told(c, w); if (UOW[c] == 0) evHit(c, w, 1); }
 }
 // a track of tank ac is torn: 1 the left one, 2 the right one
-function torn(ac, as) { if (as == 1) { if (UKL[ac] <= 0) sndLink(ac); UKL[ac] = 15; } else { if (UKR[ac] <= 0) sndLink(ac); UKR[ac] = 15; } }
+function torn(ac, as) { mark(ac, as); if (as == 1) { if (UKL[ac] <= 0) sndLink(ac); UKL[ac] = 15; } else { if (UKR[ac] <= 0) sndLink(ac); UKR[ac] = 15; } }
 // which of the things inside is the breech
 function breechOf(ac) { let k = TNK[ac] * SPN - SPN, b = TKS[k + 28] * INN, i = 1, n = 1; while (i <= TKS[k + 29]) { if (INS[b + i * INN - 8] == 10) n = i; i++; } return n; }
 // the blow of af g going off at ox oy oz inside tank ac: who sits near it
@@ -358,7 +365,7 @@ function hurt(ac, am, ae, aw) {
   hrN++;
   if (UAL[ac] > 0) {
     if (w < 6) e = e * 1.5; if (w == 7) e = e * 0.42; if (w == 8) e = e * 0.45; if (w == 9) e = e * 0.7; if (w == 10) e = e * 0.8; if (w == 6 || w == 12) e = e * 0.55;
-    MDS[j] = was - e; if (MDS[j] < 0) MDS[j] = 0;
+    MDS[j] = was - e; if (MDS[j] < 0) MDS[j] = 0; harmed(ac, am);
     // ammunition: it may go off at once, or begin to burn; petrol burns, an engine now and then
     if (w == 6 && INS[(TKS[k + 28] + am - 1) * INN + 9] > 0) { if (MDS[j] <= 0 && was > 0) { if (rand(1, 100) <= 55) htB = 1; else { ablaze(ac, aw); UFP[ac] = 65; } } }
     if (w == 12 && MDS[j] <= 0 && was > 0) vented(ac, am);
@@ -371,7 +378,7 @@ function vented(ac, am) {
   htV = 1; fxNew(); puffs(fxG, 8, 14, u, v + 1.5, w, 0.5, 0, 14, 0, 4, 1.1, 0.5); puffs(fxG, 3, 14, u, v + 2, w, 0.6, 0, 7, 0, 2, 1.2, 3.5); fxFlash(u, v + 2, w, 420); if (ac == PL) { while (q < 5) { AMO[q] = Math.floor(AMO[q] * 0.4); q++; } }
 }
 // it begins to burn: whose doing, how long they will need to put it out
-function ablaze(ac, aw) { if (UFI[ac] == 0) { UFI[ac] = 0.1; UFP[ac] = 18; UFB[ac] = aw * 1; UFX[ac] = 7 + rand(0, 60) / 10; } }
+function ablaze(ac, aw) { if (UFI[ac] == 0) { mark(ac, 4); UFI[ac] = 0.1; UFP[ac] = 18; UFB[ac] = aw * 1; UFX[ac] = 7 + rand(0, 60) / 10; } }
 // ---- what it means for the tank (with less than half of them left they leave it)
 function after(ac, aw) {
   let c = ac * 1, k = TNK[c] * SPN - SPN, b = TKS[k + 28] * INN, m = c * MMX - MMX, i = 1, w = 0, g = 1, e = 1;
@@ -384,14 +391,14 @@ function after(ac, aw) {
 // ---- a charge that goes off outside at ax ay az: tracks near it break, thin roofs do not hold large ones
 function blast(ai, ax, ay, az) {
   let c = 1, s = SHI[ai] * SHN, r = Math.sqrt(SHL[s + 5]) / 26, k = 1, d = 0;
-  while (c < 5 && k > 0) { k = standsAt(ax, az, r + 0.3, 1); if (k > 0) breaks(k - 1); c++; } c = 1;
+  while (c < 5 && k > 0) { k = standsAt(ax, az, r + 0.3, 1); if (k > 0) breaks(k - 1); c++; } c = 1; nhB = SHO[ai] * 1; if (UOW[SHO[ai]] == 0) c = NT + 1;
   while (c <= NT) { if (UAL[c] > 0) { local(c, ax, ay, az); k = TNK[c] * SPN - SPN; if (Math.abs(lcZ) < TKS[k + 30] + r * 0.6 && lcY < 1.3) { d = Math.abs(lcX) - TKS[k + 32]; if (d < r * 0.7 && Math.abs(lcX) > TKS[k + 32] * 0.4) { if (lcX > 0) torn(c, 1); else torn(c, 2); } } if (TKS[k + 51] == 1 && Math.abs(lcX) < 7 && Math.abs(lcZ) < 9) rained(c, SHO[ai], SHL[s + 5], ax, ay, az); } c++; }
 }
 // ---- tank ac is lost: by tank aw (0: nobody's), 1 its ammunition went off, 2 nobody is left, 3 burnt out, 4 they have left it, 5 a shell from beyond the horizon, 6 a bomb
 function lost(ac, aw, ah) {
   let c = ac * 1, b = c * 9 - 9, i = 0;
   if (UAL[c] > 0) {
-    UAL[c] = 0; UTH[c] = 0; UST[c] = 0; htD = ah * 1; UBN[c] = 0;
+    UAL[c] = 0; UTH[c] = 0; UST[c] = 0; htD = ah * 1; UBN[c] = 0; UBY[c] = aw * 1; UHW[c] = ah * 1; mark(c, 8);
     if (ah == 5) UBN[c] = 35;
     if (ah == 1 || ah == 6) { pitNew(TPX[c], TPZ[c], 4.4, 0.06); fxBoom(TPX[c], TPY[c] + 1.6, TPZ[c], 1); THW[c] = 0.01; THX[c] = 0; THY[c] = 0; THZ[c] = 0; THP[c] = 0; THQ[c] = 0; THU[c] = 7 + rand(0, 50) / 10; THV[c] = rand(-100, 100) / 100; UBN[c] = 45; TBR[c] = 1; sndBoom(c); }
     if (ah == 3) { UBN[c] = 40; } if (ah == 2 && UFI[c] > 0) UBN[c] = 30;
@@ -409,12 +416,12 @@ function harm(adt) {
     if (URL[c] <= 0 && URD[c] < TKS[k + 47] && Math.abs(UVL[c]) < 0.5) { URN[c] += dt; if (URN[c] > TKS[k + 48]) { URN[c] = 0; URD[c] += 1; if (c == PL && URD[c] > AMO[1] + AMO[2] + AMO[3] + AMO[4]) URD[c] -= 1; } }
     if (UAL[c] > 0 && UFI[c] > 0) {
       // (they fight it; if they cannot, it takes them)
-      UFI[c] += dt; if ((c != PL || auP == 1) && UEX[c] > 0 && UFI[c] > 2.6 + mod(c, 4) * 0.5) { UEX[c] -= 1; UFI[c] = 0; } m = c * MMX - MMX; i = 1; while (i <= TKS[k + 29]) { q = INS[(TKS[k + 28] + i - 1) * INN + 1]; if (q < 6) MDS[m + i] -= dt * rand(0, 90) / 10; if (MDS[m + i] < 0) MDS[m + i] = 0; i++; }
+      UFI[c] += dt; if (UBO[c] == 1 && UEX[c] > 0 && UFI[c] > 2.6 + mod(c, 4) * 0.5) { UEX[c] -= 1; UFI[c] = 0; } m = c * MMX - MMX; i = 1; if (UOW[c] == 1) while (i <= TKS[k + 29]) { q = INS[(TKS[k + 28] + i - 1) * INN + 1]; if (q < 6) MDS[m + i] -= dt * rand(0, 90) / 10; if (MDS[m + i] < 0) MDS[m + i] = 0; i++; }
       fxBurn(c, TPX[c] - TRO[b + 7] * 1.8 + TRO[b + 4] * 1.5, TPY[c] + 1.5, TPZ[c] - TRO[b + 9] * 1.8, dt);
-      if (crewAll(c) * 2 < TKS[k + 14]) lost(c, UFB[c], 3); else if (UFI[c] > UFX[c]) { if (rand(1, 100) < UFP[c]) lost(c, UFB[c], 1); else UFI[c] = 0; }
+      if (UOW[c] == 0) { if (UFI[c] > 5) UFI[c] = 5; } else if (crewAll(c) * 2 < TKS[k + 14]) lost(c, UFB[c], 3); else if (UFI[c] > UFX[c]) { if (rand(1, 100) < UFP[c]) lost(c, UFB[c], 1); else UFI[c] = 0; }
     }
     if (UAL[c] == 0 && UBN[c] > 0) { UBN[c] -= dt; if (TBR[c] < 1) TBR[c] += dt * 0.12; fxBurn(c, TPX[c], TPY[c] + 1.7, TPZ[c], dt); }
-    if (UAL[c] > 0 && Math.abs(UVL[c]) < 0.3) {
+    if (UAL[c] > 0 && Math.abs(UVL[c]) < 0.3 && UOW[c] == 1) {
       // standing still they mend the tracks, then what else is broken (the player's crew when it is told to: F)
       if (c == PL && auP == 0 && rpO == 0) UMN[c] = 0; else if (UKL[c] > 0) { UKL[c] -= dt; if (UKL[c] < 0) UKL[c] = 0; } else if (UKR[c] > 0) { UKR[c] -= dt; if (UKR[c] < 0) UKR[c] = 0; }
       else if (UEN[c] < 1 || UGB[c] < 1 || UBR[c] < 1 || UTG[c] < 1) { UMN[c] += dt; if (UMN[c] > 18) { UMN[c] = 0; mended(c); if (c == PL && auP == 0) big('수리를 마쳤습니다', '~', PALE); } }

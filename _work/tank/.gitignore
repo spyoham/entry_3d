@@ -4,3 +4,5 @@ out/
 test/shots/
 .pack/
 __pycache__/
+# the numbers by which accounts are sealed (build.mjs, src/keep.js)
+data/seal.json

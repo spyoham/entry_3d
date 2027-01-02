@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 const acorn = createRequire(new URL('../../entry-vibe-coding/package.json', import.meta.url))('acorn');
 
 const OPS = { '+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV' }, CMP = new Set(['==', '===', '!=', '!==', '<', '<=', '>', '>=']);
-const UNARY = new Set(['sind', 'cosd', 'tand', 'atand', 'asind', 'acosd', 'frac', 'sqr']), TEXTS = new Set(['str', 'charAt', 'substr', 'replace', 'rgb', 'nickname', 'answer']);
+const UNARY = new Set(['sind', 'cosd', 'tand', 'atand', 'asind', 'acosd', 'frac', 'sqr']), TEXTS = new Set(['str', 'charAt', 'substr', 'replace', 'rgb', 'nickname', 'userId', 'answer']);
 // (blocks that change nothing and always say the same while nothing else happens)
 const LOOKS = new Set([...UNARY, ...TEXTS, 'mod', 'idiv', 'key', 'mouseX', 'mouseY', 'mouseDown', 'timer', 'strlen', 'indexOf', 'selfSize', 'bool']);
 const WAITS = new Set(['waitSec', 'waitUntil', 'ask', 'stopThread', 'deleteClone', 'cloneSelf']);
@@ -91,7 +91,8 @@ export function chill(src, names, { alphabet, letters = 8000, profile = false, k
     const N = (v) => { if (!num.has(v)) num.set(v, { num: v }); return num.get(v); };
     const S = (t) => { if (!textAt.has(t)) { texts.push(t); textAt.set(t, texts.length); } return textAt.get(t); };
     const X = Array.from({ length: NX }, (_, i) => ({ x: i })), cell = (o = {}) => { const c = { ...o }; cells.list.push(c); return c; };
-    const own = (n) => !outside.has(n) && !n.startsWith('$');
+    // (and what is kept or shared has to stay where its name is found: AT_, RT_)
+    const own = (n) => !outside.has(n) && !n.startsWith('$') && !/^(AT|RT)_/.test(n);
     // a list only this code uses: numbers in vmS, texts nobody changes in vmT (these may be used elsewhere as well)
     const region = (n) => {
         if (mine.has(n)) return mine.get(n); const l = lists.get(n), text = T.has('l ' + n); let r = null;

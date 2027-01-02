@@ -14,7 +14,7 @@ function witsClear() { let i = 0; WLT = []; WMO = []; WTI = []; WGX = []; WGZ = 
 // who does what when a battle begins, of side at: the two fastest over the fields make for the point, the next one goes round, the slow ones cover (battles against the same crews with their parts by number: 17 points better, 84 battles; the toughest at the point: 17 worse)
 function roles(at) {
   let n = 0, i = 0, e = 0, q = 0, d = 0;
-  while (n < 3) { n++; e = 0; q = 0; i = 0; while (i < NU) { i++; if (UTM[i] == at && WRO[i] == 1 && (i != PL || auP == 1)) { d = TKS[TNK[i] * SPN - SPN + 5]; if (d > q) { q = d; e = i; } } } if (e > 0) { WRO[e] = 0; if (n == 3) WRO[e] = 2; } }
+  while (n < 3) { n++; e = 0; q = 0; i = 0; while (i < NU) { i++; if (UTM[i] == at && WRO[i] == 1 && UBO[i] == 1) { d = TKS[TNK[i] * SPN - SPN + 5]; if (d > q) { q = d; e = i; } } } if (e > 0) { WRO[e] = 0; if (n == 3) WRO[e] = 2; } }
 }
 // a crew gets a (new) tank
 function witsNew(ac) { let i = 0; while (i < 16) { i++; if (WLT[i] == ac) WLT[i] = 0; } WLT[ac] = 0; WMO[ac] = 0; WTI[ac] = 0; WRO[ac] = 1; WBK[ac] = 0; WTR[ac] = 0; WSP[ac] = 6; WHT[ac] = 0; }
@@ -37,8 +37,8 @@ let wpC = 0, wpS = 0, wpN = 0, wpB = 0, wpX = 0, wpZ = 0, wpT = 0, wpR = 0, wpO 
 function planStep(adt) {
   let i = 0, c = wpC, b = mapN * FGN - FGN, x = 0, z = 0;
   wpR -= adt; if (wpR < 0) { wpR = 3; parts(1); parts(2); }
-  if (c == 0) { while (i < NU && c == 0) { i++; wpT = mod(wpT, NU) + 1; if (UAL[wpT] > 0 && WMO[wpT] == 0 && (wpT != PL || auP == 1)) c = wpT; } if (c > 0) { wpC = c; wpS = 0; wpN = 0; wpB = -99; wpX = TPX[c]; wpZ = TPZ[c]; looked(c); } }
-  else if (UAL[c] == 0) wpC = 0;
+  if (c == 0) { while (i < NU && c == 0) { i++; wpT = mod(wpT, NU) + 1; if (UAL[wpT] > 0 && WMO[wpT] == 0 && UBO[wpT] == 1) c = wpT; } if (c > 0) { wpC = c; wpS = 0; wpN = 0; wpB = -99; wpX = TPX[c]; wpZ = TPZ[c]; looked(c); } }
+  else if (UAL[c] == 0 || UBO[c] == 0) wpC = 0;
   else if (wpS == 0) {
     i = 0; while (i < 3) { i++; wpN++; place(c, wpN); }
     if (wpN > 5 + WIT[UTM[c]] * 5) {
@@ -86,7 +86,7 @@ function place(ac, an) {
 function parts(at) {
   let i = 0, n = 0, w = 2, e = 0, f = 0, d = 0, p = 1000000000, q = 0, b = mapN * FGN - FGN;
   if (cpO == at) w = 1; else if (cpO > 0 && WIT[at] > 1) w = 3;
-  while (i < NU) { i++; if (UTM[i] == at && UAL[i] > 0 && (i != PL || auP == 1)) { d = (TPX[i] - FGT[b + 1]) * (TPX[i] - FGT[b + 1]) + (TPZ[i] - FGT[b + 2]) * (TPZ[i] - FGT[b + 2]); if (WRO[i] == 0) { n++; if (d >= q) { q = d; f = i; } } else if (d < p && AIT[i] == 0) { p = d; e = i; } } }
+  while (i < NU) { i++; if (UTM[i] == at && UAL[i] > 0 && UBO[i] == 1) { d = (TPX[i] - FGT[b + 1]) * (TPX[i] - FGT[b + 1]) + (TPZ[i] - FGT[b + 2]) * (TPZ[i] - FGT[b + 2]); if (WRO[i] == 0) { n++; if (d >= q) { q = d; f = i; } } else if (d < p && AIT[i] == 0) { p = d; e = i; } } }
   if (n < w && e > 0) { WRO[e] = 0; WMO[e] = 0; } if (n > w && f > 0) { WRO[f] = 1; WMO[f] = 0; }
 }
 // how far tank ac has to back (m) until tank ae does not see it any more; 0: there is no such place

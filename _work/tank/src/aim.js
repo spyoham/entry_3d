@@ -11,7 +11,7 @@ let viM = 0, viA = 0, viP = 0, viD = 2, viZ = 1, viS = 0, msK = 1, viY = 0, VWD 
 let rgW = 0, rgV = 0, rgL = 0;
 let rgS = 400, rgT = 0, rgG = 0, tgD = 0, gmU = 0, gmV = 0, gmO = 0, gmD = 0, gmC = 0, gmH = 0;
 // the keys of the last picture: only what has just gone down counts (kyN: the key's code)
-let KYO = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], kyN = 0, msO = 0, msN = 0;
+let KYO = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], kyN = 0, msO = 0, msN = 0;
 // what the keys have set going (they are War Thunder's as far as there is the same thing here): the speed that is held (-1 back, 0 none, 1 2 3 a third, two thirds, all); 1: the eye looks about by itself (C), where it was before; 1: they are mending (F), how long F has been held; how long J has been held;
 // 1: the engine is off, seconds until it runs; 1: it makes smoke, for how long still (s), until the next puff, the next cloud, whose group; seconds until the fire is out; the binoculars' power
 let crU = 0, lkF = 0, lkA = 0, lkP = 0, rpO = 0, rpH = 0, jmT = 0, egO = 0, egT = 0, esO = 0, esL = 0, esN = 0, esC = 0, esG = 17, esK = 0, exT = 0, viB = 1, viE = 99;
@@ -23,7 +23,7 @@ function M_ONE(q, i) { if (key(q)) { if (KYO[i] == 0) { KYO[i] = 1; kyN = q; } }
 function keysOnce() {
   let b = 0;
   kyN = 0;
-  M_ONE(13, 1); M_ONE(27, 2); M_ONE(49, 3); M_ONE(50, 4); M_ONE(51, 5); M_ONE(52, 6); M_ONE(53, 7); M_ONE(54, 8); M_ONE(16, 9); M_ONE(86, 10); M_ONE(88, 11); M_ONE(77, 12); M_ONE(80, 13); M_ONE(72, 14); M_ONE(37, 15); M_ONE(38, 16); M_ONE(39, 17); M_ONE(40, 18); M_ONE(81, 19); M_ONE(69, 20); M_ONE(84, 21); M_ONE(71, 22); M_ONE(82, 23); M_ONE(90, 24); M_ONE(66, 25); M_ONE(70, 26); M_ONE(73, 27); M_ONE(32, 28);
+  M_ONE(13, 1); M_ONE(27, 2); M_ONE(49, 3); M_ONE(50, 4); M_ONE(51, 5); M_ONE(52, 6); M_ONE(53, 7); M_ONE(54, 8); M_ONE(16, 9); M_ONE(86, 10); M_ONE(88, 11); M_ONE(77, 12); M_ONE(80, 13); M_ONE(72, 14); M_ONE(37, 15); M_ONE(38, 16); M_ONE(39, 17); M_ONE(40, 18); M_ONE(81, 19); M_ONE(69, 20); M_ONE(84, 21); M_ONE(71, 22); M_ONE(82, 23); M_ONE(90, 24); M_ONE(66, 25); M_ONE(70, 26); M_ONE(73, 27); M_ONE(32, 28); M_ONE(55, 29); M_ONE(56, 30); M_ONE(57, 31); M_ONE(48, 32); M_ONE(79, 33); M_ONE(75, 34);
   if (mouseDown()) b = 1; if (mod($M_BUTTONS, 2) == 1) b = 1; msN = 0; if (b == 1 && msO == 0) msN = 1; msO = b;
 }
 // ---- what the player wants of the tank
@@ -66,12 +66,12 @@ function hands(adt) {
   if (kyN == 82 && rgT <= 0) { rgT = 1.1; if (TKS[k + 42] == 1) rgT = 1.8; if (TKS[k + 42] == 2) { rgT = 0.25; cue(Q_LASE, 0, 0); } }
   if (viM == 1) { if (kyN == 90) rgS -= 50; if (kyN == 88) rgS += 50; if (rgS < 0) rgS = 0; if (rgS > 2000) rgS = 2000; }
   x = wrap(viA - rgV); rgV = viA * 1; if (Math.abs(x) > 3) x = 0; rgW += (x / adt - rgW) * (1 - 1 / (1 + adt * 4)); y = 0; if (TKS[k + 44] == 1 && viM == 1 && UAL[c] > 0 && Math.abs(rgW) < 6) y = rgW * timeOf(shellOf(c), rgS); rgL += (y - rgL) * (1 - 1 / (1 + adt * 6));
-  if (key(32) && UAL[c] > 0) rattle(c, adt);
+  if (key(32) && UAL[c] > 0) { rattle(c, adt); mgP = 1; }
   // (Enter: for those without a mouse button)
   b = 0; if (msO == 1 && ($M_LOCK == 1 || lkN > 2)) b = 1; if (kyN == 13) b = 1;
-  if (b == 1 && UAL[c] > 0 && URL[c] <= 0 && USG[c] <= 0 && UBR[c] > 0 && AMO[UCH[c]] > 0) { AMO[UCH[c]] -= 1; fire(c); viS = 1; if (AMO[UCH[c]] < 1) { q = 1; while (q <= TKS[k + 27]) { if (AMO[q] > 0) { UCH[c] = q; USH[c] = q; q = 9; } q++; } } scS += 1; }
+  if (b == 1 && UAL[c] > 0 && URL[c] <= 0 && USG[c] <= 0 && UBR[c] > 0 && AMO[UCH[c]] > 0) { AMO[UCH[c]] -= 1; fire(c); viS = 1; if (AMO[UCH[c]] < 1) { q = 1; while (q <= TKS[k + 27]) { if (AMO[q] > 0) { UCH[c] = q; USH[c] = q; q = 9; } q++; } } }
 }
-let AMO = [0, 0, 0, 0, 0];
+let AMO = [0, 0, 0, 0, 0], mgP = 0;
 // how long it takes to mend all that is broken in tank ac (s)
 function broken(ac) { let c = ac * 1, t = 0; if (UKL[c] > 0) t += UKL[c]; if (UKR[c] > 0) t += UKR[c]; if (UEN[c] < 1 || UGB[c] < 1 || UBR[c] < 1 || UTG[c] < 1) t += 18 - UMN[c]; return t; }
 // oil sprayed into the exhaust: a trail of white smoke
