@@ -1805,9 +1805,9 @@ export class Compiler {
 
     arith(op, a, b, cx) {
         const imp = a.imp || b.imp;
-        // (In a work with loops for the graphics card: a value nothing is known of yet says nothing of the sum either.
-        // Taken for a possible text, as ever elsewhere, it would keep a function called further down off the card.)
-        const unseen = this.anyGpu && (a.t === 0 || b.t === 0) && ((a.t | b.t) & ~N) === 0;
+        // A value nothing is known of yet says nothing of the sum either. Taken for a possible text, it would stay one
+        // (types only ever widen), and every function emitted before its callers would add by way of the slow road.
+        const unseen = (a.t === 0 || b.t === 0) && ((a.t | b.t) & ~N) === 0;
         if (op === 'PLUS' && unseen && !this.final) return { c: '0', t: 0, imp };
         if (op === 'PLUS') {
             const an = isNum(a.t);
