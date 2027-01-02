@@ -6,6 +6,7 @@ import { B, isBool } from '../read.mjs';
 import { Writer } from '../write.mjs';
 import { readBody, readerFor } from '../body.mjs';
 import { sameList } from '../kit/exact.mjs';
+import { esc, unesc, quoted, unquoted, quoteEnd } from '../words.mjs';
 
 const param = (id, yes) => ({ type: yes ? 'function_field_boolean' : 'function_field_string', params: [{ type: `${yes ? 'boolean' : 'string'}Param_${id}`, params: [] }, null] });
 export const project = {
@@ -45,5 +46,12 @@ if (process.argv[1]?.normalize('NFC').endsWith('보기.mjs')) {
         d.p.forEach((p, i) => { if (p[0] === 'b') look(sample(type, { [i]: null })); });
     }
     console.log(`${Object.keys(BLOCKS).length}블록, ${n}번: 틀림 ${bad}, 표에 있는데 그대로 적은 것 ${plain}`);
-    process.exitCode = bad ? 1 : 0;
+    // 모든 글자가 글로 갔다가 그대로 돌아오고, 눈에 안 보이는 글자는 글에 그대로 적히지 않는가
+    let odd = 0;
+    for (let c = 0; c < 65536; c++) for (const s of [String.fromCharCode(c), 'a' + String.fromCharCode(c) + 'b', '\\' + String.fromCharCode(c), String.fromCharCode(c) + 'u0041']) {
+        const q = quoted(s), e = esc(s);
+        if (unquoted(q) !== s || quoteEnd(q, 0) !== q.length - 1 || unesc(e) !== s || /[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029\ufeff]/.test(q + e) || !(q + e).isWellFormed()) { if (odd++ < 5) console.log('글자', c, JSON.stringify([s, q, e])); }
+    }
+    console.log(`글자 65536개: 틀림 ${odd}`);
+    process.exitCode = bad || odd ? 1 : 0;
 }

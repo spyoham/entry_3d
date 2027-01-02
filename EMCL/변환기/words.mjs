@@ -3,10 +3,14 @@
 export function esc(name) {
     let s = String(name ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"').replace(/\{(\d+)\}$/, '\\{$1}').replace(/^=(?=.)/, '\\=').replace(/^ | $/g, '\\s');
     if (!balanced(s)) s = s.replace(/[()[\]]/g, '\\$&');
-    return s || '\\e';
+    return asCode(s) || '\\e';
 }
+/** 눈에 보이지 않거나 편집기를 거치면 바뀌는 글자(제어 문자, 짝 없는 반쪽 글자)는 \u0007 꼴로 */
+const ODD = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ufeff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const asCode = (s) => s.replace(ODD, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+const byCode = /\\u([0-9a-fA-F]{4})|\\(.)/gs, back = (names) => (_, code, c) => (code ? String.fromCharCode(parseInt(code, 16)) : c in names ? names[c] : c);
 const unescOne = { n: '\n', s: ' ', e: '' };
-export const unesc = (s) => s.replace(/\\(.)/gs, (_, c) => (c in unescOne ? unescOne[c] : c));
+export const unesc = (s) => s.replace(byCode, back(unescOne));
 const PAIR = { '(': ')', '[': ']' };
 /** s[i] 는 여는 괄호: 짝이 되는 닫는 괄호의 자리, 없으면 -1 */
 export function closing(s, i) {
@@ -22,8 +26,8 @@ export function closing(s, i) {
 export function quoteEnd(s, i) { for (let k = i + 1; k < s.length; k++) { if (s[k] === '\\') k++; else if (s[k] === '"') return k; } return -1; }
 function balanced(s) { for (let k = 0; k < s.length; k++) { const c = s[k]; if (c === '\\') k++; else if (PAIR[c]) { k = closing(s, k); if (k < 0) return false; } else if (c === ')' || c === ']') return false; } return true; }
 
-export const quoted = (v) => `"${String(v ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')}"`;
-export const unquoted = (s) => s.slice(1, -1).replace(/\\(.)/gs, (_, c) => ({ n: '\n', r: '\r', t: '\t' })[c] ?? c);
+export const quoted = (v) => `"${asCode(String(v ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t'))}"`;
+export const unquoted = (s) => s.slice(1, -1).replace(byCode, back({ n: '\n', r: '\r', t: '\t' }));
 
 /* ---- 조사: 블록의 '을(를)' 은 앞말에 맞는 하나로 적고, 읽을 때는 어느 쪽이든 받습니다 ---- */
 const JOSA = { '㉠': ['을', '를'], '㉡': ['이', '가'], '㉢': ['으로', '로'], '㉣': ['과', '와'], '㉤': ['이라고', '라고'] };

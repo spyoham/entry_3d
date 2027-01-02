@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:">
+<title>EMCL 변환기</title>
+<!-- EMCL 표기: ETUMS 님이 고안. 변환기: spyoham, AGPL-3.0. 이 파일은 변환기/make-page.mjs 가 만듦: 고칠 때는 변환기/page/ 를 고칠 것 -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111715);--ink:light-dark(#14211b,#e6eeea);--soft:light-dark(#5a6a62,#9db0a6);--line:light-dark(#cfd9d3,#2f3b36);--side:light-dark(#f1f5f2,#18201d);--field:light-dark(#0c7a55,#0a5c41);--go:light-dark(#0c7a55,#2fae80);--on-go:light-dark(#fff,#06140e);--bad:light-dark(#b3261e,#ff9a8f);--bad-bg:light-dark(#fdecea,#3a1b18)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+button,.pick{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,.pick:hover{border-color:var(--go)}
+button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--go);border-color:var(--go);color:var(--on-go)}
+:focus-visible{outline:3px solid light-dark(#f08a00,#ffb74a);outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.pick:focus-within{outline:3px solid light-dark(#f08a00,#ffb74a);outline-offset:2px}
+
+#top{background:var(--field);color:#fff;padding:10px max(16px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+#top h1{font-size:20px;line-height:1.2;margin:0;margin-right:auto}
+#top .pick{background:transparent;color:#fff;border-color:#ffffff88}
+#top .pick:hover{background:#ffffff22;border-color:#fff}
+
+#drop{flex:1;background:var(--field);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:16px}
+#drop svg{width:min(560px,100%);height:auto}
+#drop h2{font-size:clamp(26px,4.4vw,40px);line-height:1.15;margin:0;text-wrap:balance}
+#drop p{margin:0;max-width:34em;text-wrap:pretty}
+#drop .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#drop .pick{background:#fff;color:#0b5d41;border-color:#fff}
+#drop .pick.second{background:transparent;color:#fff;border-color:#ffffff99}
+
+#work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#edit{position:relative;display:flex;overflow:hidden;min-height:320px}
+#nums{flex:none;width:5.2em;overflow:hidden;position:relative;color:var(--soft);background:var(--side);font:14px/21px Consolas,"D2Coding",Menlo,monospace;text-align:right;user-select:none}
+#nums div{position:absolute;right:10px;left:0;white-space:pre}
+#nums b{color:var(--bad)}
+#text{flex:1;border:0;margin:0;resize:none;padding:10px 12px;background:var(--bg);color:var(--ink);font:14px/21px Consolas,"D2Coding",Menlo,monospace;white-space:pre;overflow:auto;tab-size:2}
+#text:focus-visible{outline-offset:-3px}
+#side{background:var(--side);border-left:1px solid var(--line);padding:18px;overflow:auto;display:flex;flex-direction:column;gap:18px}
+#side h2{font-size:18px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+#side p{margin:0}
+.soft{color:var(--soft);font-size:14px}
+.stack{display:grid;gap:8px}
+#modes{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:0;padding:0}
+#modes label{position:relative;min-height:44px;display:grid;place-items:center;cursor:pointer;background:var(--bg)}
+#modes input{position:absolute;opacity:0}
+#modes label:has(:checked){background:var(--ink);color:var(--bg);font-weight:600}
+#modes label:has(:focus-visible){outline:3px solid #f08a00;outline-offset:-3px}
+label.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+label.check input{width:20px;height:20px;accent-color:var(--go);flex:none}
+#says{display:grid;gap:12px}
+.bad{background:var(--bad-bg);border-radius:8px;padding:12px 14px;display:grid;gap:8px}
+.bad strong{color:var(--bad)}
+.bad ul,details ul{margin:0;padding-left:1.1em;font-size:14px;overflow-wrap:anywhere}
+.bad button.line{display:block;width:100%;text-align:left;min-height:0;padding:8px 10px;font-weight:400;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bad button.line b{color:var(--bad)}
+#foot{font-size:13px;color:var(--soft);margin-top:auto}
+#drop .foot{font-size:14px;opacity:.9}
+#over{position:fixed;inset:0;background:#0c7a55e6;color:#fff;display:grid;place-items:center;font-size:30px;font-weight:700;z-index:5;pointer-events:none;text-align:center;padding:20px}
+#busy{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 18px;z-index:6;font-weight:600}
+@media(max-width:860px){body{height:auto;min-height:100%}#work{grid-template-columns:minmax(0,1fr)}#side{order:-1;border-left:0;border-bottom:1px solid var(--line);overflow:visible}#edit{height:70vh}#nums{width:4.2em}}
+</style>
+</head>
+<body>
+<header id="top" hidden><h1>EMCL 변환기</h1><label class="pick">다른 파일 넣기<input type="file" id="again" multiple></label></header>
+
+<main id="drop">
+  <svg viewBox="0 0 560 190" role="img" aria-label="엔트리 블록과 EMCL 글이 서로 바뀌는 그림">
+    <g font-family="Pretendard,'Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="700" fill="#fff">
+      <path d="M18 24h206a17 17 0 0 1 0 34H46l-8 8-8-8H18a17 17 0 0 1 0-34z" fill="#00a63f" stroke="#067a33" stroke-width="1.5"/><circle cx="21" cy="41" r="12" fill="#fff"/><path d="M17.500 34.500v13l10-6.500z" fill="#00a63f"/><text x="42" y="46">시작하기 버튼을 클릭했을 때</text>
+      <path d="M20 62h10l8 8 8-8h152v32H62l-8 8-8-8H36v36h10l8 8 8-8h136v22H46l-8 8-8-8H20z" fill="#1f8fd6" stroke="#15699f" stroke-width="1.5"/><text x="52" y="84">10 번 반복하기</text>
+      <path d="M36 96h10l8 8 8-8h146v32H62l-8 8-8-8H36z" fill="#9b5ae0" stroke="#7239ad" stroke-width="1.500"/><text x="68" y="118">x 를 5 만큼 바꾸기</text>
+    </g>
+    <g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M244 78h56m-14-14 14 14-14 14"/><path d="M300 118h-56m14-14-14 14 14 14"/></g>
+    <rect x="330" y="16" width="222" height="160" rx="8" fill="#fff"/>
+    <g font-family="Consolas,D2Coding,Menlo,monospace" font-size="15" fill="#14211b"><text x="346" y="48" fill="#067a33">:: start ::</text><text x="346" y="78" fill="#15699f">&lt;loop 10&gt;</text><text x="362" y="108" fill="#7239ad">x += 5</text><text x="346" y="138" fill="#15699f">&lt;/loop&gt;</text></g>
+  </svg>
+  <h2>.ent 나 .emcl 파일을 여기에 놓으세요</h2>
+  <p>엔트리 작품은 EMCL 글로, EMCL 글은 엔트리 작품으로 바로 바뀝니다.</p>
+  <div class="row"><label class="pick">파일 고르기<input type="file" id="first" multiple></label><label class="pick second">폴더 고르기<input type="file" id="folder" webkitdirectory></label><button type="button" class="pick second" id="blank">빈 글에서 시작하기</button></div>
+  <p id="wrong" role="alert" hidden></p>
+  <p class="foot">파일은 이 컴퓨터 밖으로 나가지 않습니다. 인터넷 없이도 됩니다.<br>EMCL 표기: ETUMS 님 · 변환기: spyoham (AGPL-3.0)</p>
+</main>
+
+<main id="work" hidden>
+  <div id="edit"><div id="nums" aria-hidden="true"><div></div></div><textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="EMCL 글"></textarea></div>
+  <aside id="side">
+    <div><h2 id="name"></h2><p class="soft" id="about"></p></div>
+    <div id="says" role="status"></div>
+    <div class="stack" id="saves">
+      <button type="button" id="saveEnt">엔트리 작품(.ent) 받기</button>
+      <button type="button" id="saveText">EMCL 글(.emcl) 받기</button>
+      <button type="button" id="saveAll">그림·소리까지 모두(.zip) 받기</button>
+      <button type="button" id="copy">글 복사하기</button>
+      <label class="check"><input type="checkbox" id="auto">파일을 넣으면 바로 내려받기</label>
+    </div>
+    <div class="stack"><div id="modes" role="radiogroup" aria-label="글의 모드"><label><input type="radio" name="mode" id="ko" value="ko" checked>일반</label><label><input type="radio" name="mode" id="en" value="en">전문</label></div>
+      <p class="soft">일반은 블록에 적힌 글 그대로, 전문은 짧은 약자입니다.</p></div>
+    <p class="soft" id="tip"></p>
+    <p id="foot">EMCL 표기: ETUMS 님 · 변환기: spyoham (AGPL-3.0). 파일은 이 컴퓨터 밖으로 나가지 않습니다.</p>
+  </aside>
+</main>
+<div id="over" hidden>여기에 놓으세요</div>
+<div id="busy" role="status" hidden>바꾸는 중…</div>
+
+<script>
+/*CORE*/
+{
+const $ = (id) => document.getElementById(id), LONG = 1500000, ROW = 21;
+const BLANK = { ko: '<!CLTYPE EMCL 1.0>\n<EMCL>\n<head>\n  작품 "새 작품" 속도 60\n  변수 (점수) = 0\n</head>\n\n<장면 "장면 1">\n  <글상자 "점수판">\n    글 "0점"\n    설정 x 0, y 100, 글꼴 "bold 20px Nanum Gothic"\n\n    :: 시작하기 버튼을 클릭했을 때 ::\n    <반복 계속>\n      ((점수) & "점") 라고 글쓰기\n    </반복>\n\n    :: 마우스를 클릭했을 때 ::\n    [점수] 에 1 만큼 더하기\n  </글상자>\n</장면>\n</EMCL>\n', en: '<!CLTYPE EMCL 1.0 전문>\n<EMCL>\n<head>\n  work "새 작품" speed 60\n  var (점수) = 0\n</head>\n\n<scene "장면 1">\n  <textbox "점수판">\n    text "0점"\n    set x 0, y 100, font "bold 20px Nanum Gothic"\n\n    :: start ::\n    <loop>\n      text = (점수) & "점"\n    </loop>\n\n    :: click ::\n    (점수) += 1\n  </textbox>\n</scene>\n</EMCL>\n' };
+
+/* ---- 변환은 일꾼이 함 (큰 작품에서도 화면이 멈추지 않게). 일꾼을 못 쓰는 브라우저에서는 여기서 */
+let worker = null, here = null, last = 0;
+const waits = new Map();
+function inPage() { worker = null; here ??= CORE(); for (const [id, w] of [...waits]) { waits.delete(id); here[w.what](...w.args).then(w.ok, w.no); } }
+try {
+    worker = new Worker(URL.createObjectURL(new Blob([`const api=(${CORE})();onmessage=async({data:[id,what,args]})=>{try{postMessage([id,await api[what](...args)])}catch(e){postMessage([id,null,String(e?.message??e)])}}`], { type: 'text/javascript' })));
+    worker.onmessage = ({ data: [id, got, wrong] }) => { const w = waits.get(id); waits.delete(id); if (wrong === undefined) w?.ok(got); else w?.no(new Error(wrong)); };
+    worker.onerror = inPage;
+} catch { inPage(); }
+const ask = (what, ...args) => new Promise((ok, no) => { const id = ++last; if (!worker) { here[what](...args).then(ok, no); return; } waits.set(id, { what, args, ok, no }); worker.postMessage([id, what, args]); });
+
+/* ---- 지금 보고 있는 작품 */
+let now = null;         // { stem, from: 'ent' | 'emcl' | 'new', text, files, en, objects, blocks, ent, missing }
+let errors = [], jobs = 0;
+window.emcl = { ask, get now() { return now; } };        // (시험과 콘솔에서 쓰라고 내놓은 것)
+const neat = (at) => at.normalize('NFC').replace(/\\/g, '/').replace(/^(\.?\/)+/, ''), base = (at) => at.split('/').pop(), stemOf = (at) => base(at).replace(/(\.emcl)?\.(ent|emcl|zip)$/i, '');
+const el = (tag, body, set = {}) => { const e = Object.assign(document.createElement(tag), set); for (const c of [body ?? []].flat()) e.append(c); return e; };
+const big = () => (now?.text.length ?? 0) > LONG;
+const typed = () => (big() ? now.text : $('text').value);
+const number = (n) => n.toLocaleString('ko-KR');
+
+async function busy(run) { const t = setTimeout(() => { $('busy').hidden = false; }, 250); jobs++; try { return await run(); } finally { clearTimeout(t); if (!--jobs) $('busy').hidden = true; } }
+function stop(message) { if (now) { $('says').replaceChildren(el('div', [el('strong', '바꾸지 못했습니다'), el('p', message)], { className: 'bad' })); $('side').scrollTop = 0; } else { $('wrong').textContent = message; $('wrong').hidden = false; } }
+
+/* ---- 그리기 */
+function numbers() {
+    const t = $('text'), first = Math.floor(Math.max(0, t.scrollTop - 10) / ROW), many = Math.ceil(t.clientHeight / ROW) + 2, all = now?.lines ?? 1, bad = new Set(errors.map((e) => e.line)), box = $('nums').firstChild, out = [];
+    for (let i = first + 1; i <= Math.min(all, first + many); i++) out.push(bad.has(i) ? el('b', `● ${i}`) : String(i), '\n');
+    box.replaceChildren(...out); box.style.top = `${10 + first * ROW - t.scrollTop}px`;
+}
+function countLines() { let n = 1, t = $('text').value; for (let i = t.indexOf('\n'); i >= 0; i = t.indexOf('\n', i + 1)) n++; now.lines = n; }
+function goTo(line) {
+    const t = $('text'), s = t.value; let at = 0;
+    for (let i = 1; i < line; i++) { const k = s.indexOf('\n', at); if (k < 0) break; at = k + 1; }
+    const end = s.indexOf('\n', at); t.focus(); t.setSelectionRange(at, end < 0 ? s.length : end); t.scrollTop = Math.max(0, (line - 1) * ROW - t.clientHeight / 3); t.scrollLeft = 0; numbers();
+}
+function notes(list, title) { return list.length ? [el('details', [el('summary', `${title} (${list.length})`), el('ul', list.slice(0, 200).map((n) => el('li', n)))], { className: 'soft' })] : []; }
+/** extra: 더 알려 줄 것들 */
+function show(extra = []) {
+    $('drop').hidden = true; $('top').hidden = $('work').hidden = false; $('wrong').hidden = true;
+    const long = big(), t = $('text');
+    t.value = long ? now.text.slice(0, now.text.lastIndexOf('\n', 200000)) : now.text; t.readOnly = long; t.scrollTop = 0; countLines();
+    $('name').textContent = now.stem; $(now.en ? 'en' : 'ko').checked = true;
+    about(); says(extra);
+    $('saveEnt').classList.toggle('go', now.from !== 'ent'); $('saveText').classList.toggle('go', now.from === 'ent');
+    $('saves').insertBefore($(now.from === 'ent' ? 'saveText' : 'saveEnt'), $('saves').firstChild);
+    $('tip').textContent = long ? '글이 길어서 앞부분만 보여 줍니다. 고치려면 글을 받아 편집기에서 고친 뒤 다시 넣으세요.' : now.from === 'ent' ? '글을 고치고 .ent 를 받으면 고친 작품이 됩니다. 고치지 않은 블록은 원본 그대로입니다.' : '글을 여기서 바로 고칠 수 있습니다. 그림과 소리 파일도 여기에 놓으면 더해집니다.';
+    numbers();
+}
+function about() { $('about').textContent = [now.objects && `오브젝트 ${number(now.objects.length)}개`, now.blocks && `블록 ${number(now.blocks)}개`, `${number(big() ? now.text.split('\n').length : now.lines)}줄`].filter(Boolean).join(' · '); }
+function says(extra = []) {
+    const out = [];
+    if (errors.length) out.push(el('div', [el('strong', `틀린 곳이 ${errors.length}곳 있습니다`), ...errors.slice(0, 30).map((e) => el('button', [el('b', `${e.line}번째 줄 `), e.message], { type: 'button', className: 'line', onclick: () => goTo(e.line) })), ...(errors.length > 30 ? [el('p', `그 밖에 ${errors.length - 30}곳`, { className: 'soft' })] : [])], { className: 'bad' }));
+    if (now.missing?.length) {
+        const can = now.missing.every(([, c]) => c);
+        out.push(el('div', [el('strong', `파일이 ${now.missing.length}개 모자랍니다`), el('ul', [...now.missing.slice(0, 12).map(([at]) => el('li', at)), ...(now.missing.length > 12 ? [el('li', `그 밖에 ${now.missing.length - 12}개`)] : [])]), el('p', '그 파일들이나 원본 .ent, 모두 받은 .zip 을 여기에 놓으면 이어서 만듭니다.'), ...(can ? [el('button', '빈 그림과 소리로 채워서 만들기', { type: 'button', id: 'fill', onclick: () => busy(() => make(true)) })] : [])], { className: 'bad' }));
+    }
+    $('says').replaceChildren(...out, ...extra);
+}
+
+/* ---- 바꾸기 */
+/** 지금의 글로 .ent 를 만듦. 되면 true */
+async function make(fill = false) {
+    const text = typed(), r = await ask('toEnt', text, now.files, { fill });
+    errors = r.errors ?? []; now.missing = r.missing ?? []; now.text = text;
+    if (!r.bytes) { now.ent = null; says(); numbers(); if (errors.length && !big()) goTo(errors[0].line); return false; }
+    now.ent = r.bytes; now.en = r.en; now.blocks = r.blocks; now.objects = r.objects;
+    for (const [at, body] of r.filled) now.files.set(at, body);
+    about();
+    says([el('p', now.from === 'ent' ? '고친 글로 .ent 를 만들었습니다.' : '.ent 로 바꾸었습니다.'), ...(r.filled.size ? [el('p', `없던 그림과 소리 ${r.filled.size}개는 빈 것으로 채웠습니다. 엔트리에서 바꾸세요.`, { className: 'soft' })] : []), ...notes(r.notes, '알아 둘 것')]); numbers();
+    return true;
+}
+async function fromEnt(file, bytes) {
+    const r = await ask('fromEnt', bytes, { en: now ? now.en : $('en').checked });
+    now = { stem: stemOf(file), from: 'ent', ...r, ent: bytes, missing: [] }; errors = [];
+    show([el('p', 'EMCL 글로 바꾸었습니다.'), ...(r.generic.length ? notes(r.generic.map(([t, n]) => `${t} ${n}개`), '이름 그대로 적은 블록') : []), ...notes(r.notes, '알아 둘 것')]);
+    if ($('auto').checked) save('text');
+}
+/** 이 글이 그 작품을 고친 것인가: 오브젝트의 이름이 절반 넘게 나옴 */
+const related = (text, objects) => objects.length > 0 && objects.filter((n) => text.includes(`"${n.replace(/"/g, '\\"')}"`) || text.includes(`"${n}"`)).length * 2 >= objects.length;
+async function fromText(file, text, files, source) {
+    const extra = [], kept = files.has('원본/작품.ent');
+    let more = new Map(), why = '';
+    if (source && !kept) { const r = await ask('fromEnt', source.body, {}); if (related(text, r.objects)) { more = r.files; why = `'${base(source.at)}' 를 원본으로 삼아, 고치지 않은 블록은 그대로 두었습니다.`; } else why = `'${base(source.at)}' 는 다른 작품 같아서 쓰지 않았습니다.`; }
+    else if (!kept && now?.files.has('원본/작품.ent') && related(text, now.objects ?? [])) { more = now.files; why = `방금 넣은 '${now.stem}' 를 원본으로 삼았습니다.`; }
+    if (why) extra.push(el('p', why, { className: 'soft' }));
+    now = { stem: stemOf(file) === '작품' && files.root ? files.root : stemOf(file), from: 'emcl', text, files: new Map([...more, ...files]), en: /^\s*\ufeff?\s*<!CLTYPE\s+EMCL[^>]*(전문|pro|expert)/i.test(text), missing: [] }; errors = [];
+    show();
+    if (await make()) { $('says').append(...extra); if ($('auto').checked) save('ent'); }
+}
+async function take(list) {
+    if (!list.length) return;
+    let all = [];
+    for (const f of list) if (/\.zip$/i.test(f.at)) for (const [at, body] of await ask('readZip', f.body)) all.push({ at: `${stemOf(f.at)}/${neat(at)}`, body: new Uint8Array(body) }); else all.push(f);
+    all = all.filter((f) => !/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini)/.test(f.at));
+    const depth = (f) => f.at.split('/').length, texts = all.filter((f) => /\.emcl$/i.test(f.at)).sort((a, b) => depth(a) - depth(b) || (base(b.at) === '작품.emcl') - (base(a.at) === '작품.emcl')), ents = all.filter((f) => /\.ent$/i.test(f.at) && !/(^|\/)원본\/작품\.ent$/.test(f.at)).sort((a, b) => depth(a) - depth(b));
+    if (texts.length) {
+        const t = texts[0], root = t.at.slice(0, t.at.length - base(t.at).length), files = new Map(all.filter((f) => f !== t && f.at.startsWith(root) && !/\.(emcl|ent)$/i.test(f.at.slice(root.length).replace(/^원본\/작품\.ent$/, ''))).map((f) => [f.at.slice(root.length), f.body]));
+        files.root = root.split('/').filter(Boolean).pop();
+        // (글과 나란히 놓은 낱낱의 그림·소리는 글에 적힌 자리로)
+        const text = new TextDecoder().decode(t.body);
+        for (const [at, body] of [...files]) if (!at.includes('/')) for (const dir of ['그림', '소리', '자료']) if (text.includes(`"${dir}/${at}"`) && !files.has(`${dir}/${at}`)) files.set(`${dir}/${at}`, body);
+        return fromText(t.at, text, files, ents[0]);
+    }
+    if (ents.length && now?.missing?.length && ents.length === 1) { const r = await ask('fromEnt', ents[0].body, {}); if (related(typed(), r.objects)) { now.files = new Map([...r.files, ...now.files]); await make(); if (now.ent) $('says').append(el('p', `'${base(ents[0].at)}' 를 원본으로 삼았습니다.`, { className: 'soft' })); return; } }
+    if (ents.length) { await fromEnt(ents[0].at, ents[0].body); if (ents.length > 1) $('says').append(el('p', `한 번에 하나씩 바꿉니다. 나머지 ${ents.length - 1}개는 따로 넣어 주세요.`, { className: 'soft' })); return; }
+    if (now) {       // 그림이나 소리만: 글이 찾는 파일에, 아니면 그림/ 소리/ 에
+        const left = new Set((now.missing ?? []).map(([at]) => at)), put = [], rest = [], ext = (at) => at.split('.').pop().toLowerCase();
+        const set = (at, f) => { now.files.set(at, f.body); left.delete(at); put.push(base(at) === neat(base(f.at)) ? at : `${base(f.at)} → ${at}`); };
+        for (const f of all) { const at = [...left].find((a) => base(a) === neat(base(f.at))); if (at) set(at, f); else rest.push(f); }
+        // (이름이 달라도, 모자라는 것과 남은 것이 그 종류에 하나씩뿐이면 그것)
+        for (const f of rest) { const b = neat(base(f.at)), one = [...left].filter((a) => ext(a) === ext(b)), at = one.length === 1 && rest.filter((g) => ext(g.at) === ext(b)).length === 1 ? one[0] : /\.(png|jpe?g|svg|gif|bmp|webp)$/i.test(b) ? `그림/${b}` : /\.(mp3|wav|ogg|m4a)$/i.test(b) ? `소리/${b}` : /\.(txt|csv|json)$/i.test(b) ? `자료/${b}` : null; if (at) set(at, f); }
+        if (!put.length) throw new Error('.ent, .emcl, .zip 파일이나 그림·소리 파일을 넣어 주세요');
+        await make(); $('says').append(el('p', `넣은 파일: ${put.join(', ')}`, { className: 'soft' })); return;
+    }
+    throw new Error(list.length === 1 ? `'${base(list[0].at)}' 는 .ent 나 .emcl 파일이 아닙니다` : '넣은 것 가운데 .ent 나 .emcl 파일이 없습니다');
+}
+const give = (list) => busy(async () => { try { await take(list); } catch (e) { stop(e.message); } });
+
+/* ---- 내려받기 */
+function download(name, body) { const a = el('a', null, { href: URL.createObjectURL(new Blob([body])), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+const save = (what) => busy(async () => {
+    try {
+        if (what === 'text') return download(`${now.stem}.emcl`, typed());
+        if (what === 'all') return download(`${now.stem} EMCL.zip`, await ask('bundle', typed(), now.files));
+        if ((now.ent && typed() === now.text) || await make()) download(now.from === 'ent' ? `${now.stem} 고침.ent` : `${now.stem}.ent`, now.ent);
+    } catch (e) { stop(e.message); }
+});
+$('saveEnt').onclick = () => save('ent'); $('saveText').onclick = () => save('text'); $('saveAll').onclick = () => save('all');
+$('copy').onclick = async () => { const s = typed(), b = $('copy'); try { await navigator.clipboard.writeText(s); } catch { const t = $('text'); if (big()) { stop('글이 길어 복사하지 못했습니다. 파일로 받아 주세요'); return; } t.select(); document.execCommand('copy'); } b.textContent = '복사했습니다'; setTimeout(() => { b.textContent = '글 복사하기'; }, 1500); };
+for (const id of ['ko', 'en']) $(id).onchange = () => busy(async () => {
+    const en = id === 'en', back = () => { $(now.en ? 'en' : 'ko').checked = true; };
+    if (now.from === 'new' && typed() === BLANK[now.en ? 'en' : 'ko']) { now.en = en; now.text = BLANK[id]; show(); return; }
+    try {
+        const same = typed() === now.text, r = await ask('otherMode', typed(), now.files, { en, fill: false });
+        if (!r.text) { errors = r.errors ?? []; now.missing = r.missing ?? []; says(errors.length ? [el('p', '틀린 곳을 고치면 모드를 바꿀 수 있습니다.')] : []); numbers(); back(); return; }
+        errors = []; now = { ...now, ...r, ent: same ? now.ent : null, missing: [] }; show([el('p', `${en ? '전문' : '일반'} 모드로 바꾸었습니다.`)]);
+    } catch (e) { back(); stop(e.message); }
+});
+$('blank').onclick = () => { now = { stem: '새 작품', from: 'new', text: BLANK.ko, files: new Map(), en: false, ent: null, missing: [] }; errors = []; show(); $('text').focus(); };
+try { $('auto').checked = localStorage.emclAuto === '1'; $('auto').onchange = () => { localStorage.emclAuto = $('auto').checked ? '1' : '0'; }; } catch { /* 기억하지 못할 뿐 */ }
+
+/* ---- 편집 칸 */
+$('text').onscroll = numbers;
+$('text').oninput = () => { countLines(); about(); numbers(); };
+$('text').onkeydown = (e) => { if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !$('text').readOnly) { e.preventDefault(); document.execCommand('insertText', false, '  '); } if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save('ent'); } };
+new ResizeObserver(numbers).observe($('text'));
+addEventListener('beforeunload', (e) => { if (now && !big() && $('text').value !== now.text) e.preventDefault(); });
+
+/* ---- 넣기: 고르기, 끌어다 놓기 (폴더도) */
+const body = async (f, at) => ({ at: neat(at ?? f.webkitRelativePath ?? '') || neat(f.name), body: new Uint8Array(await f.arrayBuffer()) });
+for (const id of ['first', 'again', 'folder']) $(id).onchange = async () => { const list = await Promise.all([...$(id).files].map((f) => body(f, f.webkitRelativePath || f.name))); $(id).value = ''; give(list); };
+async function walk(entry, at = '') {
+    if (entry.isFile) return [await body(await new Promise((ok, no) => entry.file(ok, no)), at + entry.name)];
+    const reader = entry.createReader(), out = [];
+    for (;;) { const some = await new Promise((ok, no) => reader.readEntries(ok, no)); if (!some.length) break; for (const e of some) out.push(...await walk(e, `${at}${entry.name}/`)); }
+    return out;
+}
+let deep = 0;
+const files = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+addEventListener('dragenter', (e) => { if (files(e)) { e.preventDefault(); deep++; $('over').hidden = false; } });
+addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+addEventListener('dragleave', (e) => { if (files(e) && --deep <= 0) { deep = 0; $('over').hidden = true; } });
+addEventListener('drop', async (e) => {
+    if (!files(e)) return;
+    e.preventDefault(); deep = 0; $('over').hidden = true;
+    const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean), plain = [...e.dataTransfer.files];
+    try { give(entries.length ? (await Promise.all(entries.map((x) => walk(x)))).flat() : await Promise.all(plain.map((f) => body(f, f.name)))); } catch (x) { stop(`파일을 읽지 못했습니다: ${x.message}`); }
+});
+}
+</script>
+</body>
+</html>
