@@ -1,0 +1,24 @@
+// Two players on the accelerator's own line to a stand-in for Entry's server (../accel/test/cvserver.mjs), all in this process: do they find each other, and does the hall say so when the server does not know the work's real-time variables?
+// (That is how a work stands after it has been shared on the site or its title was changed there: the site sends it without its variables, and the server forgets them until the work is saved in the editor again.)
+//   ACCEL=out/accel114 node test/served.mjs out/test.ent [js | entry]
+import path from 'node:path'; import url from 'node:url'; import { start, HERE } from './lib.mjs'; import { CvServer, Net } from '../../accel/test/cvserver.mjs';
+const [work = 'out/test.ent', mode = 'js'] = process.argv.slice(2), { CloudLink } = await import(url.pathToFileURL(path.join(process.env.ACCEL ? path.resolve(process.env.ACCEL) : path.join(HERE, '../../accel'), 'src/cloud.js')).href);
+const t0 = performance.now(); let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? 'ok   ' : 'WRONG', t); };
+const ws = []; for (const name of ['장갑대장', '푸른별']) { const w = await start(work, { clock: 'frame', mode }); w.name = name; ws.push(w); }
+const N = (w, l) => w.items(l).map(Number), live = [...ws[0].vm.model.globals, ...ws[0].vm.model.lists].filter((v) => v.isRealTime), lists = new Set(ws[0].vm.model.lists.map((v) => v.id));
+const joined = (known) => {
+    const server = new CvServer(known ? live.map((v) => (lists.has(v.id) ? { id: v.id, variableType: 'list', array: [] } : { id: v.id, variableType: 'variable', value: v.value ?? '~' })) : [], { seq: 1000 }), net = new Net(server);
+    for (const w of ws) { const link = new CloudLink({ WebSocket: net.WebSocket, setTimeout: net.clock.setTimeout, clearTimeout: net.clock.clearTimeout, random: () => 0.5 }); w.vm.cloud.attach(link); link.connect({ url: 'https://cv.test', query: 'x' }); w.link = link; } net.run(); return { server, net };
+};
+const line = (w, n) => { const t = w.items('TX'); return t[n - 1]; };
+let s = joined(false); const step = () => { for (const w of ws) w.one(); s.net.clock.advance(1000 / 60); s.net.run(); }, until = (f, secs) => { let n = 0; while (!f() && n < secs * 60) { step(); n++; } return f(); };
+for (const w of ws) { w.vm.tick(); w.set('tsN', 5); } until(() => ws.every((w) => w.get('state') === 1), 120); for (const w of ws) w.set('rkOn', 1); ws.forEach((w) => w.set('myN', w.name)); console.log('loaded after', ((performance.now() - t0) / 1000).toFixed(1), 's,', live.length, 'real-time variables,', mode);
+// ---- the server does not know them
+ok(ws.every((w) => w.link.state === 'online'), 'the line is there: ' + ws.map((w) => w.link.state).join(' ')); for (const w of ws) w.set('tsW', 1); for (let i = 0; i < 240; i++) { step(); for (const w of ws) { w.set('rkOn', 1); w.set('myN', w.name); } }
+// (only with the computer's own numbers, mode js, in which alone the graphics card is used: the exact ones know no zero with a minus)
+const sees = mode === 'js'; ok(ws.every((w) => w.get('svO') === (sees ? 2 : 1)), (sees ? 'not known to the server: noticed, ' : 'not noticed in this mode, ') + ws.map((w) => w.get('svO')).join(' ')); ok(ws.every((w) => N(w, 'NPA').filter((a) => a < 4).length === 1), 'everybody is alone'); console.log('      ', line(ws[0], 2), '|', line(ws[0], 3)); if (sees) ok(/이어지지/.test(line(ws[0], 2)) && /저장/.test(line(ws[0], 3)), 'and the hall says what to do');
+// ---- it does (as after saving the work again and starting it anew)
+s = joined(true); ok(until(() => ws.every((w) => w.get('svO') === 1), 8), 'known: noticed too, ' + ws.map((w) => w.get('svO')).join(' ')); ok(until(() => ws.every((w) => N(w, 'NPA').filter((a) => a < 4).length === 2), 8), 'they see each other'); for (let i = 0; i < 30; i++) step(); console.log('      ', line(ws[0], 2), '|', line(ws[0], 3)); ok(!/이어지지/.test(line(ws[0], 2)), 'and the hall is quiet about it');
+for (const w of ws) { w.set('tsW', 2); for (let i = 0; i < 40; i++) step(); } ok(until(() => ws.every((w) => w.get('nwR') > 0), 5) && ws[0].get('nwR') === ws[1].get('nwR'), 'in the same room: ' + ws.map((w) => w.get('nwR')).join(' '));
+ok(until(() => ws.every((w) => w.get('state') === 2 && w.get('nwB') === 1), 40), 'the battle has begun for both, tanks ' + ws.map((w) => w.get('nwA')).join(' ')); for (let i = 0; i < 600; i++) step(); const P = ws.map((w) => [N(w, 'TPX'), N(w, 'TPZ')]); let far = 0; for (let c = 0; c < 10; c++) far = Math.max(far, Math.hypot(P[0][0][c] - P[1][0][c], P[0][1][c] - P[1][1][c])); ok(far < 4, `after ten seconds every tank stands at the same place for both (at most ${far.toFixed(2)} m off)`);
+for (const w of ws) if (w.vm.errors.length) { bad++; console.log('errors', w.vm.errors.map((e) => e.message).join('; ')); } console.log(bad ? bad + ' WRONG' : 'all right', 'after', ((performance.now() - t0) / 1000).toFixed(1), 's'); process.exit(bad ? 1 : 0);

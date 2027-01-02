@@ -9,15 +9,21 @@
 let RT_전투원1 = '~', RT_전투원2 = '~', RT_전투원3 = '~', RT_전투원4 = '~', RT_전투원5 = '~', RT_전투원6 = '~', RT_전투원7 = '~', RT_전투원8 = '~', RT_전투원9 = '~', RT_전투원10 = '~', RT_전투원11 = '~', RT_전투원12 = '~';
 let RT_전투원13 = '~', RT_전투원14 = '~', RT_전투원15 = '~', RT_전투원16 = '~', RT_전투원17 = '~', RT_전투원18 = '~', RT_전투원19 = '~', RT_전투원20 = '~', RT_전투원21 = '~', RT_전투원22 = '~', RT_전투원23 = '~', RT_전투원24 = '~';
 let RT_방1 = '~', RT_방2 = '~', RT_방3 = '~', RT_방4 = '~';
+// ---- Does the server know these variables at all? Whoever shares a work on the site, or changes its title there, strikes them off the server's list (the site sends the work without them): then everybody writes on his own computer only, until the work is saved in the editor once more.
+// A zero with a minus tells: it has come back from the server as an ordinary 0, or it has never been there. svO: 0 not known yet, 1 the server has them, 2 it has not; svT: how long ago it was asked (s)
+let RT_서버확인 = 0, svO = 0, svT = 0;
+// (serverLook is not packed: the packed code's memory makes an ordinary 0 of it)
+function serverLook() { svO = 1; if (1 / RT_서버확인 < 0) svO = 2; }
+function serverAsk(adt) { svT += adt; if (svT > 1.3 && svT < 40) { svT = 40; serverLook(); } if (svT > 43 && svO == 2) { svT = 0; post(36, '~'); } }
 // (places 1 .. 24 the players, 25 .. 28 the rooms)
 function rtGet(ai) { let r = '~'; if (ai <= 14) { if (ai <= 7) { if (ai <= 4) { if (ai == 1) r = RT_전투원1; if (ai == 2) r = RT_전투원2; if (ai == 3) r = RT_전투원3; if (ai == 4) r = RT_전투원4; } else { if (ai == 5) r = RT_전투원5; if (ai == 6) r = RT_전투원6; if (ai == 7) r = RT_전투원7; } } else { if (ai <= 11) { if (ai == 8) r = RT_전투원8; if (ai == 9) r = RT_전투원9; if (ai == 10) r = RT_전투원10; if (ai == 11) r = RT_전투원11; } else { if (ai == 12) r = RT_전투원12; if (ai == 13) r = RT_전투원13; if (ai == 14) r = RT_전투원14; } } } else { if (ai <= 21) { if (ai <= 18) { if (ai == 15) r = RT_전투원15; if (ai == 16) r = RT_전투원16; if (ai == 17) r = RT_전투원17; if (ai == 18) r = RT_전투원18; } else { if (ai == 19) r = RT_전투원19; if (ai == 20) r = RT_전투원20; if (ai == 21) r = RT_전투원21; } } else { if (ai <= 25) { if (ai == 22) r = RT_전투원22; if (ai == 23) r = RT_전투원23; if (ai == 24) r = RT_전투원24; if (ai == 25) r = RT_방1; } else { if (ai == 26) r = RT_방2; if (ai == 27) r = RT_방3; if (ai == 28) r = RT_방4; } } } return r; }
 // (a write waits for the server, and whatever it stands in waits with it: rtPut is called by postOut only, which a thread of its own works off; everybody else puts what is to be written here, post. What has not gone out yet is replaced by the newer one)
-//   places: 1 .. 24 the players, 25 .. 28 the rooms, 31 what somebody says, 32 the oldest of that goes, 34 a new line in the ranking, 100 + n: line n of it
+//   places: 1 .. 24 the players, 25 .. 28 the rooms, 31 what somebody says, 32 the oldest of that goes, 34 a new line in the ranking, 36 the question to the server, 100 + n: line n of the ranking
 let PSK = [], PSV = [];
 function post(ak, atext) { let i = 0, k = ak * 1, n = PSK.length; if (k < 29) while (i < n) { i++; if (PSK[i] == k) { PSV[i] = atext; k = 0; i = n + 1; } } if (k > 0) { PSK.push(k); PSV.push(atext); } }
 function postOut() {
   let k = PSK[1] * 1, s = PSV[1]; PSK.removeAt(1); PSV.removeAt(1);
-  if (k < 29) rtPut(k, s); else if (k == 31) RT_채팅.push(s); else if (k == 32) { if (RT_채팅.length > 40) RT_채팅.removeAt(1); } else if (k == 34) RT_순위.push(s); else if (k > 100) { if (RT_순위.length >= k - 100) RT_순위[k - 100] = s; }
+  if (k < 29) rtPut(k, s); else if (k == 31) RT_채팅.push(s); else if (k == 32) { if (RT_채팅.length > 40) RT_채팅.removeAt(1); } else if (k == 34) RT_순위.push(s); else if (k == 36) RT_서버확인 = 0 / (0 - k); else if (k > 100) { if (RT_순위.length >= k - 100) RT_순위[k - 100] = s; }
 }
 on('start', 'main', function () { for (;;) { if (PSK.length > 0) postOut(); } });
 function rtPut(ai, atext) { if (ai <= 14) { if (ai <= 7) { if (ai <= 4) { if (ai == 1) RT_전투원1 = atext; if (ai == 2) RT_전투원2 = atext; if (ai == 3) RT_전투원3 = atext; if (ai == 4) RT_전투원4 = atext; } else { if (ai == 5) RT_전투원5 = atext; if (ai == 6) RT_전투원6 = atext; if (ai == 7) RT_전투원7 = atext; } } else { if (ai <= 11) { if (ai == 8) RT_전투원8 = atext; if (ai == 9) RT_전투원9 = atext; if (ai == 10) RT_전투원10 = atext; if (ai == 11) RT_전투원11 = atext; } else { if (ai == 12) RT_전투원12 = atext; if (ai == 13) RT_전투원13 = atext; if (ai == 14) RT_전투원14 = atext; } } } else { if (ai <= 21) { if (ai <= 18) { if (ai == 15) RT_전투원15 = atext; if (ai == 16) RT_전투원16 = atext; if (ai == 17) RT_전투원17 = atext; if (ai == 18) RT_전투원18 = atext; } else { if (ai == 19) RT_전투원19 = atext; if (ai == 20) RT_전투원20 = atext; if (ai == 21) RT_전투원21 = atext; } } else { if (ai <= 25) { if (ai == 22) RT_전투원22 = atext; if (ai == 23) RT_전투원23 = atext; if (ai == 24) RT_전투원24 = atext; if (ai == 25) RT_방1 = atext; } else { if (ai == 26) RT_방2 = atext; if (ai == 27) RT_방3 = atext; if (ai == 28) RT_방4 = atext; } } } }
@@ -272,13 +278,13 @@ function netOpen() {
   let i = 0;
   NPV = []; NPA = []; NPT = []; NPR = []; NPG = []; NPK = []; NPP = []; NPL = []; NPB = []; NPN = []; NPE = []; NPS = []; while (i < NPM) { i++; NPV.push(rtGet(i)); NPA.push(99); NPT.push(0); NPR.push(0); NPG.push(0); NPK.push(0); NPP.push(0); NPL.push(1); NPB.push(0); NPN.push('~'); NPE.push(-1); NPS.push(0); }
   RMV = []; RMA = []; RMH = []; RMF = []; RME = []; RMM = []; RMT = []; RMN = []; i = 0; while (i < NRO) { i++; RMV.push(rtGet(NPM + i)); RMA.push(99); RMH.push(0); RMF.push(0); RME.push(1); RMM.push(1); RMT.push(0); RMN.push(0); } NSL = []; NSK = []; NKT = []; i = 0; while (i < 10) { i++; NSL.push(0); NSK.push(0); NKT.push(0); }
-  nwM = 1; nwT = 0; nwP = 0; nwR = 0; nwH = 0; nwC = rand(0, 7000); nwK = rand(1, 590000); nwO = NETH; nO3(nwK); nwE = nwO; EVQ = []; EVA = []; evN = 0; hallNew();
+  nwM = 1; nwT = 0; nwP = 0; nwR = 0; nwH = 0; nwC = rand(0, 7000); nwK = rand(1, 590000); nwO = NETH; nO3(nwK); nwE = nwO; EVQ = []; EVA = []; evN = 0; svO = 0; svT = 0; post(36, '~'); hallNew();
 }
 function netClose() { if (nwR > 0) netLeave(); if (nwP > 0) post(nwP, '~'); nwM = 0; nwP = 0; }
 // ---- all of it, adt seconds
 function netStep(adt) {
   let dt = adt * 1, i = 0, n = 0, s = '~';
-  while (i < NPM) { i++; NPA[i] += dt; s = rtGet(i); if (s != NPV[i]) { NPV[i] = s; if (i != nwP) { playerIn(i); if (indexOf(s, nwE) == 1) NPA[i] = 99; } else if (indexOf(s, nwE) != 1) { /* (somebody else has taken the same place: both look for another one) */ nwP = 0; nwM = 1; nwT = 0.9 - rand(0, 9) / 10; playerIn(i); } } }
+  serverAsk(dt); while (i < NPM) { i++; NPA[i] += dt; s = rtGet(i); if (s != NPV[i]) { NPV[i] = s; if (i != nwP) { playerIn(i); if (indexOf(s, nwE) == 1) NPA[i] = 99; } else if (indexOf(s, nwE) != 1) { /* (somebody else has taken the same place: both look for another one) */ nwP = 0; nwM = 1; nwT = 0.9 - rand(0, 9) / 10; playerIn(i); } } }
   i = 0; while (i < NRO) { i++; RMA[i] += dt; s = rtGet(NPM + i); if (s != RMV[i]) { RMV[i] = s; roomIn(i); } }
   nwT += dt; if (nwM == 1 && nwT > 1.4) { i = 0; s = '~'; n = 0; while (i < NPM) { i++; if (NPA[i] > NGONE) { n++; if (rand(1, n) == 1) nwP = i * 1; } } if (nwP > 0) { nwM = 2; nwS = 0; NPE[nwP] = -1; NPS[nwP] = 0; } else nwT = 0; }
   i = 1; while (i <= EVQ.length) { EVA[i] += dt; if (EVA[i] > 1.3) { EVQ.removeAt(i); EVA.removeAt(i); } else i++; }

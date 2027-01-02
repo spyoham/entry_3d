@@ -51,8 +51,8 @@ function hallStep(adt) {
 function placeText(al, as, ax, ay) { let s = as * 1, i = NSL[s], k = '#8f978f', m = 'AI'; if (i > 0) { m = str(NPN[i], '   ', tierOfMan(i)); k = PALE; if (NPG[i] == 0) m = str(NPN[i], '   불러오는 중'); if (i == nwP) k = GOLD; } tx(al, m, ax, ay, 7.5, -1, k); }
 function hallText() {
   let i = 0, n = people(0), s = '~', j = 0, r = 0, a = '~';
-  cardText(); tx(1, '온라인 대전', -228, 116, 18, -1, GOLD); s = str('지금 ', n, '명이 들어와 있습니다'); if (nwM == 1) s = '누가 있는지 살피는 중'; if (nwR > 0) { s = '전투에 들어가는 중'; if (rmF == 1) { s = '곧 시작합니다'; if (rmT > 0) s = str('함께할 사람을 기다리는 중   ', Math.ceil(rmT), '초'); } } tx(2, s, -228, 97, 9, -1, PALE);
-  s = 'Enter를 누르면 방을 찾고, 없으면 새로 엽니다'; if (nwR > 0) s = '시간이 되면 빈자리는 AI가 채웁니다'; if (rkOn == 0) s = '엔트리에 로그인하고 작품 페이지에서 실행해야 다른 사람을 만납니다'; tx(3, s, -228, 81.5, 6.5, -1, '#aeb6ae');
+  cardText(); tx(1, '온라인 대전', -228, 116, 18, -1, GOLD); s = str('지금 ', n, '명이 들어와 있습니다'); if (nwM == 1) s = '누가 있는지 살피는 중'; if (nwR > 0) { s = '전투에 들어가는 중'; if (rmF == 1) { s = '곧 시작합니다'; if (rmT > 0) s = str('함께할 사람을 기다리는 중   ', Math.ceil(rmT), '초'); } } a = PALE; if (svO == 2 && rkOn == 1) { a = REDD; if (nwR == 0) s = '실시간 서버에 이어지지 않았습니다'; } tx(2, s, -228, 97, 9, -1, a);
+  s = 'Enter를 누르면 방을 찾고, 없으면 새로 엽니다'; if (nwR > 0) s = '시간이 되면 빈자리는 AI가 채웁니다'; if (rkOn == 0) s = '엔트리에 로그인하고 작품 페이지에서 실행해야 다른 사람을 만납니다'; else if (svO == 2) s = '작품을 공유한 뒤에는 만든 사람이 만들기 화면에서 한 번 더 저장해야 합니다'; tx(3, s, -228, 81.5, 6.5, -1, '#aeb6ae');
   if (nwR > 0) {
     // the room: its two sides
     txOff(21, 24); tx(4, '1팀', -228, 66, 7, -1, BLUE); tx(5, '2팀', -102, 66, 7, -1, REDD); while (i < 5) { i++; placeText(5 + i, i, -228, 65 - i * 13); placeText(10 + i, i + 5, -102, 65 - i * 13); }
