@@ -55,5 +55,21 @@ async function flow(bytes, stream) {
     return { body: Buffer.concat(parts), failed };
 }
 export const gzip = async (bytes) => (await flow(bytes, new CompressionStream('gzip'))).body;
-export const gunzip = (bytes) => flow(bytes, new DecompressionStream('gzip'));
+/** at 까지는 크게, 거기서부터는 step 씩 넣으며 풂 -> { body, at: 넣다가 막힌 조각의 처음 } */
+async function slowly(bytes, at, step) {
+    const s = new DecompressionStream('gzip'), w = s.writable.getWriter(), r = s.readable.getReader(), parts = [];
+    const reading = (async () => { try { for (;;) { const { done, value } = await r.read(); if (done) break; parts.push(value); } } catch { /* 군더더기에 닿음 */ } })();
+    let i = 0;
+    try { while (i < bytes.length) { const n = i < at ? Math.min(32768, at - i) : step; await w.write(bytes.subarray(i, i + n)); i += n; } await w.close(); } catch { /* 여기까지 */ }
+    await reading;
+    return { body: Buffer.concat(parts), at: i };
+}
+/** 뒤에 군더더기가 붙은 파일도 끝까지 읽음: 한꺼번에 넣으면 브라우저가 마지막 조각을 버리므로, 막히는 자리를 좁혀 감 */
+export async function gunzip(bytes) {
+    const all = await flow(bytes, new DecompressionStream('gzip'));
+    if (!all.failed) return all;
+    let r = { at: 0 };
+    for (const step of [32768, 512, 16, 1]) { r = await slowly(bytes, r.at, step); if (r.at >= bytes.length) break; }
+    return { body: r.body, failed: all.failed };
+}
 export const inflate = async (bytes) => { const r = await flow(bytes, new DecompressionStream('deflate-raw')); if (r.failed && !r.body.length) throw new Error('압축을 풀지 못했습니다'); return r.body; };

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import url from 'node:url';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { openBrowser } from '../../../entry-ai-kit/tools/browser.mjs';
 import { importEnt, buildEmcl, open, writeAll, NAME } from '../files.mjs';
 
@@ -30,11 +31,12 @@ if (what === '작품') {
             await load(p, 'first', file); t = performance.now() - t;
             for (const en of [false, true]) {
                 if (en) { await p.evaluate(() => { document.getElementById('says').replaceChildren(); }); await p.click('#modes label:nth-child(2)'); await ready(p); }
-                const text = (await get(p, 'saveText')).body.toString(), want = await importEnt(bytes, { en });
+                const text = await p.evaluate(() => window.emcl.now.text), want = await importEnt(bytes, { en });
                 is(text === want.text, `${name} ${en ? '전문' : '일반'}: 글이 명령줄과 다름`);
                 // (.ent 를 그대로 되돌려 주지 않게, 글을 한 번 만들게 함)
-                const [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }).catch((e) => e), p.evaluate(async (s) => { const r = await window.emcl.ask('toEnt', s ?? window.emcl.now.text, window.emcl.now.files, {}); if (!r.bytes) throw new Error(JSON.stringify(r).slice(0, 300)); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.bytes])); a.download = 'x.ent'; a.click(); })]);
-                is(await alike(bytes, fs.readFileSync(await d.path())), `${name} ${en ? '전문' : '일반'}: 되돌린 것이 원본과 다름`);
+                // (내려받지 않고 글로 건네받음: 내려받은 파일은 윈도우가 먼저 검사하느라 1분씩 걸릴 때가 있음)
+                const b64 = await p.evaluate(async () => { const r = await window.emcl.ask('toEnt', window.emcl.now.text, window.emcl.now.files, {}); if (!r.bytes) throw new Error(JSON.stringify(r).slice(0, 300)); return new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(new Blob([r.bytes])); }); });
+                is(await alike(bytes, Buffer.from(b64, 'base64')), `${name} ${en ? '전문' : '일반'}: 되돌린 것이 원본과 다름`);
             }
             is(!p.outside.length, `${name}: 바깥으로 나간 요청`, p.outside.join());
             if (t > 3000) console.log(`· ${name}: 넣고 글이 보일 때까지 ${(t / 1000).toFixed(1)}초`);
@@ -95,7 +97,8 @@ if (what === '작품') {
     const junk = path.join(tmp, '사진.txt'), broken = path.join(tmp, '깨진.ent'); fs.writeFileSync(junk, 'x'); fs.writeFileSync(broken, fs.readFileSync(sample).subarray(0, 900));
     p = await fresh(); await p.setInputFiles('#first', junk); await p.waitForSelector('#wrong:not([hidden])'); is(/\.ent 나 \.emcl 파일이 아닙니다/.test(await p.textContent('#wrong')), '모르는 파일'); await p.setInputFiles('#first', broken); await p.waitForFunction(() => /깨졌|읽지/.test(document.getElementById('wrong').textContent)); is(true, '깨진 파일'); await p.close();
     // 압축한 zip 과 뒤에 군더더기가 붙은 .ent
-    p = await fresh(); const tail = path.join(tmp, '군더더기.ent'); fs.writeFileSync(tail, Buffer.concat([fs.readFileSync(sample), Buffer.alloc(7, 1)])); await load(p, 'first', tail); is(/EMCL 글로/.test(await says(p)), '뒤에 군더더기가 붙은 .ent', await says(p)); await p.close();
+    p = await fresh(); const tail = path.join(tmp, '군더더기.ent'); fs.writeFileSync(tail, Buffer.concat([fs.readFileSync(sample), Buffer.alloc(7, 1)])); await load(p, 'first', tail); is(/EMCL 글로/.test(await says(p)), '뒤에 군더더기가 붙은 .ent', await says(p));
+    { const { project, files } = await open(fs.readFileSync(sample)), noise = crypto.randomBytes(900000); const { makeTar } = await import('../kit/tar.mjs'); files.set('temp/잡음.bin', noise); files.set('temp/project.json', Buffer.from(JSON.stringify(project))); for (const [n, junk] of [[1, 1], [40000, 7], [5, 0]]) { fs.writeFileSync(tail, Buffer.concat([zlib.gzipSync(makeTar(files)), Buffer.alloc(n, junk)])); await load(p, 'again', tail); is(/EMCL 글로/.test(await says(p)), `큰 .ent 뒤의 군더더기 ${n}`, await says(p)); } fs.writeFileSync(broken, fs.readFileSync(tail).subarray(0, 500000)); await p.evaluate(() => { document.getElementById('says').replaceChildren(); }); await p.setInputFiles('#again', broken); await p.waitForFunction(() => /깨졌/.test(document.getElementById('says').textContent)); is(true, '큰 파일이 잘림'); } await p.close();
     // 좁은 화면, 어두운 화면
     const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, colorScheme: 'dark' }), q = await phone.newPage(); await q.goto(PAGE); if (shots) await q.screenshot({ path: path.join(shots, '폰1.png') }); await q.setInputFiles('#first', sample); await ready(q); is(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '폰에서 옆으로 넘치지 않음'); if (shots) await q.screenshot({ path: path.join(shots, '폰2.png'), fullPage: true });
 }
